@@ -125,6 +125,7 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await child.click();
     await expect(page).toHaveURL('/links/page');
     const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
+    await expect(crumbs.getByRole('link', { name: 'qk.rs', exact: true })).toHaveAttribute('href', '/');
     const fonts = await crumbs.locator('a, h1').evaluateAll(nodes => nodes.map(node => {
         const style = getComputedStyle(node);
         return [style.fontSize, style.fontWeight];

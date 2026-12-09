@@ -8,9 +8,9 @@
 
 <nav class="breadcrumbs" aria-label="Breadcrumbs">
     {#if parts.length === 0}
-        <h1>qkrs</h1>
+        <h1>qk.rs</h1>
     {:else}
-        <a href="/">qkrs</a>
+        <a href="/">qk.rs</a>
         {#each parts as part, index}
             {@const text = part.toLowerCase()}
             <span aria-hidden="true">/</span>
