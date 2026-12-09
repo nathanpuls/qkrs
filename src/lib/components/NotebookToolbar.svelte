@@ -1,0 +1,143 @@
+<script>
+    import { onMount, tick } from 'svelte';
+    import { goto } from '$app/navigation';
+    import { pageHref } from '$lib/notes.js';
+    import OwnerAccess from './OwnerAccess.svelte';
+
+    export let copySource = () => '';
+    export let owner = false;
+    export let ready = false;
+    export let searchOpen = false;
+    export let edit = null;
+    export let editing = false;
+    export let beforeSignOut = async () => {};
+
+    let searchQuery = '';
+    let search;
+    let searchForm;
+    let searchButton;
+    let qrOpen = false;
+    let notice = '';
+    let noticeTimer;
+    let mounted = false;
+
+    onMount(() => {
+        mounted = true;
+        return () => clearTimeout(noticeTimer);
+    });
+
+    async function openSearch() {
+        searchOpen = true;
+        await tick();
+        search?.focus();
+    }
+
+    function closeSearch() {
+        searchOpen = false;
+        searchQuery = '';
+    }
+
+    function dismissSearch(event) {
+        if (searchOpen && !searchForm?.contains(event.target) && !searchButton?.contains(event.target)) closeSearch();
+    }
+
+    function submitSearch() {
+        if (!searchQuery.trim()) return;
+        const target = '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
+        if (target.startsWith('//') || /[\\?#]/.test(target)) return;
+        closeSearch();
+        goto(pageHref(target));
+    }
+
+    async function copy(value, label) {
+        try {
+            await navigator.clipboard.writeText(value);
+            notice = label;
+        } catch {
+            notice = 'Copy failed';
+        }
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => notice = '', 1600);
+    }
+
+    const copyContent = () => copy(copySource(), 'Copied Content');
+    const copyLink = () => copy(location.href, 'Copied Link');
+
+    function onKey(event) {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+        if (event.key === 'Escape') {
+            if (qrOpen) qrOpen = false;
+            else if (searchOpen) closeSearch();
+            else if (editing) edit?.();
+            return;
+        }
+        if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
+        const shortcuts = {
+            s: openSearch, c: copyContent, l: copyLink,
+            h: () => goto('/'), q: () => qrOpen = true
+        };
+        if (edit) shortcuts.e = edit;
+        if (!Object.hasOwn(shortcuts, event.key)) return;
+        event.preventDefault();
+        shortcuts[event.key]();
+    }
+</script>
+
+<svelte:window on:click={dismissSearch} on:keydown={onKey} />
+
+{#if searchOpen}
+    <form id="topSearchContainer" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
+        <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
+            placeholder="Type page name + Enter ⏎" aria-label="Page name" autocomplete="off" />
+        <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={closeSearch}>
+            <i class="ph-bold ph-x" aria-hidden="true"></i>
+        </button>
+    </form>
+{/if}
+
+<div id="bottomBar">
+    <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch} title="Search (S)" aria-label="Search"><i class="ph-bold ph-magnifying-glass"></i></button>
+    <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content"><i class="ph-bold ph-copy-simple"></i></button>
+    <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link"><i class="ph-bold ph-link-simple-horizontal"></i></button>
+    <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><i class="ph-bold ph-house-simple"></i></button>
+    <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><i class="ph-bold ph-qr-code"></i></button>
+    {#if edit}
+        <button type="button" on:pointerdown|preventDefault on:click={edit}
+            title={editing ? 'View (Esc)' : 'Edit (E)'} aria-label={editing ? 'View' : 'Edit'}>
+            <i class={editing ? 'ph-bold ph-check-fat' : 'ph-bold ph-pencil-simple'}></i>
+        </button>
+    {/if}
+    <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
+    {#if notice}<div class="copy-notice" role="status">{notice}</div>{/if}
+</div>
+
+{#if qrOpen}
+    <div class="qr-overlay" role="presentation" on:click|self={() => qrOpen = false}>
+        <div class="qr" role="dialog" aria-modal="true" aria-label="QR code">
+            <button class="qr-close" type="button" aria-label="Close QR code" on:click={() => qrOpen = false}>
+                <i class="ph-bold ph-x" aria-hidden="true"></i>
+            </button>
+            <img src={'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(location.href)}
+                alt="QR code for this page" width="300" height="300" />
+        </div>
+    </div>
+{/if}
+
+<style>
+    .copy-notice { position: absolute; bottom: 100%; padding: 5px 10px; background: white; }
+    .qr-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0008; }
+    .qr { display: grid; padding: 16px; border-radius: 8px; background: white; max-width: calc(100vw - 40px); }
+    .qr-close {
+        position: fixed;
+        top: max(12px, env(safe-area-inset-top));
+        right: max(12px, env(safe-area-inset-right));
+        border: 0;
+        background: transparent;
+        color: white;
+        font-size: 24px;
+        width: 44px;
+        height: 44px;
+        cursor: pointer;
+    }
+    .qr img { max-width: 100%; height: auto; }
+</style>

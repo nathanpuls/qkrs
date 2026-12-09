@@ -6,6 +6,7 @@ import { browser } from '$app/environment';
 import { firebaseConfig, emulatorConfig } from './firebase-config.js';
 import { legacyContent, legacyLocation, legacyPages, MAX_NOTE_SIZE, normalizePath, pageKey } from './notes.js';
 import { noteReferences } from './render-note.js';
+import { noteChanges } from './note-write.js';
 
 const local = env.PUBLIC_QKRS_EMULATORS === '1';
 const app = initializeApp(local ? emulatorConfig : firebaseConfig);
@@ -77,11 +78,8 @@ export function listenToNote(path, receive, onError) {
 export async function saveNote(path, content) {
     if (!normalizePath(path) || !auth?.currentUser) throw new Error('Sign in as the owner to save.');
     if (typeof content !== 'string' || content.length > MAX_NOTE_SIZE) throw new Error('This note is too long.');
-    const key = pageKey(path);
-    const changes = { ['qkrsPages/' + key]: { path, content, updatedAt: serverTimestamp() } };
-    for (const tag of noteReferences(content).tags) changes[`qkrsTags/${tag}/${key}`] = true;
     // Rules apply to each destination in this atomic update.
-    await update(ref(db), changes);
+    await update(ref(db), noteChanges(path, content, serverTimestamp()));
 }
 
 export async function getOwnerPages() {

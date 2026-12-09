@@ -4,7 +4,7 @@
     import { noteReferences } from '$lib/render-note.js';
     import { pageHref } from '$lib/notes.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
-    import OwnerAccess from './OwnerAccess.svelte';
+    import NotebookToolbar from './NotebookToolbar.svelte';
 
     export let kind;
     export let tag = '';
@@ -13,6 +13,7 @@
     const sort = values => [...values].sort((a, b) => a.localeCompare(b));
     let owner = false;
     let ready = false;
+    let results;
 
     $: publicView = kind === 'tag';
     $: path = '/x/' + (publicView ? 'hashtag' : kind);
@@ -42,7 +43,7 @@
             <p>Loading…</p>
         {:then entries}
             {#if entries.length}
-                <ul>
+                <ul bind:this={results}>
                     {#each entries as entry (entry.name ?? entry.path)}
                         <li>
                             {#if entry.path}<a href={pageHref(entry.path)}>{entry.name ?? entry.path}</a>
@@ -59,6 +60,9 @@
     {/if}
     {#if !publicView}
         {#if ready && !owner}<p>Sign in to view this index.</p>{/if}
-        <OwnerAccess bind:owner bind:ready />
     {/if}
 </main>
+
+{#if !publicView}
+    <NotebookToolbar bind:owner bind:ready copySource={() => results?.innerText ?? ''} />
+{/if}

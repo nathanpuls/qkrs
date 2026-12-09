@@ -1,3 +1,8 @@
 name = "qkrs"
 pages_build_output_dir = ".svelte-kit/cloudflare"
-compatibility_date = "2024-04-01"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "f10496ff8ddb4cbc9837d0122497088f"

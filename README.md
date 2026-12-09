@@ -25,4 +25,6 @@ Merge the top-level notebook entries from `database.rules.json` into the existin
 
 ## MCP
 
-Connect a Streamable HTTP client to `https://qk.rs/x/mcp`. `read_page` returns the public source. `update_page` returns a link showing the exact proposed path and replacement source. Open it in QK.rs and choose **Approve and save** while signed in as the owner. That browser sends the write directly to Firebase using the same rules as the editor.
+Connect Dot to `https://qk.rs/x/mcp` using OAuth. Sign in with the owner's Google account and choose **Connect Dot** once. `read_page` returns public source without a connection. Each authenticated `update_page` saves one page and returns the saved source. The owner's connection can be revoked at `/x/connections`.
+
+The Pages project binds its OAuth namespace as `OAUTH_KV`. The private Firebase connection ID is checked before each MCP write, and Firebase checks it again in the same atomic update as the page.

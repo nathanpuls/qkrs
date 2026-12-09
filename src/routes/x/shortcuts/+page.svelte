@@ -1,11 +1,9 @@
+<script>
+    import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+</script>
+
 <div class="container">
-    <h1>
-        <i
-            class="ph-bold ph-command"
-            style="font-size: 28px; color: #111111; margin-right: 10px;"
-        ></i>
-        Keyboard Shortcuts
-    </h1>
+    <Breadcrumbs path="/x/shortcuts" label="Keyboard Shortcuts" />
 
     <ul class="shortcut-list">
         <li class="shortcut-item">
@@ -117,15 +115,6 @@
         flex-grow: 1;
     }
 
-    h1 {
-        font-size: 28px;
-        color: #111111;
-        border-bottom: 2px solid #ccc;
-        padding-bottom: 10px;
-        margin-bottom: 30px;
-        font-weight: 500;
-        text-align: left;
-    }
 
     .shortcut-list {
         list-style-type: none;

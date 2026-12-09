@@ -12,11 +12,12 @@
     {:else}
         <a href="/">qkrs</a>
         {#each parts as part, index}
+            {@const text = index === 0 && part === 'x' ? 'x' : pageLabel(part)}
             <span aria-hidden="true">›</span>
             {#if index === parts.length - 1}
-                <h1>{label ?? pageLabel(part)}</h1>
+                <h1>{label ?? text}</h1>
             {:else}
-                <a href={pageHref('/' + parts.slice(0, index + 1).join('/'))}>{pageLabel(part)}</a>
+                <a href={pageHref('/' + parts.slice(0, index + 1).join('/'))}>{text}</a>
             {/if}
         {/each}
     {/if}

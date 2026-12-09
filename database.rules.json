@@ -4,6 +4,14 @@
     "qkrsConfig": {
       "ownerAccess": {
         ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'"
+      },
+      "mcpConnection": {
+        ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".write": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f-]{36}$/)"
+      },
+      "mcpLastWrite": {
+        ".write": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && newData.isString() && newData.val() === root.child('qkrsConfig/mcpConnection').val()"
       }
     },
     "qkrsPages": {

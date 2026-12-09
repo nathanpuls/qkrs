@@ -1,6 +1,5 @@
 export const MAX_NOTE_SIZE = 500_000;
-export const EDIT_REQUEST_LIMIT = 48_000;
-const appPaths = new Set(['about', 'shortcuts', 'home', 'pages', 'hashtags', 'variables', 'mcp', 'approve']);
+const appPaths = new Set(['about', 'shortcuts', 'home', 'pages', 'hashtags', 'variables', 'mcp', 'approve', 'connections']);
 
 export function normalizePath(input) {
     if (typeof input !== 'string' || input.length > 500 || input.startsWith('//')) return null;
@@ -8,7 +7,7 @@ export function normalizePath(input) {
     if (/[%?#\\\u0000-\u001f\u007f]/.test(path)) return null;
     if (path !== '/' && path.slice(1).split('/').some(part => !part || /^\.{1,2}$/.test(part))) return null;
     if (path === '/x' || path.startsWith('/x/') && (appPaths.has(path.slice(3)) ||
-        path === '/x/hashtag' || path.startsWith('/x/hashtag/'))) return null;
+        path === '/x/hashtag' || path.startsWith('/x/hashtag/') || path.startsWith('/x/oauth/'))) return null;
     try {
         return pageKey(path).length <= 768 ? path : null;
     } catch {

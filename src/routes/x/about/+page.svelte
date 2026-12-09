@@ -1,5 +1,9 @@
+<script>
+    import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+</script>
+
 <div class="container">
-    <h1>About qk.rs</h1>
+    <Breadcrumbs path="/x/about" label="About qk.rs" />
 
     <p>
         <span class="emphasis">qk.rs</span> is a
@@ -78,14 +82,6 @@
         margin: 40px auto 0 auto;
         padding: 0 20px;
         flex-grow: 1;
-    }
-    h1 {
-        font-size: 28px;
-        color: #111111;
-        padding-bottom: 10px;
-        margin-bottom: 30px;
-        font-weight: 500;
-        text-align: left;
     }
     h2 {
         font-size: 22px;

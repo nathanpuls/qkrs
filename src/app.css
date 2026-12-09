@@ -75,6 +75,7 @@ html {
 }
 
 body {
+  display: flow-root;
   margin: 0;
   padding: 0;
   min-height: 100dvh;
@@ -190,8 +191,6 @@ body {
   font-size: var(--font-size);
   /* same as editor */
   line-height: 1.5;
-  white-space: pre-wrap;
-  /* preserve line breaks */
   word-wrap: break-word;
   padding: 10px 10px 90px;
   /* bottom padding so content isn't hidden by fixed bottom bar */
@@ -206,6 +205,7 @@ body {
 
 #editor {
   display: block;
+  white-space: pre-wrap;
   /* editor shows first by default */
   resize: none;
   /* hide the browser resize grip */

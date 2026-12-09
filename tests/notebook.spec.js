@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { createHash, randomBytes } from 'node:crypto';
 import { pageKey } from '../src/lib/notes.js';
 
 const OWNER_EMAIL = 'owner@example.test';
@@ -19,6 +20,7 @@ test.beforeAll(async ({ request }) => {
             jobs: { content: 'Parent #jobs uses $job', updatedAt: 1, ross: { content: 'Child #jobs', updatedAt: 1 }, sam: 'Sibling' },
             literal: '# Jobs\n\n#jobs $job $25 /jobs/ross\n\n[My link](/flat)\n\n<script>document.body.dataset.executed = 1</script>\n\n\`\`\`html\n<div>Code</div>\n\`\`\`\n\n123 Main St Suite 210,\nAustin, TX 78701\n\nteam@example.com 512-555-0100 example.com\n\nhttps://example.com/?q=$\nBob Smith',
             job: 'Designer',
+            spacing: '/flat\n\nexample.com\n\n',
             html: fullHtml,
             long: longNote,
             'ttps:': { [importedFolder]: { 'long-note': longNote } },
@@ -113,12 +115,19 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     const searchInput = page.getByRole('textbox', { name: 'Page name' });
     await searchButton.click();
     await searchInput.fill('saved search');
+    await searchInput.click();
+    await expect(searchInput).toHaveValue('saved search');
     await page.getByRole('heading', { name: 'Page' }).click();
     await expect(searchInput).toHaveCount(0);
     await searchButton.click();
-    await expect(searchInput).toHaveValue('saved search');
+    await expect(searchInput).toHaveValue('');
+    await searchInput.fill('clear from the button');
     await page.getByRole('button', { name: 'Close search' }).click();
     await expect(searchInput).toHaveCount(0);
+    await searchButton.click();
+    await expect(searchInput).toHaveValue('');
+    await searchInput.fill('clear from Escape');
+    await searchInput.press('Escape');
     await searchButton.click();
     await expect(searchInput).toHaveValue('');
     await searchInput.press('Escape');
@@ -137,6 +146,52 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await expect(page.getByRole('link', { name: 'Pages', exact: true })).toHaveAttribute('href', '/x/pages');
     await expect(page.getByRole('link', { name: 'Variables', exact: true })).toHaveAttribute('href', '/x/variables');
     await expect(page.getByRole('link', { name: 'Hashtags', exact: true })).toHaveAttribute('href', '/x/hashtags');
+    await expect(page.getByRole('heading', { name: 'x', exact: true })).toBeVisible();
+    for (const path of ['/x', '/x/variables', '/x/hashtags', '/x/pages']) {
+        await page.goto(path);
+        const toolbar = page.locator('#bottomBar');
+        for (const label of ['Search', 'Home', 'Copy content', 'Copy link', 'QR code', 'Sign in with Google']) {
+            await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
+        }
+        await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+        if (path !== '/x') {
+            await expect(crumbs.getByRole('link', { name: 'x', exact: true })).toHaveAttribute('href', '/x');
+        }
+    }
+    await page.goto('/x');
+    await searchButton.click();
+    await searchInput.fill('query while choosing a result');
+    await page.getByRole('link', { name: 'Variables', exact: true }).click();
+    await expect(page).toHaveURL('/x/variables');
+    await searchButton.click();
+    await expect(searchInput).toHaveValue('');
+});
+
+test('View preserves the one-blank-line gap without a stray scrollbar', async ({ page }) => {
+    await page.goto('/spacing');
+    const links = page.locator('#staticContentViewer a');
+    await expect(links).toHaveCount(2);
+    const [first, second] = await links.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().y));
+    const layout = await page.locator('#staticContentViewer').evaluate(node => ({
+        lineHeight: parseFloat(getComputedStyle(node).lineHeight),
+        scroll: document.scrollingElement.scrollHeight,
+        viewport: document.scrollingElement.clientHeight
+    }));
+    expect(second - first).toBeCloseTo(2 * layout.lineHeight, 0);
+    expect(layout.scroll).toBe(layout.viewport);
+});
+
+test('the MCP explanation is served for document navigation only', async ({ page, request }) => {
+    const navigation = await page.goto('/x/mcp');
+    expect(navigation.status()).toBe(200);
+    await expect(page.getByText('This is the qkrs MCP endpoint. Use this URL in your MCP client.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'x', exact: true })).toHaveAttribute('href', '/x');
+    for (const Accept of ['text/event-stream', 'application/json', 'text/html']) {
+        const response = await request.get('/x/mcp', { headers: { Accept } });
+        expect(response.status()).toBe(405);
+        expect(response.headers().allow).toBe('POST');
+        expect(await response.text()).toBe('');
+    }
 });
 
 test('owner can clear an entire note on a long legacy path', async ({ page, request }) => {
@@ -170,7 +225,7 @@ test('a signed-in non-owner cannot edit or list pages', async ({ page, request }
     await expect(page.getByText('Sign in to view this index.')).toBeVisible();
 });
 
-test('owner editing, autocomplete, indexes, persistent auth, and MCP approval', async ({ page, request, context }) => {
+test('owner editing, autocomplete, indexes and persistent auth', async ({ page, context }) => {
     await page.goto('/jobs');
     await signIn(page, OWNER_EMAIL);
     await edit(page, 'Updated parent #jobs uses $job');
@@ -215,10 +270,19 @@ test('owner editing, autocomplete, indexes, persistent auth, and MCP approval', 
     await expect(reopened.getByRole('link', { name: '$job' })).toHaveAttribute('href', '/job');
     await reopened.goto('/x/hashtags');
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
+    await expect(reopened.locator('#bottomBar').getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(reopened.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await reopened.getByRole('button', { name: 'Sign out' }).click();
+    await expect(reopened.getByText('Sign in to view this index.')).toBeVisible();
+});
 
-    async function mcp(method, params) {
+test('Dot authorizes once, saves one page directly, and loses write access when disconnected', async ({ page, request, baseURL }) => {
+    async function mcp(method, params, token) {
         const response = await request.post('/x/mcp', {
-            headers: { Accept: 'application/json, text/event-stream' },
+            headers: {
+                Accept: 'application/json, text/event-stream',
+                ...(token ? { Authorization: 'Bearer ' + token } : {})
+            },
             data: { jsonrpc: '2.0', id: 1, method, params }
         });
         expect(response.ok()).toBeTruthy();
@@ -226,21 +290,71 @@ test('owner editing, autocomplete, indexes, persistent auth, and MCP approval', 
     }
     const tools = await mcp('tools/list', {});
     expect(tools.tools.map(tool => tool.name)).toEqual(['read_page', 'update_page']);
-    const result = await mcp('tools/call', { name: 'update_page', arguments: { path: '/jobs', content: 'Approved MCP edit' } });
-    const proposal = JSON.parse(result.content[0].text);
-    expect(proposal.status).toBe('approval_required');
-    expect((await (await request.get(pageUrl('/jobs'))).json()).content).toContain('Updated parent');
-    await reopened.goto(proposal.approval_url);
-    await expect(reopened.getByText('Approved MCP edit')).toBeVisible();
-    await reopened.getByRole('button', { name: 'Approve and save' }).click();
-    await expect(reopened.getByRole('status')).toHaveText('Saved.');
-    const read = await mcp('tools/call', { name: 'read_page', arguments: { path: '/jobs' } });
-    expect(JSON.parse(read.content[0].text).content).toBe('Approved MCP edit');
-    expect((await (await request.get(pageUrl('/jobs/ross'))).json()).content).toBe('Updated child #hiring');
-    await reopened.goto('/jobs');
-    await reopened.getByRole('button', { name: 'Sign out' }).click();
-    await expect(reopened.getByText('Approved MCP edit')).toBeVisible();
-    await expect(reopened.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    const resource = baseURL + '/x/mcp';
+    const update = (content, token) => mcp('tools/call', { name: 'update_page', arguments: { path: '/jobs', content } }, token);
+    const read = () => mcp('tools/call', { name: 'read_page', arguments: { path: '/jobs' } });
+    const anonymous = await update('Denied before authorization');
+    expect(anonymous.isError).toBe(true);
+    expect(anonymous._meta['mcp/www_authenticate'][0]).toContain('/.well-known/oauth-protected-resource/x/mcp');
+    const baseline = JSON.parse((await read()).content[0].text).content;
+    expect(baseline).not.toBe('Denied before authorization');
+
+    const discovery = await request.get('/.well-known/oauth-authorization-server');
+    expect(discovery.status()).toBe(200);
+    const metadata = await discovery.json();
+    expect(metadata.issuer).toBe(baseURL);
+    expect(metadata.code_challenge_methods_supported).toContain('S256');
+    const callback = baseURL + '/test-oauth-callback';
+    const register = await request.post(metadata.registration_endpoint, {
+        data: { client_name: 'Dot fixture', redirect_uris: [callback], token_endpoint_auth_method: 'none',
+            grant_types: ['authorization_code', 'refresh_token'] }
+    });
+    expect(register.status()).toBe(201);
+    const { client_id } = await register.json();
+    const verifier = randomBytes(32).toString('base64url');
+    const authorization = new URL(metadata.authorization_endpoint);
+    authorization.search = new URLSearchParams({
+        client_id, redirect_uri: callback, response_type: 'code', state: 'test-state', scope: 'notes:write',
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource
+    }).toString();
+    await page.goto('/x/connections');
+    await signIn(page, OWNER_EMAIL);
+    await page.goto(authorization.href);
+    await page.getByRole('button', { name: 'Connect Dot' }).click();
+    await page.waitForURL(callback + '?*');
+    const callbackUrl = new URL(page.url());
+    expect(callbackUrl.searchParams.get('state')).toBe('test-state');
+    expect(callbackUrl.searchParams.get('iss')).toBe(baseURL);
+    const code = callbackUrl.searchParams.get('code');
+    const exchange = await request.post(metadata.token_endpoint, {
+        form: { client_id, redirect_uri: callback, grant_type: 'authorization_code', code, code_verifier: verifier, resource }
+    });
+    expect(exchange.status()).toBe(200);
+    const grant = await exchange.json();
+    expect(grant.access_token).toBeTruthy();
+    expect(grant.refresh_token).toBeTruthy();
+    const multi = await mcp('tools/call', { name: 'update_page',
+        arguments: { path: ['/jobs', '/jobs/ross'], content: 'Denied bulk edit' } }, grant.access_token);
+    expect(multi.isError).toBe(true);
+    const saved = await update('First direct Dot edit', grant.access_token);
+    expect(JSON.parse(saved.content[0].text)).toEqual({ path: '/jobs', content: 'First direct Dot edit', saved: true });
+    expect(JSON.parse((await read()).content[0].text).content).toBe('First direct Dot edit');
+    const child = await mcp('tools/call', { name: 'read_page', arguments: { path: '/jobs/ross' } });
+    expect(JSON.parse(child.content[0].text).content).not.toBe('First direct Dot edit');
+
+    const refresh = await request.post(metadata.token_endpoint, {
+        form: { client_id, grant_type: 'refresh_token', refresh_token: grant.refresh_token, resource }
+    });
+    expect(refresh.status()).toBe(200);
+    const renewed = await refresh.json();
+    const savedAgain = await update('Second direct Dot edit', renewed.access_token);
+    expect(JSON.parse(savedAgain.content[0].text).saved).toBe(true);
+    await page.goto('/x/connections');
+    await page.getByRole('button', { name: 'Disconnect Dot' }).click();
+    await expect(page.getByText(/Dot is disconnected/)).toBeVisible();
+    const denied = await update('Denied after revocation', renewed.access_token);
+    expect(denied.isError).toBe(true);
+    expect(JSON.parse((await read()).content[0].text).content).toBe('Second direct Dot edit');
 });
 
 test('long notes have one scroll surface in View and Edit at desktop and mobile widths', async ({ page }) => {

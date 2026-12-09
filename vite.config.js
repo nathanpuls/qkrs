@@ -1,8 +1,23 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
-export default defineConfig({
-	plugins: [sveltekit()],
+export default defineConfig(({ command }) => ({
+	plugins: [
+		sveltekit(),
+		{
+			name: 'local-worker-entrypoint',
+			apply: 'serve',
+			resolveId(id) {
+				if (id === 'cloudflare:workers') return '\0local-worker-entrypoint';
+			},
+			load(id) {
+				if (id === '\0local-worker-entrypoint') return 'export class WorkerEntrypoint {}';
+			}
+		}
+	],
+	// Vite runs dev SSR in Node. The OAuth server uses KV through Wrangler's
+	// local binding and does not instantiate the provider's WorkerEntrypoint.
+	ssr: command === 'serve' ? { noExternal: ['@cloudflare/workers-oauth-provider'] } : undefined,
 	define: {
 		__BUILD_TIME__: Date.now()
 	},
@@ -12,4 +27,4 @@ export default defineConfig({
 			overlay: true // Show errors as overlay in browser
 		}
 	}
-});
+}));
