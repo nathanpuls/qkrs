@@ -73,7 +73,7 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
     expect(await domain.evaluate(link => getComputedStyle(link, '::after').content)).toBe('none');
     await expect(page.getByRole('link', { name: 'Bob Smith' })).toHaveAttribute('href', 'https://example.com/?q=Bob%20Smith');
     expect(await page.locator('body').getAttribute('data-executed')).toBeNull();
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+    await expect(page.locator('.edit-control')).toBeDisabled();
     await expect(page.getByRole('status')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.getByRole('link', { name: '#jobs', exact: true }).click();
@@ -92,6 +92,19 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
     const frame = page.frameLocator('iframe');
     await expect(frame.getByRole('heading', { name: 'HTML note' })).toBeVisible();
     await expect(frame.locator('body')).toHaveAttribute('data-isolated', 'yes');
+    await expect(page.locator('#bottomBar')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Copy content' })).toBeVisible();
+    await page.getByRole('button', { name: 'Copy content' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(fullHtml);
+    await expect(page.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    for (const viewport of [{ width: 1000, height: 800 }, { width: 375, height: 700 }]) {
+        await page.setViewportSize(viewport);
+        const bounds = await page.locator('iframe').boundingBox();
+        expect(bounds.x).toBe(0);
+        expect(bounds.width).toBe(viewport.width);
+        expect(bounds.y).toBeLessThanOrEqual(48);
+        expect(bounds.y + bounds.height).toBe(viewport.height);
+    }
     await page.setViewportSize({ width: 375, height: 700 });
     await expect(frame.getByRole('heading', { name: 'HTML note' })).toBeVisible();
     await page.goto('/unsaved');
@@ -158,9 +171,11 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
         '/x/connections', '/x/about', '/x/shortcuts', '/x/mcp']) {
         await page.goto(path);
         const toolbar = page.locator('#bottomBar');
-        for (const label of ['Search', 'Home', 'Copy content', 'Copy link', 'QR code', 'Edit', 'Sign in with Google']) {
+        for (const label of ['Search', 'Home', 'Copy content', 'Copy link', 'QR code', 'Sign in with Google']) {
             await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
         }
+        await expect(toolbar.locator('.edit-control')).toHaveCSS('visibility', 'hidden');
+        await expect(toolbar.locator('.edit-control')).toBeDisabled();
         await expect(toolbar.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('title', 'Home (H)');
         await expect(crumbs.locator('h1')).toHaveText(/^[^A-Z]+$/);
         if (path !== '/x') {
@@ -232,7 +247,7 @@ test('a signed-in non-owner cannot edit or list pages', async ({ page, request }
         data: { path: '/flat', content: 'Denied', updatedAt: 1 }
     });
     expect(denied.status()).toBe(401);
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+    await expect(page.locator('.edit-control')).toBeDisabled();
     await expect(page.getByRole('status')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.goto('/x/pages');
@@ -285,9 +300,10 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await reopened.goto('/x/hashtags');
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
     await expect(reopened.locator('#bottomBar').getByRole('button', { name: 'Sign out' })).toBeVisible();
-    await expect(reopened.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+    await expect(reopened.locator('.edit-control')).toBeDisabled();
     await expect(reopened.getByRole('status')).toHaveCount(0);
-    await expect(reopened.getByRole('button', { name: 'Edit', exact: true })).toHaveCSS('opacity', '0.35');
+    await expect(reopened.locator('.edit-control')).toHaveCSS('visibility', 'hidden');
+    expect(await reopened.locator('.edit-control').evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(0);
     await reopened.getByRole('button', { name: 'Sign out' }).click();
     await expect(reopened.getByText('Sign in to view this index.')).toBeVisible();
 });
@@ -418,4 +434,17 @@ test('external Markdown links navigate in the current tab', async ({ page, conte
     await external.click();
     await expect(page).toHaveURL('https://example.com/');
     expect(context.pages()).toHaveLength(1);
+});
+
+test('the owner can still edit the original HTML using the Edit shortcut', async ({ page }) => {
+    await page.goto('/flat');
+    await signIn(page, OWNER_EMAIL);
+    await page.goto('/html');
+    await expect(page.frameLocator('iframe').getByRole('heading', { name: 'HTML note' })).toBeVisible();
+    await expect(async () => {
+        await page.keyboard.press('e');
+        await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(fullHtml, { timeout: 250 });
+    }).toPass({ timeout: 5000 });
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await expect(page.locator('#htmlTools').getByRole('button', { name: 'Copy content' })).toBeVisible();
 });

@@ -216,12 +216,12 @@
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick}></div>
     {/if}
-</main>
 
-<NotebookToolbar bind:owner bind:ready bind:searchOpen {editing}
+<NotebookToolbar bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage}
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
+</main>
 
 <style>
     .note-view { display: block; overflow-wrap: anywhere; }
@@ -229,8 +229,14 @@
     .note-view > :global(p + p) { margin-top: 1.5em; }
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
-    .standalone { width: 100%; max-width: none; padding: 0; }
-    iframe { display: block; width: 100%; border: 0; height: calc(100dvh - 118px); margin-top: .5em; }
+    :global(body:has(#editorWrapper.standalone)) { padding-bottom: 0; }
+    #editorWrapper.standalone {
+        width: 100%; max-width: none; height: 100dvh; margin: 0; padding: 0;
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
+    }
+    .standalone > :global(.breadcrumbs) { grid-area: 1 / 1; align-self: center; padding: 6px 12px; }
+    iframe { grid-area: 2 / 1 / 3 / -1; display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
+
     .error { margin-inline: 10px; }
     .suggestions {
         position: fixed;

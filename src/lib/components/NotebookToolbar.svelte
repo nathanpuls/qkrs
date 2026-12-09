@@ -10,6 +10,7 @@
     export let owner = false;
     export let ready = false;
     export let searchOpen = false;
+    export let compact = false;
     export let edit = null;
     export let editing = false;
     export let editPending = false;
@@ -106,9 +107,12 @@
     </form>
 {/if}
 
-<div id="bottomBar">
+<div id={compact ? 'htmlTools' : 'bottomBar'} class:compact>
+    {#if !compact}
     <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch} title="Search (S)" aria-label="Search"><Search aria-hidden="true" /></button>
+    {/if}
     <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content"><Copy aria-hidden="true" /></button>
+    {#if !compact}
     <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link"><Link2 aria-hidden="true" /></button>
     <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><HomeIcon /></button>
     <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
@@ -117,7 +121,10 @@
         title={edit ? (editing ? 'View (Esc)' : 'Edit (E)') : undefined} aria-label={editing ? 'View' : 'Edit'}>
         {#if editing}<Check aria-hidden="true" />{:else}<Pencil aria-hidden="true" />{/if}
     </button>
-    <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
+    {/if}
+    <div class:auth-hidden={compact} class="auth-slot">
+        <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
+    </div>
     {#if notice}<div class="copy-notice" role="status">{notice}</div>{/if}
 </div>
 
@@ -134,7 +141,12 @@
 {/if}
 
 <style>
-    #bottomBar .edit-control:disabled { opacity: .35; cursor: default; }
+    #bottomBar .edit-control:disabled { visibility: hidden; }
+    .auth-slot { display: contents; }
+    .auth-hidden { display: none; }
+    .compact { grid-area: 1 / 2; position: relative; align-self: center; padding-inline-end: 10px; }
+    .compact button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
+    .compact .copy-notice { top: 100%; bottom: auto; right: 0; z-index: 1; white-space: nowrap; }
     .copy-notice { position: absolute; bottom: 100%; padding: 5px 10px; background: white; }
     .qr-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0008; }
     .qr { display: grid; padding: 16px; border-radius: 8px; background: white; max-width: calc(100vw - 40px); }
