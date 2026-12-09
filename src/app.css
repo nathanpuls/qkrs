@@ -88,14 +88,8 @@ body {
 }
 
 #editorWrapper {
-  max-width: 900px;
-  /* Wider for better readability */
-  margin: 30px 0 0 0;
-  /* Left-aligned, no auto centering */
-  width: 90%;
-  /* Responsive width */
-  padding-left: 5%;
-  /* Left padding for breathing room */
+  width: min(90%, 900px);
+  margin: 30px auto 0;
 }
 
 #editor,

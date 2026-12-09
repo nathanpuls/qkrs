@@ -432,6 +432,31 @@ test('long notes have one scroll surface in View and Edit at desktop and mobile 
     }
 });
 
+test('the reading column has equal side margins and a left-aligned breadcrumb and note', async ({ page }) => {
+    await page.goto('/long');
+    await expect(page.getByText('Note line 130', { exact: false })).toHaveCount(1);
+    for (const width of [1366, 390]) {
+        await page.setViewportSize({ width, height: 768 });
+        const metrics = await page.evaluate(() => {
+            const wrapper = document.querySelector('#editorWrapper').getBoundingClientRect();
+            const crumb = document.querySelector('.breadcrumbs a').getBoundingClientRect();
+            const note = document.querySelector('#staticContentViewer');
+            const noteStyle = getComputedStyle(note);
+            return {
+                left: wrapper.left,
+                right: document.documentElement.clientWidth - wrapper.right,
+                width: wrapper.width,
+                offset: crumb.left - note.getBoundingClientRect().left - parseFloat(noteStyle.paddingLeft),
+                align: noteStyle.textAlign
+            };
+        });
+        expect(metrics.left).toBeCloseTo(metrics.right, 0);
+        expect(metrics.width).toBe(Math.min(width * 0.9, 900));
+        expect(metrics.offset).toBe(0);
+        expect(metrics.align).toBe('left');
+    }
+});
+
 test('external Markdown links navigate in the current tab', async ({ page, context }) => {
     await context.route('https://example.com/', route => route.fulfill({ body: 'external destination' }));
     await page.goto('/same-tab');
