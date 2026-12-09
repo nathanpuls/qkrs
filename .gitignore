@@ -28,3 +28,7 @@ vite.config.ts.timestamp-*
 # Agent
 .agent/
 !.agent/workflows/
+# Local Firebase and Playwright output
+*-debug.log
+playwright-report/
+test-results/

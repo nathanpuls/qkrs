@@ -5,45 +5,11 @@ export function formatTextForView(text) {
     let escaped = text
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
 
     // Line breaks
     escaped = escaped.replace(/\n/g, "<br>");
-
-    // If the string contains unresolved variables (e.g., $job), skip the variable-candidate logic so $job is shown as plain text
-    if (!/\$[A-Za-z0-9\-_]+/.test(escaped)) {
-        let __VAR_TOKEN_MAP = null;
-        try {
-            const parts = escaped.split("<br>");
-            for (let i = 0; i < parts.length; i++) {
-                const p = parts[i];
-                if (/\$|%24/.test(p)) {
-                    // mark subsequent non-empty lines until a blank line
-                    for (let j = i + 1; j < parts.length; j++) {
-                        if (!parts[j].trim()) break; // stop on blank line
-                        // wrap only if not already wrapped
-                        if (!/^\s*<span class="variable-candidate">/.test(parts[j])) {
-                            parts[j] = `<span class="variable-candidate">${parts[j].trim()}</span>`;
-                        }
-                    }
-                }
-            }
-            escaped = parts.join("<br>");
-
-            // Replace variable-candidate spans with placeholder tokens so later regexes won't match their content
-            const map = [];
-            escaped = escaped.replace(/<span class="variable-candidate">([\s\S]*?)<\/span>/gi, function (_, inner) {
-                const id = map.length;
-                map.push(inner);
-                return `__VAR_TOKEN_${id}__`;
-            });
-            __VAR_TOKEN_MAP = map;
-        } catch (e) {
-            // if anything goes wrong, fall back to the original escaped string
-            console.error('variable-candidate marking failed', e);
-            __VAR_TOKEN_MAP = null;
-        }
-    }
 
     // Hashtags: convert #tag into internal hashtag pages using URL param (e.g., /x/hashtag/?tag=tag)
     // Only match hashtags as word tokens (letters/digits/-/_), not part of a larger word
@@ -88,7 +54,7 @@ export function formatTextForView(text) {
     // Plain domains and Localhost/IPs (Skip existing tags)
     // Matches something.com or localhost:3000 or 127.0.0.1
     escaped = escaped.replace(
-        /(<a\b[^>]*>[\s\S]*?<\/a>)|\b((?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:[\/\w\?\&\#.-]*)?)(?=\s|<br>|$)/gi,
+        /(<a\b[^>]*>[\s\S]*?<\/a>)|\b((?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:[\/\w\?\&\#.$%=;-]*)?)(?=\s|<br>|$)/gi,
         (match, anchor, domain) => {
             if (anchor) return anchor;
             if (/@/.test(domain)) return domain; // already handled by emails
@@ -109,7 +75,7 @@ export function formatTextForView(text) {
 
     // Converts addresses into a Google Maps search link
     escaped = escaped.replace(
-        /\b(\d{1,5}\s+[A-Za-z0-9][A-Za-z0-9\.\-]*(?:\s+(?!Unit\b|Apt\b|Suite\b|Ste\b|#\b|Floor\b|Fl\b)[A-Za-z0-9\.\-]+){0,6}\s+(?:St(?:reet)?|Ave(?:nue)?|Rd(?:oad)?|Blvd|Boulevard|Ln|Lane|Dr|Drive|Ct|Court|Cir|Circle|Hwy|Highway|Pkwy|Way|Terrace|Ter|Pl|Place|(?:US|I|SR|Rte|Route)(?:\s*-?\s*\d{1,5})|[A-Za-z]{2,6}-\d{1,5})(?:\s+(?:Unit, Apt, Suite, Ste, #, Floor, Fl)\b[^<>\n,]{0,40})?(?:\s*(?:,|\s*<br\s*\/?>)\s*[A-Za-z][A-Za-z\s\.\-]{0,60}(?:\s*(?:,\s*<br\s*\/?>)\s*(?:[A-Za-z]{2}|[A-Za-z][A-Za-z\s\.]{0,40}))?(?:\s+\d{5}(?:-\d{4})?)?)?)(?=\s|\n|$)/gi,
+        /\b(\d{1,5}\s+[A-Za-z0-9][A-Za-z0-9\.\-]*(?:\s+(?!Unit\b|Apt\b|Suite\b|Ste\b|#\b|Floor\b|Fl\b)[A-Za-z0-9\.\-]+){0,6}\s+(?:St(?:reet)?|Ave(?:nue)?|Rd(?:oad)?|Blvd|Boulevard|Ln|Lane|Dr|Drive|Ct|Court|Cir|Circle|Hwy|Highway|Pkwy|Way|Terrace|Ter|Pl|Place|(?:US|I|SR|Rte|Route)(?:\s*-?\s*\d{1,5})|[A-Za-z]{2,6}-\d{1,5})(?:(?:\s+|,\s*|<br\s*\/?>\s*)(?:Unit|Apt|Suite|Ste|#|Floor|Fl)\s*[A-Za-z0-9-]+)?(?:\s*(?:,\s*(?:<br\s*\/?>)?|<br\s*\/?>)\s*[A-Za-z][A-Za-z\s\.\-]{0,60}(?:\s*(?:,\s*(?:<br\s*\/?>)?|<br\s*\/?>)\s*[A-Za-z]{2}\b)?(?:\s+\d{5}(?:-\d{4})?)?)?)(?=\s|,|<br>|$)/gi,
         match => {
             // Remove any stray <br> tags (if newlines were converted earlier) and trim trailing commas/spaces
             let cleaned = match.replace(/<br\s*\/?>/gi, ' ').replace(/[\s,]+$/, '');

@@ -1,645 +1,324 @@
 <script>
-    import { onMount, tick, onDestroy } from "svelte";
-    import { getAllNoteNames, listenToNote, saveNote } from "$lib/firebase";
-    import { formatTextForView } from "$lib/regex";
-    import { setupVariableLinks } from "$lib/variablelinks";
-    import { setupVariables, teardownVariables } from "$lib/variables";
-    import { page } from "$app/stores";
-    import { goto } from "$app/navigation";
+    import { onMount, tick } from 'svelte';
+    import { goto } from '$app/navigation';
+    import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
+    import { getCompletion, normalizePath, pageHref } from '$lib/notes.js';
+    import { isolatedDocument, noteReferences, renderNote, standaloneHtml } from '$lib/render-note.js';
+    import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
+    import { setupVariables } from '$lib/variables.js';
+    import Breadcrumbs from './Breadcrumbs.svelte';
+    import OwnerAccess from './OwnerAccess.svelte';
 
-    export let path = "home";
+    export let path;
 
-    let content = "";
-    let mode = "view"; // 'view' | 'edit'
-    let editorEl;
-    let viewerEl;
-    let unsubscribe;
-    let typingTimeout;
+    let content = '';
+    let saved = null;
+    let loaded = false;
+    let owner = false;
+    let editing = false;
+    let editor;
+    let problem = '';
+    let dirty = false;
+    let saving = false;
+    let saveTimer;
+    let writePromise = Promise.resolve();
+    let searchOpen = false;
+    let search;
+    let searchQuery = '';
+    let qrOpen = false;
+    let notice = '';
+    let noticeTimer;
+    let catalog = [];
+    let completion = null;
+    let selected = 0;
+    let active = false;
 
-    // UI State
-    let isSearchOpen = false;
-    let searchQuery = "";
-    let searchInputEl;
-    let isQRModalOpen = false;
+    $: editablePath = normalizePath(path) !== null;
+    $: htmlPage = !editing && standaloneHtml(content);
+    $: rendered = !editing && !htmlPage ? renderNote(content) : '';
+    $: if (!owner) editing = false;
+    $: choices = findChoices(catalog, completion);
 
-    // --- Caret Positioning Helper (Shadow Div) ---
-    function getCaretCoordinates(element, position) {
-        const div = document.createElement("div");
-        const style = window.getComputedStyle(element);
-        for (const prop of Array.from(style)) {
-            div.style[prop] = style.getPropertyValue(prop);
-        }
-        div.style.position = "absolute";
-        div.style.top = "0";
-        div.style.left = "-9999px";
-        div.style.visibility = "hidden";
-        div.style.height = "auto"; // Re-calc height
-        div.style.width = style.width;
-        div.textContent = element.value.substring(0, position);
-
-        const span = document.createElement("span");
-        span.textContent = element.value.substring(position) || ".";
-        div.appendChild(span);
-
-        document.body.appendChild(div);
-
-        const coordinates = {
-            top: span.offsetTop + parseInt(style["borderTopWidth"]),
-            left: span.offsetLeft + parseInt(style["borderLeftWidth"]),
-            height: parseInt(style["lineHeight"]),
+    onMount(() => {
+        active = true;
+        const stop = listenToNote(path, value => {
+            loaded = true;
+            saved = value;
+            if (!editing && !dirty && !saving) content = value ?? '';
+        }, () => {
+            problem = 'Could not load this page. Refresh to try again.';
+        });
+        return () => {
+            active = false;
+            stop();
+            clearTimeout(noticeTimer);
+            flush().catch(() => {});
         };
-
-        document.body.removeChild(div);
-        return coordinates;
-    }
-
-    // Autocomplete State
-    let isAutocompleteOpen = false;
-    let autocompleteQuery = "";
-    let allNoteNames = [];
-    let selectedIndex = 0;
-    let menuTop = 0;
-    let menuLeft = 0;
-    let autocompleteMenuEl;
-
-    // Fetch names on mount
-    onMount(async () => {
-        allNoteNames = await getAllNoteNames();
     });
 
-    $: filteredNotes = allNoteNames
-        .filter((n) => {
-            if (n.length > 80) return false; // Filter out accidental long keys
-            // Filter out junk chars: %, &, *, +, (, ), =, ?, $, !, <, >, {, }, [, ], ^, ~, |, \, /
-            if (/[%&*+()=?$!<>\{\}\[\]^~|\\\/]/.test(n)) return false;
-            return n.toLowerCase().includes(autocompleteQuery.toLowerCase());
-        })
-        .slice(0, 7);
+    function findChoices(pages, match) {
+        if (!match) return [];
+        const query = match.token.toLowerCase();
+        return pages.filter(value => value[0] === query[0] && value.toLowerCase().includes(query)).slice(0, 7);
+    }
 
-    // Track slash trigger
-    function checkSlashTrigger() {
-        if (!editorEl) return;
-        const start = editorEl.selectionStart;
-        const text = content.slice(0, start);
-        const lastSlash = text.lastIndexOf("/");
+    async function openEditor() {
+        if (!owner || !loaded || !editablePath) return;
+        editing = true;
+        await tick();
+        editor?.focus({ preventScroll: true });
+        resizeEditor();
+        getOwnerPages().then(pages => {
+            const variables = new Set(pages.flatMap(page =>
+                [...noteReferences(page.content).variables].map(name => '$' + name)));
+            catalog = [...pages.map(page => page.path).filter(path => path !== '/'), ...[...variables].sort()];
+        }).catch(() => {});
+    }
 
-        if (
-            lastSlash !== -1 &&
-            (lastSlash === 0 ||
-                text[lastSlash - 1] === " " ||
-                text[lastSlash - 1] === "\n")
-        ) {
-            const query = text.slice(lastSlash + 1);
-            if (!query.includes(" ")) {
-                isAutocompleteOpen = true;
-                autocompleteQuery = query;
-                selectedIndex = 0;
+    function resizeEditor() {
+        if (!editor) return;
+        editor.style.height = 'auto';
+        editor.style.height = editor.scrollHeight + 'px';
+    }
 
-                // Calculate position
-                const coords = getCaretCoordinates(editorEl, lastSlash + 1);
-                // Adjust for editor position
-                const editorRect = editorEl.getBoundingClientRect();
-                menuTop =
-                    window.scrollY +
-                    editorRect.top +
-                    coords.top +
-                    coords.height;
-                menuLeft = window.scrollX + editorRect.left + coords.left;
-                return;
-            }
+    function checkCompletion() {
+        completion = editor?.selectionStart === editor?.selectionEnd && editor
+            ? getCompletion(editor.value, editor.selectionStart) : null;
+        selected = 0;
+    }
+
+    function onInput() {
+        dirty = true;
+        problem = '';
+        resizeEditor();
+        checkCompletion();
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => flush().catch(() => {}), 250);
+    }
+
+    function flush() {
+        clearTimeout(saveTimer);
+        if (!dirty || !owner) return writePromise;
+        const draft = content;
+        if (draft === saved || (saved === null && draft === '')) {
+            dirty = false;
+            return writePromise;
         }
-        isAutocompleteOpen = false;
-    }
-
-    function selectNote(noteName) {
-        if (!editorEl) return;
-        const start = editorEl.selectionStart;
-        const textBefore = content.slice(0, start);
-        const lastSlash = textBefore.lastIndexOf("/");
-
-        const newContent =
-            content.slice(0, lastSlash + 1) +
-            noteName +
-            " " +
-            content.slice(start);
-        content = newContent;
-        isAutocompleteOpen = false;
-
-        tick().then(() => {
-            const nextPos = lastSlash + 1 + noteName.length + 1;
-            editorEl.setSelectionRange(nextPos, nextPos);
-            editorEl.focus();
-            handleInput();
-        });
-    }
-
-    // Load the note on initialization (the #key block handles path changes)
-    loadNote(path);
-
-    // Computed view HTML
-    $: viewHTML = formatTextForView(content);
-
-    // Watch content for auto-resize
-    $: if (content && editorEl) {
-        autoResizeEditor();
-    }
-
-    // Effect for view mode setup
-    $: if (mode === "view" && viewerEl) {
-        // dep on viewHTML to re-run when content loads
-        viewHTML;
-        tick().then(() => {
-            setupVariableLinks(viewerEl, () => mode);
-            setupVariables(viewerEl, mode);
-        });
-    } else {
-        teardownVariables();
-    }
-
-    function loadNote(p) {
-        // Re-confirm cleanup inside the function scope
-        clearTimeout(typingTimeout);
-        mode = "view";
-
-        unsubscribe = listenToNote(p, (val) => {
-            // Strict Guard: If the user navigated away while this was fetching, ignore it.
-            if (p !== path) return;
-
-            let newContent = "";
-            if (typeof val === "string") {
-                newContent = val;
-            } else if (val && typeof val === "object" && val.content) {
-                newContent = val.content;
+        dirty = false;
+        saving = true;
+        writePromise = writePromise.catch(() => {}).then(() => saveNote(path, draft)).then(() => {
+            if (content === draft) saving = false;
+        }).catch(error => {
+            if (active && content === draft) {
+                saving = false;
+                dirty = true;
+                problem = error.code === 'PERMISSION_DENIED' ? 'Sign in again to save your changes.' :
+                    error.code ? 'Could not save. Your edit is still open.' : error.message;
+                if (!editing && owner) openEditor();
             }
-
-            // Sync with DB
-            if (newContent !== content) {
-                // If the user isn't currently typing in the box, we can safely sync.
-                if (document.activeElement !== editorEl) {
-                    content = newContent;
-                }
-            }
-
-            if (newContent === "" && !val) {
-                mode = "edit"; // Auto-edit if empty
-                tick().then(() => {
-                    editorEl?.focus();
-                });
-            }
+            throw error;
         });
+        return writePromise;
     }
 
-    function autoResizeEditor() {
-        if (!editorEl) return;
-        editorEl.style.height = "auto";
+    async function closeEditor() {
+        completion = null;
         try {
-            const newHeight = Math.max(editorEl.scrollHeight, 120);
-            editorEl.style.height = newHeight + "px";
-        } catch (e) {}
-    }
-
-    function handleInput() {
-        if (!path) return;
-        const currentPath = path; // Capture path at time of input
-
-        autoResizeEditor();
-        checkSlashTrigger();
-        clearTimeout(typingTimeout);
-        typingTimeout = setTimeout(() => {
-            // Guard: Only save if we are still on the same path where the typing happened.
-            if (path === currentPath) {
-                saveNote(path, content);
+            await flush();
+            if (!dirty) {
+                editing = false;
+                content = saved ?? '';
             }
-        }, 250); // Slightly longer debounce to be safe
-    }
-
-    function toggleMode() {
-        mode = mode === "view" ? "edit" : "view";
-        if (mode === "edit") {
-            tick().then(() => {
-                editorEl?.focus();
-                autoResizeEditor();
-            });
+        } catch {
+            // The editor keeps the draft visible after a failed save.
         }
     }
 
-    function handleViewerClick(e) {
-        const target = e.target;
-        // Don't switch if clicking a link
-        if (target.closest("a")) return;
-        // Modifiers
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-        toggleMode();
+    function toggleEditor() {
+        if (editing) closeEditor();
+        else openEditor();
     }
 
-    // Close autocomplete when clicking outside
-    function handleClickOutside(e) {
-        if (!isAutocompleteOpen) return;
-        if (!autocompleteMenuEl) return;
+    async function choose(value) {
+        if (!completion || !editor) return;
+        const { start, end } = completion;
+        const suffix = content.slice(end).match(value[0] === '/' ? /^[\p{L}\p{N}_/-]*/u : /^[\w-]*/)?.[0] ?? '';
+        content = content.slice(0, start) + value + content.slice(end + suffix.length);
+        await tick();
+        editor?.focus({ preventScroll: true });
+        editor?.setSelectionRange(start + value.length, start + value.length);
+        onInput();
+        completion = null;
+    }
 
-        // Check if click is outside the menu
-        if (!autocompleteMenuEl.contains(e.target)) {
-            isAutocompleteOpen = false;
+    function editorKey(event) {
+        const key = event.key;
+        if (!choices.length || !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (key === 'Enter') choose(choices[selected] ?? choices[0]);
+        if (key === 'Escape') completion = null;
+        if (key.startsWith('Arrow')) selected = (selected + choices.length + (key === 'ArrowDown' ? 1 : -1)) % choices.length;
+    }
+
+    function renderViewer(node, markup) {
+        let cleanup = () => {};
+        function update(markup) {
+            cleanup();
+            node.innerHTML = markup;
+            setupVariableLinks(node, () => editing ? 'edit' : 'view');
+            cleanup = setupVariables(node);
         }
+        update(markup);
+        return { update, destroy: () => { cleanup(); hideVariableSearch(); } };
     }
 
-    // --- Shortcuts ---
-    function handleEditorKeydown(e) {
-        if (!isAutocompleteOpen) return;
+    function viewClick(event) {
+        if (event.target.closest('a, button, input') || event.ctrlKey || event.metaKey || event.altKey ||
+            window.getSelection()?.toString()) return;
+        openEditor();
+    }
 
-        const key = e.key;
+    async function openSearch() {
+        searchOpen = true;
+        await tick();
+        search?.focus();
+    }
 
-        if (key === "ArrowDown") {
-            e.preventDefault();
-            e.stopPropagation();
-            selectedIndex = (selectedIndex + 1) % filteredNotes.length;
+    function submitSearch() {
+        if (!searchQuery.trim()) return;
+        const target = '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
+        if (target.startsWith('//') || /[\\?#]/.test(target)) return;
+        searchOpen = false;
+        searchQuery = '';
+        goto(pageHref(target));
+    }
+
+    async function copy(value) {
+        try {
+            await navigator.clipboard.writeText(value);
+            notice = 'Copied';
+        } catch {
+            notice = 'Copy failed';
+        }
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => notice = '', 1600);
+    }
+
+    function onKey(event) {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+        if (event.key === 'Escape') {
+            if (qrOpen) qrOpen = false;
+            else if (searchOpen) searchOpen = false;
+            else if (editing) closeEditor();
             return;
         }
-        if (key === "ArrowUp") {
-            e.preventDefault();
-            e.stopPropagation();
-            selectedIndex =
-                (selectedIndex - 1 + filteredNotes.length) %
-                filteredNotes.length;
-            return;
-        }
-        if (key === "Enter" && filteredNotes.length > 0) {
-            e.preventDefault();
-            e.stopPropagation();
-            selectNote(filteredNotes[selectedIndex]);
-            return;
-        }
-        if (key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            isAutocompleteOpen = false;
-            return;
-        }
-        // Let other keys (like Space) pass through but check for closing
-        if (key === " ") {
-            isAutocompleteOpen = false;
-        }
+        if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
+        const shortcuts = {
+            s: openSearch, c: () => copy(content), l: () => copy(location.href),
+            h: () => goto('/'), q: () => qrOpen = true, e: toggleEditor
+        };
+        if (!Object.hasOwn(shortcuts, event.key)) return;
+        event.preventDefault();
+        shortcuts[event.key]();
     }
 
-    function handleKeydown(e) {
-        const key = e.key;
-        const tag = document.activeElement.tagName;
-
-        if (key.toLowerCase() === "escape") {
-            if (mode === "edit" && !isAutocompleteOpen) {
-                // Only toggle mode if autocomplete isn't active
-                e.preventDefault();
-                toggleMode();
-            }
-            if (isSearchOpen) {
-                closeSearch();
-            }
-            if (isQRModalOpen) {
-                isQRModalOpen = false;
-            }
-            return;
-        }
-
-        if (["INPUT", "TEXTAREA"].includes(tag)) return;
-
-        switch (key) {
-            case "s":
-                e.preventDefault();
-                openSearch();
-                break;
-            case "c":
-                e.preventDefault();
-                copyContent();
-                break;
-            case "l":
-                e.preventDefault();
-                copyLink();
-                break;
-            case "e":
-                e.preventDefault();
-                toggleMode();
-                break;
-            case "h":
-                e.preventDefault();
-                goto("/");
-                break;
-            case "q":
-                e.preventDefault();
-                toggleQR();
-                break;
-        }
+    function beforeUnload(event) {
+        if (!dirty && !saving) return;
+        event.preventDefault();
+        event.returnValue = true;
     }
-
-    // --- Search ---
-    function openSearch() {
-        isSearchOpen = true;
-        tick().then(() => searchInputEl?.focus());
-    }
-    function closeSearch() {
-        isSearchOpen = false;
-        searchQuery = "";
-    }
-    function handleSearchKey(e) {
-        if (e.key === "Enter") {
-            if (searchQuery.trim()) {
-                const normalized = searchQuery
-                    .trim()
-                    .toLowerCase()
-                    .replace(/\s+/g, "-");
-                goto("/" + normalized);
-                closeSearch();
-            }
-        }
-    }
-
-    // --- Actions ---
-    function copyContent(event) {
-        navigator.clipboard
-            .writeText(content)
-            .then(() => showTooltip("Copied content!", event))
-            .catch(() => showTooltip("Copy failed", event));
-    }
-    function copyLink(event) {
-        navigator.clipboard
-            .writeText(window.location.href)
-            .then(() => showTooltip("Copied link!", event))
-            .catch(() => showTooltip("Copy failed", event));
-    }
-    function toggleQR() {
-        isQRModalOpen = !isQRModalOpen;
-    }
-
-    // --- Tooltip ---
-    let tooltipText = "";
-    let tooltipVisible = false;
-    let tooltipTimeout;
-    let tooltipX = "50%";
-    let tooltipBottom = "80px";
-
-    function showTooltip(msg, event) {
-        tooltipText = msg;
-        tooltipVisible = true;
-
-        // Calculate position based on clicked button
-        if (event && event.currentTarget) {
-            const rect = event.currentTarget.getBoundingClientRect();
-
-            // Position horizontally centered on the button
-            tooltipX = `${rect.left + rect.width / 2}px`;
-
-            // Position above the button (60px is bottom bar height)
-            tooltipBottom = "75px"; // Just above bottom bar
-        }
-
-        clearTimeout(tooltipTimeout);
-        tooltipTimeout = setTimeout(() => {
-            tooltipVisible = false;
-        }, 2000);
-    }
-
-    onDestroy(() => {
-        if (unsubscribe) unsubscribe();
-        clearTimeout(typingTimeout); // Cancel any pending saves
-        teardownVariables();
-    });
 </script>
 
-<svelte:window on:keydown={handleKeydown} on:click={handleClickOutside} />
+<svelte:window on:keydown={onKey} on:resize={resizeEditor} on:beforeunload={beforeUnload} />
 
-<!-- Search -->
-{#if isSearchOpen}
-    <div id="topSearchContainer" style="display: flex;">
-        <input
-            bind:this={searchInputEl}
-            bind:value={searchQuery}
-            on:keydown={handleSearchKey}
-            on:blur={closeSearch}
-            type="text"
-            id="topSearchInput"
-            placeholder="Type page name + Enter ⏎"
-            autocomplete="off"
-        />
-        <button id="clearSearchBtn" on:click={closeSearch}>
-            <i class="ph-bold ph-x"></i>
+{#if searchOpen}
+    <form id="topSearchContainer" style="display: flex;" on:submit|preventDefault={submitSearch}>
+        <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
+            placeholder="Type page name + Enter ⏎" aria-label="Page name" autocomplete="off" />
+        <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={() => searchOpen = false}>
+            <i class="ph-bold ph-x" aria-hidden="true"></i>
         </button>
-    </div>
+    </form>
 {/if}
 
-<!-- Editor / Viewer -->
-<div id="editorWrapper">
-    {#if mode === "view"}
-        <div
-            id="staticContentViewer"
-            bind:this={viewerEl}
-            on:click={handleViewerClick}
-            role="button"
-            tabindex="0"
-            style="display: block"
-            on:keypress={(e) => {
-                if (e.key === "Enter") toggleMode();
-            }}
-        >
-            {@html viewHTML}
-        </div>
-    {:else}
-        <textarea
-            id="editor"
-            bind:this={editorEl}
-            bind:value={content}
-            on:input={handleInput}
-            on:keydown={handleEditorKeydown}
-            on:blur={() => {
-                // Switch to view mode on blur (e.g. mobile keyboard dismiss)
-                mode = "view";
-            }}
-            placeholder=""
-        ></textarea>
-
-        {#if isAutocompleteOpen && filteredNotes.length > 0}
-            <div
-                bind:this={autocompleteMenuEl}
-                class="autocomplete-menu"
-                style="top: {menuTop}px; left: {menuLeft}px;"
-            >
-                <div class="autocomplete-items-container">
-                    {#each filteredNotes as note, i}
-                        <!-- svelte-ignore a11y-click-events-have-key-events -->
-                        <div
-                            class="autocomplete-item"
-                            class:selected={i === selectedIndex}
-                            on:mousedown|preventDefault={() => selectNote(note)}
-                            role="button"
-                            tabindex="0"
-                        >
-                            <i class="ph ph-file-text"></i>
-                            <span>{note}</span>
-                        </div>
-                    {/each}
-                </div>
+<main id="editorWrapper" class:standalone={htmlPage}>
+    <Breadcrumbs {path} />
+    {#if problem}<p class="error" role="alert">{problem}</p>{/if}
+    {#if editing}
+        <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
+            on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:blur={closeEditor}></textarea>
+        {#if choices.length}
+            <div class="suggestions" aria-label="Page and variable suggestions">
+                {#each choices as choice, index (choice)}
+                    <button type="button" class:selected={index === selected} on:pointerdown|preventDefault
+                        on:click={() => choose(choice)}>{choice}</button>
+                {/each}
             </div>
         {/if}
+    {:else if htmlPage}
+        <iframe title="Standalone HTML page" sandbox="allow-scripts" referrerpolicy="no-referrer"
+            srcdoc={isolatedDocument(content)}></iframe>
+    {:else}
+        <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick}></div>
     {/if}
-</div>
+</main>
 
-<!-- Bottom Bar -->
 <div id="bottomBar">
-    <button on:click={openSearch} title="Search (S)"
-        ><i class="ph-bold ph-magnifying-glass"></i></button
-    >
-    <button
-        on:click={(e) => copyContent(e)}
-        on:touchend={(e) => {
-            e.preventDefault();
-            copyContent(e);
-        }}
-        title="Copy Content (C)"><i class="ph-bold ph-copy-simple"></i></button
-    >
-    <button
-        on:click={(e) => copyLink(e)}
-        on:touchend={(e) => {
-            e.preventDefault();
-            copyLink(e);
-        }}
-        title="Copy Link (L)"
-        ><i class="ph-bold ph-link-simple-horizontal"></i></button
-    >
-    <button on:click={() => goto("/")} title="Home (H)"
-        ><i class="ph-bold ph-house-simple"></i></button
-    >
-    <button on:click={toggleQR} title="QR Code (Q)"
-        ><i class="ph-bold ph-qr-code"></i></button
-    >
-    <button
-        on:mousedown|preventDefault={toggleMode}
-        title={mode === "edit" ? "View (Esc)" : "Edit (E)"}
-    >
-        <i
-            class={mode === "edit"
-                ? "ph-bold ph-check-fat"
-                : "ph-bold ph-pencil-simple"}
-        ></i>
-    </button>
+    <button type="button" on:click={openSearch} title="Search (S)" aria-label="Search"><i class="ph-bold ph-magnifying-glass"></i></button>
+    <button type="button" on:click={() => copy(content)} title="Copy Content (C)" aria-label="Copy content"><i class="ph-bold ph-copy-simple"></i></button>
+    <button type="button" on:click={() => copy(location.href)} title="Copy Link (L)" aria-label="Copy link"><i class="ph-bold ph-link-simple-horizontal"></i></button>
+    <button type="button" on:click={() => goto('/')} title="Home (H)" aria-label="Home"><i class="ph-bold ph-house-simple"></i></button>
+    <button type="button" on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><i class="ph-bold ph-qr-code"></i></button>
+    {#if owner && loaded && editablePath}
+        <button type="button" on:pointerdown|preventDefault on:click={toggleEditor}
+            title={editing ? 'View (Esc)' : 'Edit (E)'} aria-label={editing ? 'View' : 'Edit'}>
+            <i class={editing ? 'ph-bold ph-check-fat' : 'ph-bold ph-pencil-simple'}></i>
+        </button>
+    {/if}
+    <OwnerAccess bind:owner icon beforeSignOut={flush} />
+    {#if notice}<div class="copy-notice" role="status">{notice}</div>{/if}
 </div>
 
-<div class="editor-overlay"></div>
-
-<!-- Helper Components (Tooltips, QR) -->
-<div
-    class="tooltip"
-    class:show={tooltipVisible}
-    style="bottom: {tooltipBottom}; left: {tooltipX}; transform: translateX(-50%);"
->
-    {tooltipText}
-</div>
-
-{#if isQRModalOpen}
-    <div
-        id="qrModal"
-        style="display:flex; position:fixed; inset:0; align-items:center; justify-content:center; background:rgba(0,0,0,0.5); z-index:9999;"
-        on:click|self={toggleQR}
-    >
-        <button
-            id="qrModalClose"
-            on:click={toggleQR}
-            style="position:absolute; top:12px; right:12px; background:transparent; border:none; font-size:28px; color:#fff;"
-            >×</button
-        >
-        <div
-            style="position:relative; background:#fff; padding:28px 16px 16px; border-radius:8px; max-width:90%; text-align:center;"
-        >
-            <img
-                src={"https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" +
-                    encodeURIComponent($page.url.href)}
-                alt="QR Code"
-                width="300"
-                height="300"
-                style="display:block; margin:0 auto;"
-            />
+{#if qrOpen}
+    <div class="qr-overlay" role="presentation" on:click|self={() => qrOpen = false}>
+        <div class="qr" role="dialog" aria-modal="true" aria-label="QR code">
+            <button type="button" aria-label="Close QR code" on:click={() => qrOpen = false}>×</button>
+            <img src={'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(location.href)}
+                alt="QR code for this page" width="300" height="300" />
         </div>
     </div>
 {/if}
 
 <style>
-    .editor-overlay {
+    .note-view { display: block; white-space: normal; overflow-wrap: anywhere; }
+    .note-view :global(p:first-child) { margin-top: 0; }
+    .note-view :global(pre) { white-space: pre-wrap; }
+    .note-view :global(img) { max-width: 100%; }
+    .note-view :global(.external-link::after) { content: ' ↗'; font-size: .72em; display: inline-block; }
+    .standalone { width: 100%; max-width: none; padding: 0; }
+    iframe { display: block; width: 100%; border: 0; height: calc(100dvh - 118px); margin-top: .5em; }
+    .error { margin-inline: 10px; }
+    .suggestions {
         position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: 60px;
-        pointer-events: none;
-        backdrop-filter: blur(4px) saturate(110%);
-        -webkit-backdrop-filter: blur(4px) saturate(110%);
-        background: rgba(255, 255, 255, 0.08);
-        box-shadow: inset 0 6px 12px rgba(0, 0, 0, 0.03);
-        z-index: 900;
-    }
-
-    @media (min-width: 700px) {
-        .editor-overlay {
-            left: 50%;
-            right: auto;
-            transform: translateX(-50%);
-            width: 90%;
-            max-width: 900px;
-        }
-    }
-
-    /* Autocomplete Menu Styles */
-    .autocomplete-menu {
-        position: absolute; /* Changed from fixed */
-        /* top/left set inline */
-        width: 300px; /* narrowed width */
-        max-width: 90vw;
-        background: white;
-        border-radius: 6px;
-        box-shadow:
-            0 10px 25px rgba(0, 0, 0, 0.1),
-            0 2px 5px rgba(0, 0, 0, 0.05);
-        border: 1px solid #eee;
-        z-index: 1000;
-        overflow: hidden;
-        padding: 6px;
-    }
-
-    .autocomplete-items-container {
-        max-height: 200px;
-        overflow-y: auto;
-        overflow-x: hidden;
+        z-index: 10;
+        bottom: calc(65px + env(safe-area-inset-bottom));
+        left: 5%;
         display: flex;
-        flex-direction: column;
-        gap: 2px;
-    }
-
-    .autocomplete-item {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
-        cursor: pointer;
+        flex-wrap: wrap;
+        gap: 4px;
+        max-width: 90%;
+        border: 1px solid #ddd;
         border-radius: 8px;
-        transition: background 0.15s;
-        font-size: 0.95rem;
-        color: #37352f; /* Notion text color */
+        padding: 5px;
+        background: white;
     }
-
-    .autocomplete-item i {
-        font-size: 1.1rem;
-        color: #999;
-    }
-
-    .autocomplete-item span {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    .autocomplete-item.selected,
-    .autocomplete-item:hover {
-        background: #f1f1ef; /* Notion item hover color */
-    }
-
-    .autocomplete-item:active {
-        background: #ebebe9;
-    }
+    .suggestions button { border: 0; background: white; cursor: pointer; font: inherit; padding: .3em .5em; }
+    .suggestions button.selected { background: #eee; }
+    .copy-notice { position: absolute; bottom: 100%; padding: 5px 10px; background: white; }
+    .qr-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0008; }
+    .qr { display: grid; padding: 12px; border-radius: 8px; background: white; max-width: 90vw; }
+    .qr button { justify-self: end; }
+    .qr img { max-width: 100%; height: auto; }
 </style>

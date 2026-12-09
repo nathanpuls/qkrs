@@ -1,66 +1,103 @@
-import { initializeApp } from "firebase/app";
-import { getDatabase, ref, onValue, set, get } from "firebase/database";
+import { initializeApp } from 'firebase/app';
+import { browserLocalPersistence, connectAuthEmulator, GoogleAuthProvider, initializeAuth, indexedDBLocalPersistence, signInWithPopup, signOut, browserPopupRedirectResolver } from 'firebase/auth';
+import { connectDatabaseEmulator, getDatabase, ref, onValue, get, serverTimestamp, update } from 'firebase/database';
+import { env } from '$env/dynamic/public';
+import { browser } from '$app/environment';
+import { firebaseConfig, emulatorConfig } from './firebase-config.js';
+import { legacyContent, legacyLocation, legacyPages, MAX_NOTE_SIZE, normalizePath, pageKey } from './notes.js';
+import { noteReferences } from './render-note.js';
 
-// Firebase configuration
-const firebaseConfig = {
-  apiKey: "AIzaSyDFP5GAwTNqLyaySh_t_2j8NFiulHTeFy8",
-  authDomain: "fwdng-1d5f9.firebaseapp.com",
-  databaseURL: "https://fwdng-1d5f9.firebaseio.com",
-  projectId: "fwdng-1d5f9",
-  storageBucket: "fwdng-1d5f9.firebasestorage.app",
-  messagingSenderId: "250477002363",
-  appId: "1:250477002363:web:95a89409c8d5991a9aacde"
-};
-
-// Initialize app & database
-const app = initializeApp(firebaseConfig);
+const local = env.PUBLIC_QKRS_EMULATORS === '1';
+const app = initializeApp(local ? emulatorConfig : firebaseConfig);
 export const db = getDatabase(app);
+export const auth = browser ? initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    popupRedirectResolver: browserPopupRedirectResolver
+}) : null;
 
-// Get a reference to a note path
-export function getNoteRef(path) {
-  return ref(db, `notes/${path}`);
+if (local) {
+    connectDatabaseEmulator(db, '127.0.0.1', 9000);
+    if (auth) connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 }
 
-// Listen for changes on a note
-export function listenToNote(path, callback) {
-  const noteRef = getNoteRef(path);
-  // Return unsubscribe function
-  return onValue(noteRef, snapshot => callback(snapshot.val()));
+export async function canEditNotes(user) {
+    if (!user?.emailVerified || !user.providerData.some(provider => provider.providerId === 'google.com')) return false;
+    try {
+        const access = await get(ref(db, 'qkrsConfig/ownerAccess'));
+        return auth.currentUser === user && access.val() === true;
+    } catch {
+        return false;
+    }
 }
 
-// Save data to a note path
-export function saveNote(path, value) {
-  // Prevent saving junk/bot paths
-  if (path.length > 80) return;
-  if (/[%&*()+]/.test(path)) return;
-
-  const noteRef = getNoteRef(path);
-  // If value is a string, store as object with content and updatedAt
-  if (typeof value === 'string') {
-    return set(noteRef, {
-      content: value,
-      updatedAt: Date.now()
-    });
-  } else if (typeof value === 'object' && value !== null) {
-    // If value is already an object, add/update updatedAt
-    return set(noteRef, {
-      ...value,
-      updatedAt: Date.now()
-    });
-  } else {
-    // Fallback: store as object with updatedAt
-    return set(noteRef, {
-      value,
-      updatedAt: Date.now()
-    });
-  }
+export async function signInOwner() {
+    if (!auth) return;
+    const { user } = await signInWithPopup(auth, new GoogleAuthProvider());
+    if (!await canEditNotes(user)) {
+        await signOut(auth);
+        throw new Error('Use the QK.rs owner’s Google account.');
+    }
 }
-// Fetch all note names
-export async function getAllNoteNames() {
-  const notesRef = ref(db, 'notes');
-  const snapshot = await get(notesRef);
-  if (snapshot.exists()) {
-    return Object.keys(snapshot.val());
-  }
-  return [];
+
+const pageRef = path => ref(db, 'qkrsPages/' + pageKey(path));
+
+export function listenToNote(path, receive, onError) {
+    if (!normalizePath(path)) {
+        receive(null);
+        return () => {};
+    }
+    const legacy = legacyLocation(path);
+    let current;
+    let previous = legacy ? undefined : null;
+    const deliver = () => {
+        if (current !== undefined && (current !== null || previous !== undefined)) {
+            receive(current ?? previous);
+        }
+    };
+    const stopCurrent = onValue(pageRef(path), snap => {
+        current = legacyContent(snap.val());
+        deliver();
+    }, onError);
+    const stopLegacy = legacy && onValue(ref(db, legacy), snap => {
+        previous = legacyContent(snap.val());
+        deliver();
+    }, onError);
+    return () => {
+        stopCurrent();
+        stopLegacy?.();
+    };
+}
+
+export async function saveNote(path, content) {
+    if (!normalizePath(path) || !auth?.currentUser) throw new Error('Sign in as the owner to save.');
+    if (typeof content !== 'string' || content.length > MAX_NOTE_SIZE) throw new Error('This note is too long.');
+    const key = pageKey(path);
+    const changes = { ['qkrsPages/' + key]: { path, content, updatedAt: serverTimestamp() } };
+    for (const tag of noteReferences(content).tags) changes[`qkrsTags/${tag}/${key}`] = true;
+    // Rules apply to each destination in this atomic update.
+    await update(ref(db), changes);
+}
+
+export async function getOwnerPages() {
+    if (!auth?.currentUser) throw new Error('Sign in as the owner to list pages.');
+    const [old, current] = await Promise.all([get(ref(db, 'notes')), get(ref(db, 'qkrsPages'))]);
+    const pages = new Map(legacyPages(old.val()).map(page => [page.path, page]));
+    current.forEach(snap => {
+        const page = snap.val();
+        if (normalizePath(page.path) === page.path && typeof page.content === 'string') pages.set(page.path, page);
+    });
+    return [...pages.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export async function getTagPages(tag) {
+    const [old, indexed] = await Promise.all([get(ref(db, 'notes')), get(ref(db, 'qkrsTags/' + tag))]);
+    const candidates = new Map(legacyPages(old.val())
+        .filter(page => noteReferences(page.content).tags.has(tag)).map(page => [pageKey(page.path), page]));
+    indexed.forEach(snap => { if (!candidates.has(snap.key)) candidates.set(snap.key, null); });
+    const results = await Promise.all([...candidates].map(async ([key, previous]) => {
+        const snap = await get(ref(db, 'qkrsPages/' + key));
+        const page = snap.val() ?? previous;
+        return page && noteReferences(page.content).tags.has(tag) ? page : null;
+    }));
+    return results.filter(Boolean).sort((a, b) => a.path.localeCompare(b.path));
 }

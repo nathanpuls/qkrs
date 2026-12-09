@@ -1,3 +1,5 @@
+import { templatePattern } from './render-note.js';
+
 export function setupVariableLinks(staticViewer, getMode) {
     if (!staticViewer) return;
 
@@ -9,7 +11,7 @@ export function setupVariableLinks(staticViewer, getMode) {
             const href = a.getAttribute('href') || '';
 
             // Only handle template anchors (raw $ or encoded %24), or anchors explicitly marked as templates
-            if (!/\$|%24/.test(href) && !a.dataset.variableTemplate) return;
+            if (!templatePattern().test(href) && !a.dataset.variableTemplate) return;
 
             // Don't intercept anchors we created for variables (they should behave normally)
             if (a.classList.contains('variable-link')) return;
@@ -18,9 +20,9 @@ export function setupVariableLinks(staticViewer, getMode) {
             if (getMode() !== 'view') { ev.preventDefault(); return; }
 
             ev.preventDefault();
-            const sanitized = href.replace(/\$|%24/g, '');
+            const sanitized = href.replace(templatePattern(), '');
             if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || a.getAttribute('target') === '_blank') {
-                window.open(sanitized, '_blank');
+                window.open(sanitized, '_blank', 'noopener,noreferrer');
             } else {
                 window.location.href = sanitized;
             }
@@ -31,7 +33,7 @@ export function setupVariableLinks(staticViewer, getMode) {
     // Find template anchors whose href contains a $ placeholder (handle raw $ or encoded %24)
     const templates = Array.from(staticViewer.querySelectorAll('a')).filter(a => {
         const raw = a.getAttribute('href') || '';
-        return /\$|%24/.test(raw);
+        return templatePattern().test(raw);
     });
 
     if (!templates.length) {
@@ -43,13 +45,13 @@ export function setupVariableLinks(staticViewer, getMode) {
     ensureTemplateSearch(templates);
 
     // Process each template anchor and convert subsequent lines into variable links
+    staticViewer.querySelectorAll('.variable-link').forEach(el => el.remove());
     templates.forEach(templateAnchor => {
         // make templates visually obvious while debugging
         templateAnchor.classList.add('variable-template');
         templateAnchor.setAttribute('data-variable-template', '1');
 
         // Remove any previously-inserted variable-link spans to avoid duplicates
-        Array.from(staticViewer.querySelectorAll('.variable-link')).forEach(el => el.remove());
 
         // Walk siblings after the anchor and collect lines until a blank paragraph or next anchor
         const lines = []; // each item: {nodes: [Node,...], text: '...' }
@@ -67,7 +69,7 @@ export function setupVariableLinks(staticViewer, getMode) {
             // If we hit another anchor that looks like a template (contains $ or %24), stop and defer to that template
             if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'A') {
                 const href = node.getAttribute && (node.getAttribute('href') || '');
-                if (/\$|%24/.test(href) || node.dataset && node.dataset.variableTemplate) {
+                if (templatePattern().test(href) || node.dataset && node.dataset.variableTemplate) {
                     break;
                 }
             }
@@ -109,7 +111,7 @@ export function setupVariableLinks(staticViewer, getMode) {
             a.className = 'variable-link';
             a.textContent = text;
             const rawTemplate = templateAnchor.getAttribute('href') || '';
-            const href = rawTemplate.replace(/\$|%24/g, text);
+            const href = rawTemplate.replace(templatePattern(), () => encodeURIComponent(text));
             a.setAttribute('href', href);
             a.setAttribute('target', '_blank');
             a.setAttribute('rel', 'noopener noreferrer');
@@ -148,10 +150,7 @@ export function setupVariableLinks(staticViewer, getMode) {
             const input = container.querySelector('#templateSearchInput');
 
             input.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    doTemplateSearch(templateAnchor, input.value);
-                } else if (e.key === 'Escape') {
+                if (e.key === 'Escape') {
                     e.preventDefault();
                     input.blur();
                 }
@@ -161,7 +160,12 @@ export function setupVariableLinks(staticViewer, getMode) {
         container.style.display = 'flex';
         const input = container.querySelector('#templateSearchInput');
         input.value = '';
-        setTimeout(() => input.focus(), 50);
+        container.onkeydown = event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                doTemplateSearch(templateAnchor, input.value);
+            }
+        };
         container.dataset.boundTemplate = templateAnchor.getAttribute('href') || '';
     }
 
@@ -173,7 +177,12 @@ export function setupVariableLinks(staticViewer, getMode) {
     function doTemplateSearch(templateAnchor, value) {
         if (!templateAnchor) return;
         const raw = templateAnchor.getAttribute('href') || '';
-        const href = raw.replace(/\$|%24/g, value);
+        const href = raw.replace(templatePattern(), () => encodeURIComponent(value));
         window.location.href = href;
     }
+}
+
+export function hideVariableSearch() {
+    const element = document.getElementById('templateSearchContainer');
+    if (element) element.style.display = 'none';
 }

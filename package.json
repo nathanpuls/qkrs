@@ -7,11 +7,13 @@
 		"dev": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
+		"test": "playwright test",
 		"prepare": "svelte-kit sync || echo ''",
 		"q": "npm run build && npx wrangler pages deploy .svelte-kit/cloudflare",
 		"l": "npm run dev -- --open --port 3000"
 	},
 	"devDependencies": {
+		"@playwright/test": "^1.65.2",
 		"@sveltejs/adapter-auto": "^7.0.0",
 		"@sveltejs/adapter-cloudflare": "^7.2.4",
 		"@sveltejs/kit": "^2.49.1",
@@ -20,8 +22,16 @@
 		"vite": "^7.2.6"
 	},
 	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@phosphor-icons/web": "^2.1.2",
 		"firebase": "^12.7.0",
-		"qrious": "^4.0.2"
+		"markdown-it": "^15.0.3",
+		"parse5": "^8.1.1",
+		"qrious": "^4.0.2",
+		"zod": "^4.6.7"
+	},
+	"overrides": {
+		"@grpc/grpc-js": "^1.14.7",
+		"websocket-driver": "^0.8.3"
 	}
 }

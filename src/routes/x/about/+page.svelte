@@ -5,9 +5,8 @@
         <span class="emphasis">qk.rs</span> is a
         <span class="emphasis"
             >minimalist, URL-based notebook and rapid communication tool.</span
-        > It turns any path you type into a public, instantly editable, and shareable
-        page. Think of it as a personal, infinitely flexible whiteboard accessible
-        via any device.
+        > Anyone can open a shared link. The notebook owner signs in with Google
+        to edit.
     </p>
 
     <hr />
@@ -24,17 +23,15 @@
             <div>
                 <span class="emphasis">Instant Pages:</span> Just type a path
                 like <span class="code-block">secretpage</span> after the main URL
-                (or use the search feature). If the page doesn't exist, it's created
-                instantly. If it does, you begin editing the live content.
+                (or use search). An unused path opens a blank page. The page
+                is created when the owner saves text.
             </div>
         </li>
         <li>
             <i class="ph-bold ph-users"></i>
             <div>
-                <span class="emphasis">Live Collaboration:</span> All changes are
-                saved in real time (via Firebase) and update instantly for anyone
-                else viewing the same URL. Use it for quick collaboration, temporary
-                shared notes, or delivering code snippets.
+                <span class="emphasis">Live Updates:</span> Saved changes appear
+                for anyone viewing the same URL.
             </div>
         </li>
         <li>

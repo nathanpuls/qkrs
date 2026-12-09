@@ -15,9 +15,8 @@
             <div class="shortcut-content">
                 <h3>Edit Page <span class="shortcut">E</span></h3>
                 <p>
-                    Jumps cursor to the editor. Your text saves automatically
-                    and updates in realtime. You can also just tap the page to
-                    edit.
+                    Opens the editor when the notebook owner is signed in.
+                    You can also tap the page to edit. Text saves automatically.
                 </p>
             </div>
         </li>
@@ -41,7 +40,7 @@
             <div class="shortcut-content">
                 <h3>Copy Content <span class="shortcut">C</span></h3>
                 <p>
-                    Copies all visible text content on the current page to your
+                    Copies the original page source to your
                     clipboard.
                 </p>
             </div>
