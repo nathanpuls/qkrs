@@ -2,12 +2,13 @@
     import { onMount } from 'svelte';
     import { auth } from '$lib/firebase.js';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-    import OwnerAccess from '$lib/components/OwnerAccess.svelte';
+    import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
 
     let consent;
     let owner = false;
     let busy = false;
     let problem = '';
+    let main;
 
     onMount(async () => {
         try {
@@ -41,7 +42,7 @@
     }
 </script>
 
-<main id="editorWrapper">
+<main id="editorWrapper" bind:this={main}>
     <Breadcrumbs path="/x/oauth/authorize" label="Connect Dot" />
     {#if problem}<p role="alert">{problem}</p>{/if}
     {#if consent}
@@ -50,9 +51,11 @@
         {#if owner}
             <button type="button" disabled={busy} on:click={connect}>Connect Dot</button>
         {:else}
-            <OwnerAccess bind:owner />
+            <p>Sign in with the QK.rs owner’s Google account to continue.</p>
         {/if}
     {:else if !problem}
         <p>Loading connection…</p>
     {/if}
 </main>
+
+<NotebookToolbar bind:owner copySource={() => main?.innerText ?? ''} />

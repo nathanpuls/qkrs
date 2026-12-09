@@ -3,7 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod';
 import { MAX_NOTE_SIZE, normalizePath } from '$lib/notes.js';
 import { readPublicNote } from '$lib/server/public-note.js';
-import { authChallenge, verifyConnection, WRITE_SCOPE } from './mcp-oauth.js';
+import { authChallenge, bearer, verifyConnection, WRITE_SCOPE } from './mcp-oauth.js';
 import { saveOwnerPage } from './owner-firebase.js';
 
 const pathInput = z.string().max(500).describe('Absolute page path, such as / or /jobs/ross.');
@@ -46,7 +46,7 @@ export async function POST(event) {
                 return {
                     ...reply({ error: 'Connect to QK.rs as the owner to save an edit.' }),
                     isError: true,
-                    _meta: { 'mcp/www_authenticate': [authChallenge(url.origin)] }
+                    _meta: { 'mcp/www_authenticate': [authChallenge(url.origin, Boolean(bearer(request)))] }
                 };
             }
             return reply(await saveOwnerPage(connection.token, connection.id, path, content, fetch));

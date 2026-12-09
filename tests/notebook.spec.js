@@ -39,11 +39,13 @@ test.beforeEach(async ({ context }) => {
     await context.route(/^https:\/\/(?:fonts\.(?:googleapis|gstatic)\.com|cdn\.jsdelivr\.net)\//, route => route.abort());
 });
 
-function signIn(page, email) {
-    return page.evaluate(async email => {
+async function signIn(page, email) {
+    const token = await page.evaluate(async email => {
         const { signInForTest } = await import('/src/lib/test/emulator-browser.js');
         return signInForTest(email);
     }, email);
+    if (email === OWNER_EMAIL) await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeEnabled();
+    return token;
 }
 
 async function edit(page, source) {
@@ -68,12 +70,14 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
     expect(await domain.evaluate(link => getComputedStyle(link, '::after').content)).toBe('none');
     await expect(page.getByRole('link', { name: 'Bob Smith' })).toHaveAttribute('href', 'https://example.com/?q=Bob%20Smith');
     expect(await page.locator('body').getAttribute('data-executed')).toBeNull();
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText('No direct editing on this page.');
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.getByRole('link', { name: '#jobs', exact: true }).click();
     await expect(page.getByRole('link', { name: '/jobs/ross' })).toBeVisible();
     await page.getByRole('link', { name: '/jobs/ross' }).click();
-    await expect(page.getByRole('heading', { name: 'Ross' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Jobs', exact: true })).toHaveAttribute('href', '/jobs');
+    await expect(page.getByRole('heading', { name: 'ross', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'jobs', exact: true })).toHaveAttribute('href', '/jobs');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByRole('button', { name: 'Copy content' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Child #jobs');
@@ -117,7 +121,7 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await searchInput.fill('saved search');
     await searchInput.click();
     await expect(searchInput).toHaveValue('saved search');
-    await page.getByRole('heading', { name: 'Page' }).click();
+    await page.getByRole('heading', { name: 'page', exact: true }).click();
     await expect(searchInput).toHaveCount(0);
     await searchButton.click();
     await expect(searchInput).toHaveValue('');
@@ -135,7 +139,7 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await page.getByRole('button', { name: 'QR code', exact: true }).click();
     const qr = page.getByRole('dialog', { name: 'QR code' });
     const close = qr.getByRole('button', { name: 'Close QR code' });
-    await expect(close.locator('.ph-bold.ph-x')).toHaveCount(1);
+    await expect(close.locator('svg.lucide')).toHaveCount(1);
     const [iconBox, qrBox] = await Promise.all([close.boundingBox(), qr.getByRole('img').boundingBox()]);
     expect(iconBox.y + iconBox.height).toBeLessThan(qrBox.y - 16);
     await close.click();
@@ -147,13 +151,15 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await expect(page.getByRole('link', { name: 'Variables', exact: true })).toHaveAttribute('href', '/x/variables');
     await expect(page.getByRole('link', { name: 'Hashtags', exact: true })).toHaveAttribute('href', '/x/hashtags');
     await expect(page.getByRole('heading', { name: 'x', exact: true })).toBeVisible();
-    for (const path of ['/x', '/x/variables', '/x/hashtags', '/x/pages']) {
+    for (const path of ['/x', '/x/variables', '/x/hashtags', '/x/pages', '/x/hashtag/jobs',
+        '/x/connections', '/x/about', '/x/shortcuts', '/x/mcp']) {
         await page.goto(path);
         const toolbar = page.locator('#bottomBar');
-        for (const label of ['Search', 'Home', 'Copy content', 'Copy link', 'QR code', 'Sign in with Google']) {
+        for (const label of ['Search', 'Home', 'Copy content', 'Copy link', 'QR code', 'Edit', 'Sign in with Google']) {
             await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
         }
-        await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+        await expect(toolbar.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('title', 'Home (H)');
+        await expect(crumbs.locator('h1')).toHaveText(/^[^A-Z]+$/);
         if (path !== '/x') {
             await expect(crumbs.getByRole('link', { name: 'x', exact: true })).toHaveAttribute('href', '/x');
         }
@@ -165,6 +171,9 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await expect(page).toHaveURL('/x/variables');
     await searchButton.click();
     await expect(searchInput).toHaveValue('');
+    await page.goto('/links/page?from=preview');
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'qk.rs/links/page');
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://qk.rs/links/page');
 });
 
 test('View preserves the one-blank-line gap without a stray scrollbar', async ({ page }) => {
@@ -203,7 +212,7 @@ test('owner can clear an entire note on a long legacy path', async ({ page, requ
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
     await expect(editor).toHaveValue('');
-    await page.getByRole('heading', { name: 'Long Note' }).click();
+    await page.getByRole('heading', { name: 'long-note', exact: true }).click();
     await expect(editor).toBeVisible();
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(editor).toHaveCount(0);
@@ -220,7 +229,9 @@ test('a signed-in non-owner cannot edit or list pages', async ({ page, request }
         data: { path: '/flat', content: 'Denied', updatedAt: 1 }
     });
     expect(denied.status()).toBe(401);
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText('No direct editing on this page.');
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.goto('/x/pages');
     await expect(page.getByText('Sign in to view this index.')).toBeVisible();
 });
@@ -271,7 +282,8 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await reopened.goto('/x/hashtags');
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
     await expect(reopened.locator('#bottomBar').getByRole('button', { name: 'Sign out' })).toBeVisible();
-    await expect(reopened.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await reopened.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(reopened.getByRole('status')).toHaveText('No direct editing on this page.');
     await reopened.getByRole('button', { name: 'Sign out' }).click();
     await expect(reopened.getByText('Sign in to view this index.')).toBeVisible();
 });
@@ -304,13 +316,24 @@ test('Dot authorizes once, saves one page directly, and loses write access when 
     const metadata = await discovery.json();
     expect(metadata.issuer).toBe(baseURL);
     expect(metadata.code_challenge_methods_supported).toContain('S256');
-    const callback = baseURL + '/test-oauth-callback';
-    const register = await request.post(metadata.registration_endpoint, {
-        data: { client_name: 'Dot fixture', redirect_uris: [callback], token_endpoint_auth_method: 'none',
-            grant_types: ['authorization_code', 'refresh_token'] }
-    });
-    expect(register.status()).toBe(201);
-    const { client_id } = await register.json();
+    const useChatGptMetadata = process.env.QKRS_TEST_CIMD === '1';
+    let client_id;
+    let callback;
+    if (useChatGptMetadata) {
+        client_id = 'https://chatgpt.com/oauth/client.json';
+        callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
+        expect(metadata.token_endpoint_auth_methods_supported).toContain('private_key_jwt');
+        // The test uses the real public client metadata and captures the emulator callback locally.
+        await page.route(callback + '?*', route => route.fulfill({ body: 'Local OAuth callback' }));
+    } else {
+        callback = baseURL + '/test-oauth-callback';
+        const register = await request.post(metadata.registration_endpoint, {
+            data: { client_name: 'Dot fixture', redirect_uris: [callback], token_endpoint_auth_method: 'none',
+                grant_types: ['authorization_code', 'refresh_token'] }
+        });
+        expect(register.status()).toBe(201);
+        ({ client_id } = await register.json());
+    }
     const verifier = randomBytes(32).toString('base64url');
     const authorization = new URL(metadata.authorization_endpoint);
     authorization.search = new URLSearchParams({
@@ -354,6 +377,7 @@ test('Dot authorizes once, saves one page directly, and loses write access when 
     await expect(page.getByText(/Dot is disconnected/)).toBeVisible();
     const denied = await update('Denied after revocation', renewed.access_token);
     expect(denied.isError).toBe(true);
+    expect(denied._meta['mcp/www_authenticate'][0]).toContain('error="invalid_token"');
     expect(JSON.parse((await read()).content[0].text).content).toBe('Second direct Dot edit');
 });
 

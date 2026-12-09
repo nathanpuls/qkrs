@@ -63,6 +63,4 @@
     {/if}
 </main>
 
-{#if !publicView}
-    <NotebookToolbar bind:owner bind:ready copySource={() => results?.innerText ?? ''} />
-{/if}
+<NotebookToolbar bind:owner bind:ready copySource={() => results?.innerText ?? ''} />

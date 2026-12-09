@@ -1,8 +1,10 @@
 <script>
     import { onMount, tick } from 'svelte';
+    import { Check, Copy, Link2, Pencil, QrCode, Search, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { pageHref } from '$lib/notes.js';
     import OwnerAccess from './OwnerAccess.svelte';
+    import HomeIcon from './HomeIcon.svelte';
 
     export let copySource = () => '';
     export let owner = false;
@@ -10,6 +12,7 @@
     export let searchOpen = false;
     export let edit = null;
     export let editing = false;
+    export let editPending = false;
     export let beforeSignOut = async () => {};
 
     let searchQuery = '';
@@ -52,12 +55,21 @@
     async function copy(value, label) {
         try {
             await navigator.clipboard.writeText(value);
-            notice = label;
+            showNotice(label);
         } catch {
-            notice = 'Copy failed';
+            showNotice('Copy failed');
         }
+    }
+
+    function showNotice(message, duration = 1600) {
+        notice = message;
         clearTimeout(noticeTimer);
-        noticeTimer = setTimeout(() => notice = '', 1600);
+        noticeTimer = setTimeout(() => notice = '', duration);
+    }
+
+    function requestEdit() {
+        if (edit) edit();
+        else showNotice('No direct editing on this page.', 2600);
     }
 
     const copyContent = () => copy(copySource(), 'Copied Content');
@@ -76,7 +88,7 @@
             s: openSearch, c: copyContent, l: copyLink,
             h: () => goto('/'), q: () => qrOpen = true
         };
-        if (edit) shortcuts.e = edit;
+        if (edit) shortcuts.e = requestEdit;
         if (!Object.hasOwn(shortcuts, event.key)) return;
         event.preventDefault();
         shortcuts[event.key]();
@@ -90,23 +102,21 @@
         <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
             placeholder="Type page name + Enter ⏎" aria-label="Page name" autocomplete="off" />
         <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={closeSearch}>
-            <i class="ph-bold ph-x" aria-hidden="true"></i>
+            <X size="1em" aria-hidden="true" />
         </button>
     </form>
 {/if}
 
 <div id="bottomBar">
-    <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch} title="Search (S)" aria-label="Search"><i class="ph-bold ph-magnifying-glass"></i></button>
-    <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content"><i class="ph-bold ph-copy-simple"></i></button>
-    <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link"><i class="ph-bold ph-link-simple-horizontal"></i></button>
-    <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><i class="ph-bold ph-house-simple"></i></button>
-    <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><i class="ph-bold ph-qr-code"></i></button>
-    {#if edit}
-        <button type="button" on:pointerdown|preventDefault on:click={edit}
-            title={editing ? 'View (Esc)' : 'Edit (E)'} aria-label={editing ? 'View' : 'Edit'}>
-            <i class={editing ? 'ph-bold ph-check-fat' : 'ph-bold ph-pencil-simple'}></i>
-        </button>
-    {/if}
+    <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch} title="Search (S)" aria-label="Search"><Search aria-hidden="true" /></button>
+    <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content"><Copy aria-hidden="true" /></button>
+    <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link"><Link2 aria-hidden="true" /></button>
+    <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><HomeIcon /></button>
+    <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
+    <button type="button" disabled={!mounted || editPending} on:pointerdown|preventDefault on:click={requestEdit}
+        title={editing ? 'View (Esc)' : 'Edit (E)'} aria-label={editing ? 'View' : 'Edit'}>
+        {#if editing}<Check aria-hidden="true" />{:else}<Pencil aria-hidden="true" />{/if}
+    </button>
     <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
     {#if notice}<div class="copy-notice" role="status">{notice}</div>{/if}
 </div>
@@ -115,7 +125,7 @@
     <div class="qr-overlay" role="presentation" on:click|self={() => qrOpen = false}>
         <div class="qr" role="dialog" aria-modal="true" aria-label="QR code">
             <button class="qr-close" type="button" aria-label="Close QR code" on:click={() => qrOpen = false}>
-                <i class="ph-bold ph-x" aria-hidden="true"></i>
+                <X aria-hidden="true" />
             </button>
             <img src={'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(location.href)}
                 alt="QR code for this page" width="300" height="300" />

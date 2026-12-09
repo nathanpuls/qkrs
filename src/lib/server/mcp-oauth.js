@@ -66,8 +66,9 @@ export async function verifyConnection(event) {
     return { token: firebaseToken, id: grant.props.id };
 }
 
-export function authChallenge(origin) {
-    return 'Bearer resource_metadata="' + origin + metadataPath + '/x/mcp", scope="' + WRITE_SCOPE + '"';
+export function authChallenge(origin, invalidToken = false) {
+    return 'Bearer resource_metadata="' + origin + metadataPath + '/x/mcp", scope="' + WRITE_SCOPE + '"' +
+        (invalidToken ? ', error="invalid_token"' : '');
 }
 
 async function revokePrevious(api, id) {

@@ -11,7 +11,10 @@ export default defineConfig(({ command }) => ({
 				if (id === 'cloudflare:workers') return '\0local-worker-entrypoint';
 			},
 			load(id) {
-				if (id === '\0local-worker-entrypoint') return 'export class WorkerEntrypoint {}';
+				if (id !== '\0local-worker-entrypoint') return;
+				const testCimd = process.env.PUBLIC_QKRS_EMULATORS === '1' && process.env.QKRS_TEST_CIMD === '1';
+				return (testCimd ? 'globalThis.Cloudflare = { compatibilityFlags: { global_fetch_strictly_public: true } };\n' : '') +
+					'export class WorkerEntrypoint {}';
 			}
 		}
 	],

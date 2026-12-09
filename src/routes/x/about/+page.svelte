@@ -1,8 +1,12 @@
 <script>
+    import { Keyboard, Link2, PencilLine, Scroll, Users } from '@lucide/svelte';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+    import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
+
+    let main;
 </script>
 
-<div class="container">
+<div class="container" bind:this={main}>
     <Breadcrumbs path="/x/about" label="About qk.rs" />
 
     <p>
@@ -16,14 +20,11 @@
     <hr />
 
     <h2>
-        <i
-            class="ph-bold ph-pencil-line"
-            style="font-size: 24px; color: #111111; margin-right: 10px;"
-        ></i> How It Works
+        <PencilLine aria-hidden="true" style="color: #111111; margin-right: 10px;" /> How It Works
     </h2>
     <ul class="feature-list">
         <li>
-            <i class="ph-bold ph-link-simple-horizontal"></i>
+            <Link2 size={18} aria-hidden="true" />
             <div>
                 <span class="emphasis">Instant Pages:</span> Just type a path
                 like <span class="code-block">secretpage</span> after the main URL
@@ -32,14 +33,14 @@
             </div>
         </li>
         <li>
-            <i class="ph-bold ph-users"></i>
+            <Users size={18} aria-hidden="true" />
             <div>
                 <span class="emphasis">Live Updates:</span> Saved changes appear
                 for anyone viewing the same URL.
             </div>
         </li>
         <li>
-            <i class="ph-bold ph-keyboard"></i>
+            <Keyboard size={18} aria-hidden="true" />
             <div>
                 <span class="emphasis">Efficiency Focus:</span> The interface is
                 built for speed. Use the bottom bar buttons or, even faster,
@@ -50,7 +51,7 @@
             </div>
         </li>
         <li>
-            <i class="ph-bold ph-scroll"></i>
+            <Scroll size={18} aria-hidden="true" />
             <div>
                 <span class="emphasis">Long-Form Editor:</span> The editor is a simple,
                 distraction-free field optimized for focused writing and input.
@@ -64,14 +65,16 @@
     <p style="margin: 0; font-size: 15px;"></p>
 </div>
 
+<NotebookToolbar copySource={() => main?.innerText ?? ''} />
+
 <style>
     /* Scope styles to this component or use module css. Since it's a page, we can put it in <style> */
     :global(body) {
-        font-family: "Poppins", sans-serif;
+        font-family: "Manrope Variable", sans-serif;
         background: #ffffff;
         color: #111111;
         margin: 0;
-        padding: 0;
+        padding: 0 0 calc(65px + env(safe-area-inset-bottom));
         line-height: 1.6;
         min-height: 100vh;
         display: flex;
@@ -109,11 +112,11 @@
         display: flex;
         align-items: flex-start;
     }
-    .feature-list i {
+    .feature-list :global(svg) {
         color: #4e4e4e;
         margin-right: 12px;
-        font-size: 18px;
         margin-top: 3px;
+        flex-shrink: 0;
     }
     hr {
         border: 0;

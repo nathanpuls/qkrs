@@ -59,10 +59,6 @@ export function legacyPages(tree, path = '') {
     return pages;
 }
 
-export function pageLabel(segment) {
-    return segment.replace(/[-_]+/g, ' ').replace(/(^|\s)\p{L}/gu, letter => letter.toUpperCase());
-}
-
 export function getCompletion(text, caret) {
     const match = text.slice(0, caret).match(/(?:^|\s)(\/[\p{L}][\p{L}\p{N}_/-]*|\$[A-Za-z][\w-]*)$/u);
     if (!match) return null;

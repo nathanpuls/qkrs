@@ -1,14 +1,19 @@
 <script>
+    import { CircleX, Copy, Link2, Pencil, QrCode, Search } from '@lucide/svelte';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+    import HomeIcon from '$lib/components/HomeIcon.svelte';
+    import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
+
+    let main;
 </script>
 
-<div class="container">
+<div class="container" bind:this={main}>
     <Breadcrumbs path="/x/shortcuts" label="Keyboard Shortcuts" />
 
     <ul class="shortcut-list">
         <li class="shortcut-item">
             <div class="icon-container">
-                <i class="ph-bold ph-pencil-simple"></i>
+                <Pencil aria-hidden="true" />
             </div>
             <div class="shortcut-content">
                 <h3>Edit Page <span class="shortcut">E</span></h3>
@@ -21,7 +26,7 @@
 
         <li class="shortcut-item">
             <div class="icon-container">
-                <i class="ph-bold ph-magnifying-glass"></i>
+                <Search aria-hidden="true" />
             </div>
             <div class="shortcut-content">
                 <h3>Search Pages <span class="shortcut">S</span></h3>
@@ -33,7 +38,7 @@
 
         <li class="shortcut-item">
             <div class="icon-container">
-                <i class="ph-bold ph-copy-simple"></i>
+                <Copy aria-hidden="true" />
             </div>
             <div class="shortcut-content">
                 <h3>Copy Content <span class="shortcut">C</span></h3>
@@ -46,7 +51,7 @@
 
         <li class="shortcut-item">
             <div class="icon-container">
-                <i class="ph-bold ph-link-simple-horizontal"></i>
+                <Link2 aria-hidden="true" />
             </div>
             <div class="shortcut-content">
                 <h3>Copy Link <span class="shortcut">L</span></h3>
@@ -59,7 +64,7 @@
 
         <li class="shortcut-item">
             <div class="icon-container">
-                <i class="ph-bold ph-house-simple"></i>
+                <HomeIcon />
             </div>
             <div class="shortcut-content">
                 <h3>Go Home <span class="shortcut">H</span></h3>
@@ -71,7 +76,7 @@
         </li>
 
         <li class="shortcut-item">
-            <div class="icon-container"><i class="ph-bold ph-qr-code"></i></div>
+            <div class="icon-container"><QrCode aria-hidden="true" /></div>
             <div class="shortcut-content">
                 <h3>QR Code <span class="shortcut">Q</span></h3>
                 <p>Shows or hides the QR code for the page.</p>
@@ -80,7 +85,7 @@
 
         <li class="shortcut-item">
             <div class="icon-container">
-                <i class="ph-bold ph-x-circle"></i>
+                <CircleX aria-hidden="true" />
             </div>
             <div class="shortcut-content">
                 <h3>Escape <span class="shortcut">Esc</span></h3>
@@ -95,13 +100,15 @@
     <p style="margin: 0; font-size: 15px;"></p>
 </div>
 
+<NotebookToolbar copySource={() => main?.innerText ?? ''} />
+
 <style>
     :global(body) {
-        font-family: "Poppins", sans-serif;
+        font-family: "Manrope Variable", sans-serif;
         background: #ffffff;
         color: #111111;
         margin: 0;
-        padding: 0;
+        padding: 0 0 calc(65px + env(safe-area-inset-bottom));
         line-height: 1.6;
         min-height: 100vh;
         display: flex;
@@ -137,8 +144,7 @@
         flex-shrink: 0;
     }
 
-    .icon-container i {
-        font-size: 24px;
+    .icon-container :global(svg) {
         color: #4e4e4e;
     }
 

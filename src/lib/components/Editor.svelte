@@ -14,6 +14,7 @@
     let saved = null;
     let loaded = false;
     let owner = false;
+    let ready = false;
     let editing = false;
     let editor;
     let problem = '';
@@ -217,7 +218,8 @@
     {/if}
 </main>
 
-<NotebookToolbar bind:owner bind:searchOpen {editing}
+<NotebookToolbar bind:owner bind:ready bind:searchOpen {editing}
+    editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
 

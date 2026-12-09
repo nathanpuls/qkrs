@@ -1,5 +1,5 @@
 <script>
-    import { pageHref, pageLabel } from '$lib/notes.js';
+    import { pageHref } from '$lib/notes.js';
 
     export let path;
     export let label = null;
@@ -12,10 +12,10 @@
     {:else}
         <a href="/">qkrs</a>
         {#each parts as part, index}
-            {@const text = index === 0 && part === 'x' ? 'x' : pageLabel(part)}
+            {@const text = part.toLowerCase()}
             <span aria-hidden="true">/</span>
             {#if index === parts.length - 1}
-                <h1>{label ?? text}</h1>
+                <h1>{label?.toLowerCase() ?? text}</h1>
             {:else}
                 <a href={pageHref('/' + parts.slice(0, index + 1).join('/'))}>{text}</a>
             {/if}

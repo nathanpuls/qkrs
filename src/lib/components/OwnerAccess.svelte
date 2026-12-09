@@ -1,5 +1,6 @@
 <script>
     import { onMount } from 'svelte';
+    import { LogIn, LogOut } from '@lucide/svelte';
     import { onIdTokenChanged, signOut } from 'firebase/auth';
     import { auth, canEditNotes, signInOwner } from '$lib/firebase.js';
 
@@ -33,10 +34,11 @@
     }
 </script>
 
-{#if ready}
+{#if ready || icon}
     {@const label = owner ? 'Sign out' : 'Sign in with Google'}
-    <button type="button" disabled={busy} title={label} aria-label={label} on:click={toggle}>
-        {#if icon}<i class={owner ? 'ph-bold ph-sign-out' : 'ph-bold ph-sign-in'} aria-hidden="true"></i>
+    <button type="button" disabled={!ready || busy} title={label} aria-label={label} on:click={toggle}>
+        {#if icon}
+            {#if owner}<LogOut aria-hidden="true" />{:else}<LogIn aria-hidden="true" />{/if}
         {:else}{label}{/if}
     </button>
     {#if problem}<span class:toolbar-error={icon} role="alert">{problem}</span>{/if}
