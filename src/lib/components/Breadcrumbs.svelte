@@ -13,7 +13,7 @@
         <a href="/">qkrs</a>
         {#each parts as part, index}
             {@const text = index === 0 && part === 'x' ? 'x' : pageLabel(part)}
-            <span aria-hidden="true">›</span>
+            <span aria-hidden="true">/</span>
             {#if index === parts.length - 1}
                 <h1>{label ?? text}</h1>
             {:else}
