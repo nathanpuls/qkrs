@@ -4,7 +4,7 @@ QK.rs is a public notebook with one Google-authenticated editor. The home page i
 
 ## Local verification
 
-Use Node.js 20 or later and Java 21 for the Firebase emulators.
+Use the Node.js version in `.node-version` and Java 21 for the Firebase emulators.
 
 ```sh
 npm ci
