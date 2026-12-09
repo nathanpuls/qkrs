@@ -140,6 +140,7 @@ body {
   margin: 0;
 
   flex-grow: 1;
+  min-width: 0;
   /* Input takes up all available space */
   border: none;
   outline: none;
@@ -164,8 +165,8 @@ body {
   align-items: center;
   justify-content: center;
 
-  /* Ensure it doesn't try to inherit height from the container padding */
-  height: 1.2em;
+  min-width: 32px;
+  height: 32px;
 }
 
 #clearSearchBtn:hover {

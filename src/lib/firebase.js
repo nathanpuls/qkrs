@@ -23,8 +23,14 @@ if (local) {
 export async function canEditNotes(user) {
     if (!user?.emailVerified || !user.providerData.some(provider => provider.providerId === 'google.com')) return false;
     try {
-        const access = await get(ref(db, 'qkrsConfig/ownerAccess'));
-        return auth.currentUser === user && access.val() === true;
+        // Authenticate this read explicitly. The shared database connection can
+        // still be signed out when Firebase Auth first reports the new user.
+        const origin = local ? 'http://127.0.0.1:9000' : firebaseConfig.databaseURL;
+        const url = new URL('/qkrsConfig/ownerAccess.json', origin);
+        if (local) url.searchParams.set('ns', 'demo-qkrs-default-rtdb');
+        url.searchParams.set('auth', await user.getIdToken());
+        const access = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' });
+        return access.ok && (await access.json()) === true && auth.currentUser === user;
     } catch {
         return false;
     }

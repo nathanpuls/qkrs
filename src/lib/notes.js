@@ -7,7 +7,7 @@ export function normalizePath(input) {
     const path = '/' + input.replace(/^\/+|\/+$/g, '').toLowerCase();
     if (/[%?#\\\u0000-\u001f\u007f]/.test(path)) return null;
     if (path !== '/' && path.slice(1).split('/').some(part => !part || /^\.{1,2}$/.test(part))) return null;
-    if (path.startsWith('/x/') && (appPaths.has(path.slice(3)) ||
+    if (path === '/x' || path.startsWith('/x/') && (appPaths.has(path.slice(3)) ||
         path === '/x/hashtag' || path.startsWith('/x/hashtag/'))) return null;
     try {
         return pageKey(path).length <= 768 ? path : null;
@@ -22,6 +22,18 @@ export function pageKey(path) {
 
 export function pageHref(path) {
     return path.split('/').map(encodeURIComponent).join('/');
+}
+
+export function shorthandPath(path, shorthand) {
+    if (path === '/' || !/^\/[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(shorthand)) return shorthand;
+    return pageHref(path) + pageHref(shorthand);
+}
+
+export function shorthandForPage(path, target) {
+    const parent = path === '/' ? '' : path;
+    const suffix = target.startsWith(parent + '/') ? target.slice(parent.length) : '';
+    if (/^\/[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(suffix)) return suffix;
+    return target.slice(1).includes('/') ? target : null;
 }
 
 export function legacyLocation(path) {

@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
+import { shorthandPath } from './notes.js';
 
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
 const escape = markdown.utils.escapeHtml;
@@ -24,7 +25,7 @@ function attr(node, name) {
 function linkAttributes(href) {
     if (/^https?:\/\//i.test(href)) {
         const external = !/^https?:\/\/qk\.rs(?:[/?#]|$)/i.test(href);
-        return external ? ' class="external-link" target="_blank" rel="noopener noreferrer"' : '';
+        return external ? ' target="_blank" rel="noopener noreferrer"' : '';
     }
     return '';
 }
@@ -36,26 +37,25 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
     const href = tokens[index].attrGet('href') ?? '';
     const external = linkAttributes(href) !== '';
     if (external) {
-        tokens[index].attrSet('class', 'external-link');
         tokens[index].attrSet('target', '_blank');
         tokens[index].attrSet('rel', 'noopener noreferrer');
     }
     return linkOpen(tokens, index, options, env, renderer);
 };
 
-function renderLegacyNode(node) {
+function renderLegacyNode(node, path) {
     if (node.nodeName === '#text') {
         const text = escape(node.value);
         return text.replace(variablePattern(), (literal, name) =>
             '<span class="note-variable" data-variable="' + name.toLowerCase() + '">' + literal + '</span>');
     }
     if (node.nodeName === 'br') return '<br>';
-    const children = (node.childNodes ?? []).map(renderLegacyNode).join('');
+    const children = (node.childNodes ?? []).map(child => renderLegacyNode(child, path)).join('');
     if (node.nodeName !== 'a') return children;
     const href = attr(node, 'href');
     if (!/^(?:https?:\/\/|mailto:|tel:|\/(?![\\/]))/i.test(href)) return children;
     const label = (node.childNodes ?? []).map(child => child.nodeName === 'br' ? '<br>' : escape(child.value ?? '')).join('');
-    return '<a href="' + escape(href) + '"' + linkAttributes(href) + '>' + label + '</a>';
+    return '<a href="' + escape(shorthandPath(path, href)) + '"' + linkAttributes(href) + '>' + label + '</a>';
 }
 
 markdown.core.ruler.after('text_join', 'legacy_links', state => {
@@ -84,7 +84,8 @@ markdown.core.ruler.after('text_join', 'legacy_links', state => {
     }
 });
 
-markdown.renderer.rules.legacy_links = (tokens, index) => tokens[index].meta.map(renderLegacyNode).join('');
+markdown.renderer.rules.legacy_links = (tokens, index, options, { path = '/' }) =>
+    tokens[index].meta.map(node => renderLegacyNode(node, path)).join('');
 
 export function standaloneHtml(source) {
     const text = source.trimStart();
@@ -102,12 +103,12 @@ export function isolatedDocument(source) {
         source.trimStart().replace(/^<!doctype\s+html\s*>/i, '');
 }
 
-export function renderNote(source) {
-    return markdown.render(source);
+export function renderNote(source, path) {
+    return markdown.render(source, { path });
 }
 
-export function renderVariable(source) {
-    return markdown.renderInline(source);
+export function renderVariable(source, path) {
+    return markdown.renderInline(source, { path });
 }
 
 export function noteReferences(source) {

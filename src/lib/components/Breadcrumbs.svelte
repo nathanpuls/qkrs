@@ -24,5 +24,6 @@
 
 <style>
     .breadcrumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5em; padding: 0 10px; }
-    h1 { font-size: 1.25em; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+    .breadcrumbs { font-size: 1rem; font-weight: 400; }
+    h1 { font: inherit; margin: 0; overflow-wrap: anywhere; }
 </style>

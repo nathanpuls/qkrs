@@ -1,5 +1,6 @@
 <script>
 	import "../app.css";
+	import "@phosphor-icons/web/bold";
 	import { onMount } from "svelte";
 	import { updated } from "$app/stores";
 	import { beforeNavigate } from "$app/navigation";

@@ -1,6 +1,8 @@
 # QK.rs
 
-QK.rs is a public notebook with one Google-authenticated editor. The home page is a note at `/`. The owner can edit pages from the toolbar and open the optional indexes at `/x/pages`, `/x/hashtags`, and `/x/variables`.
+QK.rs is a public notebook with one Google-authenticated editor. The home page is a note at `/`. The owner can edit pages from the toolbar. `/x` links to the Pages, Variables, and Hashtags indexes.
+
+A bare link like `/page` inside `/links` opens `/links/page`. Use a Markdown link such as `[Page](/page)` for a top-level destination, or type a full nested path such as `/links/page`.
 
 ## Local verification
 

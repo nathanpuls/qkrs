@@ -20,7 +20,7 @@ export function formatTextForView(text) {
 
     // Slash-paths (e.g., /xmas or /foo/bar) -> internal links
     // Matches a leading slash and subsequent path segments, stops before whitespace, <br>, end, or punctuation
-    escaped = escaped.replace(/(^|[\s>])(\/[A-Za-z0-9][A-Za-z0-9\/\-_]*)(?=\s|<br>|$|[.,!?:;])/g, (m, prefix, path) => {
+    escaped = escaped.replace(/(^|[\s>])(\/[\p{L}\p{N}][\p{L}\p{N}/_-]*)(?=\s|<br>|$|[.,!?:;])/gu, (m, prefix, path) => {
         // Show only the last segment (no slash) as link text
         const display = path.split('/').pop();
         return `${prefix}<a href="${path}" >${display}</a>`;

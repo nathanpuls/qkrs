@@ -2,7 +2,7 @@
     import { onMount, tick } from 'svelte';
     import { goto } from '$app/navigation';
     import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
-    import { getCompletion, normalizePath, pageHref } from '$lib/notes.js';
+    import { getCompletion, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, noteReferences, renderNote, standaloneHtml } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
@@ -20,10 +20,14 @@
     let problem = '';
     let dirty = false;
     let saving = false;
+    let pendingDraft;
+    let saveVersion = 0;
     let saveTimer;
     let writePromise = Promise.resolve();
     let searchOpen = false;
     let search;
+    let searchForm;
+    let searchButton;
     let searchQuery = '';
     let qrOpen = false;
     let notice = '';
@@ -35,9 +39,9 @@
 
     $: editablePath = normalizePath(path) !== null;
     $: htmlPage = !editing && standaloneHtml(content);
-    $: rendered = !editing && !htmlPage ? renderNote(content) : '';
+    $: rendered = !editing && !htmlPage ? renderNote(content, path) : '';
     $: if (!owner) editing = false;
-    $: choices = findChoices(catalog, completion);
+    $: choices = findChoices(catalog, completion, path);
 
     onMount(() => {
         active = true;
@@ -56,10 +60,16 @@
         };
     });
 
-    function findChoices(pages, match) {
+    function findChoices(pages, match, parent) {
         if (!match) return [];
         const query = match.token.toLowerCase();
-        return pages.filter(value => value[0] === query[0] && value.toLowerCase().includes(query)).slice(0, 7);
+        const matches = pages.filter(value => value[0] === query[0])
+            .map(value => value.startsWith('/') ? shorthandForPage(parent, value) : value)
+            .filter(value => value?.toLowerCase().includes(query));
+        // Suggest direct children before qualified paths.
+        return [...new Set(matches)]
+            .sort((a, b) => Number(a.slice(1).includes('/')) - Number(b.slice(1).includes('/')))
+            .slice(0, 7);
     }
 
     async function openEditor() {
@@ -100,17 +110,22 @@
         clearTimeout(saveTimer);
         if (!dirty || !owner) return writePromise;
         const draft = content;
-        if (draft === saved || (saved === null && draft === '')) {
+        const latest = saving ? pendingDraft : saved;
+        if (draft === latest || (latest === null && draft === '')) {
             dirty = false;
             return writePromise;
         }
         dirty = false;
         saving = true;
+        pendingDraft = draft;
+        const version = ++saveVersion;
         writePromise = writePromise.catch(() => {}).then(() => saveNote(path, draft)).then(() => {
-            if (content === draft) saving = false;
+            if (version === saveVersion) saving = false;
         }).catch(error => {
-            if (active && content === draft) {
+            if (version === saveVersion) {
                 saving = false;
+            }
+            if (active && version === saveVersion && content === draft) {
                 dirty = true;
                 problem = error.code === 'PERMISSION_DENIED' ? 'Sign in again to save your changes.' :
                     error.code ? 'Could not save. Your edit is still open.' : error.message;
@@ -125,7 +140,7 @@
         completion = null;
         try {
             await flush();
-            if (!dirty) {
+            if (!dirty && !saving) {
                 editing = false;
                 content = saved ?? '';
             }
@@ -174,7 +189,7 @@
     }
 
     function viewClick(event) {
-        if (event.target.closest('a, button, input') || event.ctrlKey || event.metaKey || event.altKey ||
+        if (searchOpen || event.target.closest('a, button, input') || event.ctrlKey || event.metaKey || event.altKey ||
             window.getSelection()?.toString()) return;
         openEditor();
     }
@@ -185,19 +200,27 @@
         search?.focus();
     }
 
+    function closeSearch(clear = false) {
+        searchOpen = false;
+        if (clear) searchQuery = '';
+    }
+
+    function dismissSearch(event) {
+        if (searchOpen && !searchForm?.contains(event.target) && !searchButton?.contains(event.target)) closeSearch();
+    }
+
     function submitSearch() {
         if (!searchQuery.trim()) return;
         const target = '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
         if (target.startsWith('//') || /[\\?#]/.test(target)) return;
-        searchOpen = false;
-        searchQuery = '';
+        closeSearch(true);
         goto(pageHref(target));
     }
 
-    async function copy(value) {
+    async function copy(value, label) {
         try {
             await navigator.clipboard.writeText(value);
-            notice = 'Copied';
+            notice = label;
         } catch {
             notice = 'Copy failed';
         }
@@ -209,19 +232,22 @@
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
         if (event.key === 'Escape') {
             if (qrOpen) qrOpen = false;
-            else if (searchOpen) searchOpen = false;
+            else if (searchOpen) closeSearch();
             else if (editing) closeEditor();
             return;
         }
         if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
         const shortcuts = {
-            s: openSearch, c: () => copy(content), l: () => copy(location.href),
+            s: openSearch, c: copyContent, l: copyLink,
             h: () => goto('/'), q: () => qrOpen = true, e: toggleEditor
         };
         if (!Object.hasOwn(shortcuts, event.key)) return;
         event.preventDefault();
         shortcuts[event.key]();
     }
+
+    const copyContent = () => copy(content, 'Copied Content');
+    const copyLink = () => copy(location.href, 'Copied Link');
 
     function beforeUnload(event) {
         if (!dirty && !saving) return;
@@ -230,13 +256,13 @@
     }
 </script>
 
-<svelte:window on:keydown={onKey} on:resize={resizeEditor} on:beforeunload={beforeUnload} />
+<svelte:window on:click={dismissSearch} on:keydown={onKey} on:resize={resizeEditor} on:beforeunload={beforeUnload} />
 
 {#if searchOpen}
-    <form id="topSearchContainer" style="display: flex;" on:submit|preventDefault={submitSearch}>
+    <form id="topSearchContainer" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
         <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
             placeholder="Type page name + Enter ⏎" aria-label="Page name" autocomplete="off" />
-        <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={() => searchOpen = false}>
+        <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={() => closeSearch(true)}>
             <i class="ph-bold ph-x" aria-hidden="true"></i>
         </button>
     </form>
@@ -247,7 +273,7 @@
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
     {#if editing}
         <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
-            on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:blur={closeEditor}></textarea>
+            on:input={onInput} on:click={checkCompletion} on:keydown={editorKey}></textarea>
         {#if choices.length}
             <div class="suggestions" aria-label="Page and variable suggestions">
                 {#each choices as choice, index (choice)}
@@ -266,9 +292,9 @@
 </main>
 
 <div id="bottomBar">
-    <button type="button" on:click={openSearch} title="Search (S)" aria-label="Search"><i class="ph-bold ph-magnifying-glass"></i></button>
-    <button type="button" on:click={() => copy(content)} title="Copy Content (C)" aria-label="Copy content"><i class="ph-bold ph-copy-simple"></i></button>
-    <button type="button" on:click={() => copy(location.href)} title="Copy Link (L)" aria-label="Copy link"><i class="ph-bold ph-link-simple-horizontal"></i></button>
+    <button type="button" bind:this={searchButton} on:click={openSearch} title="Search (S)" aria-label="Search"><i class="ph-bold ph-magnifying-glass"></i></button>
+    <button type="button" on:click={copyContent} title="Copy Content (C)" aria-label="Copy content"><i class="ph-bold ph-copy-simple"></i></button>
+    <button type="button" on:click={copyLink} title="Copy Link (L)" aria-label="Copy link"><i class="ph-bold ph-link-simple-horizontal"></i></button>
     <button type="button" on:click={() => goto('/')} title="Home (H)" aria-label="Home"><i class="ph-bold ph-house-simple"></i></button>
     <button type="button" on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><i class="ph-bold ph-qr-code"></i></button>
     {#if owner && loaded && editablePath}
@@ -284,7 +310,9 @@
 {#if qrOpen}
     <div class="qr-overlay" role="presentation" on:click|self={() => qrOpen = false}>
         <div class="qr" role="dialog" aria-modal="true" aria-label="QR code">
-            <button type="button" aria-label="Close QR code" on:click={() => qrOpen = false}>×</button>
+            <button class="qr-close" type="button" aria-label="Close QR code" on:click={() => qrOpen = false}>
+                <i class="ph-bold ph-x" aria-hidden="true"></i>
+            </button>
             <img src={'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(location.href)}
                 alt="QR code for this page" width="300" height="300" />
         </div>
@@ -296,7 +324,6 @@
     .note-view :global(p:first-child) { margin-top: 0; }
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
-    .note-view :global(.external-link::after) { content: ' ↗'; font-size: .72em; display: inline-block; }
     .standalone { width: 100%; max-width: none; padding: 0; }
     iframe { display: block; width: 100%; border: 0; height: calc(100dvh - 118px); margin-top: .5em; }
     .error { margin-inline: 10px; }
@@ -318,7 +345,18 @@
     .suggestions button.selected { background: #eee; }
     .copy-notice { position: absolute; bottom: 100%; padding: 5px 10px; background: white; }
     .qr-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0008; }
-    .qr { display: grid; padding: 12px; border-radius: 8px; background: white; max-width: 90vw; }
-    .qr button { justify-self: end; }
+    .qr { display: grid; padding: 16px; border-radius: 8px; background: white; max-width: calc(100vw - 40px); }
+    .qr-close {
+        position: fixed;
+        top: max(12px, env(safe-area-inset-top));
+        right: max(12px, env(safe-area-inset-right));
+        border: 0;
+        background: transparent;
+        color: white;
+        font-size: 24px;
+        width: 44px;
+        height: 44px;
+        cursor: pointer;
+    }
     .qr img { max-width: 100%; height: auto; }
 </style>
