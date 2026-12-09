@@ -21,7 +21,7 @@ export function setupVariableLinks(staticViewer, getMode) {
 
             ev.preventDefault();
             const sanitized = href.replace(templatePattern(), '');
-            if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || a.getAttribute('target') === '_blank') {
+            if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) {
                 window.open(sanitized, '_blank', 'noopener,noreferrer');
             } else {
                 window.location.href = sanitized;
@@ -113,8 +113,7 @@ export function setupVariableLinks(staticViewer, getMode) {
             const rawTemplate = templateAnchor.getAttribute('href') || '';
             const href = rawTemplate.replace(templatePattern(), () => encodeURIComponent(text));
             a.setAttribute('href', href);
-            a.setAttribute('target', '_blank');
-            a.setAttribute('rel', 'noopener noreferrer');
+            a.setAttribute('rel', 'noreferrer');
 
             a.addEventListener('click', (ev) => {
                 if (getMode() !== 'view') ev.preventDefault();

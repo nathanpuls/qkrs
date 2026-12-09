@@ -17,6 +17,7 @@ test.beforeAll(async ({ request }) => {
         headers,
         data: {
             flat: 'A string note',
+            'same-tab': '[Example site](https://example.com/)',
             jobs: { content: 'Parent #jobs uses $job', updatedAt: 1, ross: { content: 'Child #jobs', updatedAt: 1 }, sam: 'Sibling' },
             literal: '# Jobs\n\n#jobs $job $25 /jobs/ross\n\n[My link](/flat)\n\n<script>document.body.dataset.executed = 1</script>\n\n\`\`\`html\n<div>Code</div>\n\`\`\`\n\n123 Main St Suite 210,\nAustin, TX 78701\n\nteam@example.com 512-555-0100 example.com\n\nhttps://example.com/?q=$\nBob Smith',
             job: 'Designer',
@@ -67,11 +68,13 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
     await expect(page.getByRole('link', { name: 'team@example.com' })).toHaveAttribute('href', 'mailto:team@example.com');
     const domain = page.locator('a[href="http://example.com"]');
     await expect(domain).toHaveCSS('text-decoration-line', 'underline');
+    const noteLinks = page.locator('#staticContentViewer a');
+    expect(await noteLinks.evaluateAll(links => links.every(link => link.target === ''))).toBeTruthy();
     expect(await domain.evaluate(link => getComputedStyle(link, '::after').content)).toBe('none');
     await expect(page.getByRole('link', { name: 'Bob Smith' })).toHaveAttribute('href', 'https://example.com/?q=Bob%20Smith');
     expect(await page.locator('body').getAttribute('data-executed')).toBeNull();
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(page.getByRole('status')).toHaveText('No direct editing on this page.');
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+    await expect(page.getByRole('status')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.getByRole('link', { name: '#jobs', exact: true }).click();
     await expect(page.getByRole('link', { name: '/jobs/ross' })).toBeVisible();
@@ -229,8 +232,8 @@ test('a signed-in non-owner cannot edit or list pages', async ({ page, request }
         data: { path: '/flat', content: 'Denied', updatedAt: 1 }
     });
     expect(denied.status()).toBe(401);
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(page.getByRole('status')).toHaveText('No direct editing on this page.');
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+    await expect(page.getByRole('status')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.goto('/x/pages');
     await expect(page.getByText('Sign in to view this index.')).toBeVisible();
@@ -282,8 +285,9 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await reopened.goto('/x/hashtags');
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
     await expect(reopened.locator('#bottomBar').getByRole('button', { name: 'Sign out' })).toBeVisible();
-    await reopened.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(reopened.getByRole('status')).toHaveText('No direct editing on this page.');
+    await expect(reopened.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+    await expect(reopened.getByRole('status')).toHaveCount(0);
+    await expect(reopened.getByRole('button', { name: 'Edit', exact: true })).toHaveCSS('opacity', '0.35');
     await reopened.getByRole('button', { name: 'Sign out' }).click();
     await expect(reopened.getByText('Sign in to view this index.')).toBeVisible();
 });
@@ -405,4 +409,13 @@ test('long notes have one scroll surface in View and Edit at desktop and mobile 
         await checkScroll();
         await page.getByRole('button', { name: 'View', exact: true }).click();
     }
+});
+
+test('external Markdown links navigate in the current tab', async ({ page, context }) => {
+    await context.route('https://example.com/', route => route.fulfill({ body: 'external destination' }));
+    await page.goto('/same-tab');
+    const external = page.getByRole('link', { name: 'Example site', exact: true });
+    await external.click();
+    await expect(page).toHaveURL('https://example.com/');
+    expect(context.pages()).toHaveLength(1);
 });

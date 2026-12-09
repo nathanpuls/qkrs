@@ -68,8 +68,7 @@
     }
 
     function requestEdit() {
-        if (edit) edit();
-        else showNotice('No direct editing on this page.', 2600);
+        edit?.();
     }
 
     const copyContent = () => copy(copySource(), 'Copied Content');
@@ -113,8 +112,9 @@
     <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link"><Link2 aria-hidden="true" /></button>
     <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><HomeIcon /></button>
     <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
-    <button type="button" disabled={!mounted || editPending} on:pointerdown|preventDefault on:click={requestEdit}
-        title={editing ? 'View (Esc)' : 'Edit (E)'} aria-label={editing ? 'View' : 'Edit'}>
+    <button class="edit-control" type="button" disabled={!mounted || editPending || !edit}
+        on:pointerdown|preventDefault on:click={requestEdit}
+        title={edit ? (editing ? 'View (Esc)' : 'Edit (E)') : undefined} aria-label={editing ? 'View' : 'Edit'}>
         {#if editing}<Check aria-hidden="true" />{:else}<Pencil aria-hidden="true" />{/if}
     </button>
     <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
@@ -134,6 +134,7 @@
 {/if}
 
 <style>
+    #bottomBar .edit-control:disabled { opacity: .35; cursor: default; }
     .copy-notice { position: absolute; bottom: 100%; padding: 5px 10px; background: white; }
     .qr-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0008; }
     .qr { display: grid; padding: 16px; border-radius: 8px; background: white; max-width: calc(100vw - 40px); }

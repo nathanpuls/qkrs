@@ -47,7 +47,7 @@ export function formatTextForView(text) {
                 // Ensure tel: links are cleaned for the href
                 href = 'tel:' + url.slice(4).replace(/[^\d+]/g, '');
             }
-            return `<a href="${href}" target="_blank">${url}</a>`;
+            return `<a href="${href}">${url}</a>`;
         }
     );
 
@@ -58,7 +58,7 @@ export function formatTextForView(text) {
         (match, anchor, domain) => {
             if (anchor) return anchor;
             if (/@/.test(domain)) return domain; // already handled by emails
-            return `<a href="http://${domain}" target="_blank">${domain}</a>`;
+            return `<a href="http://${domain}">${domain}</a>`;
         }
     );
 
@@ -69,7 +69,7 @@ export function formatTextForView(text) {
         match => {
             let cleaned = match.replace(/<br\s*\/?\>/gi, ' ').replace(/[\s,]+$/, '');
             const q = encodeURIComponent(cleaned);
-            return `<a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener noreferrer">${cleaned}</a>`;
+            return `<a href="https://www.google.com/maps/search/?api=1&query=${q}" rel="noopener noreferrer">${cleaned}</a>`;
         }
     );
 
@@ -82,7 +82,7 @@ export function formatTextForView(text) {
             // Remove comma directly after unit identifiers (e.g., "Suite 110, Kingwood" -> "Suite 110 Kingwood")
             cleaned = cleaned.replace(/(\b(?:Unit|Apt|Suite|Ste|#|Floor|Fl)\b[^,]*),\s*/gi, '$1 ');
             const q = encodeURIComponent(cleaned);
-            return `<a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener noreferrer">${cleaned}</a>`;
+            return `<a href="https://www.google.com/maps/search/?api=1&query=${q}" rel="noopener noreferrer">${cleaned}</a>`;
         }
     );
 
@@ -95,7 +95,7 @@ export function formatTextForView(text) {
         appended = appended.replace(/[\s,]+$/, '').trim();
         const newInner = (unitText + ' ' + appended).replace(/\s+/g, ' ').trim();
         const q = encodeURIComponent(newInner);
-        return `<a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener noreferrer">${newInner}</a>`;
+        return `<a href="https://www.google.com/maps/search/?api=1&query=${q}" rel="noopener noreferrer">${newInner}</a>`;
     });
 
     // Post-process: if an anchor is followed by a postcode-like token (alphanumeric, contains a digit)

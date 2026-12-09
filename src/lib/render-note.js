@@ -25,7 +25,7 @@ function attr(node, name) {
 function linkAttributes(href) {
     if (/^https?:\/\//i.test(href)) {
         const external = !/^https?:\/\/qk\.rs(?:[/?#]|$)/i.test(href);
-        return external ? ' target="_blank" rel="noopener noreferrer"' : '';
+        return external ? ' rel="noreferrer"' : '';
     }
     return '';
 }
@@ -37,8 +37,7 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
     const href = tokens[index].attrGet('href') ?? '';
     const external = linkAttributes(href) !== '';
     if (external) {
-        tokens[index].attrSet('target', '_blank');
-        tokens[index].attrSet('rel', 'noopener noreferrer');
+        tokens[index].attrSet('rel', 'noreferrer');
     }
     return linkOpen(tokens, index, options, env, renderer);
 };
