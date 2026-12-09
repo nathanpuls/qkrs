@@ -106,6 +106,40 @@ export function renderNote(source, path) {
     return markdown.render(source, { path });
 }
 
+// A links-only homepage can use cards without a new editor or stored format.
+export function landingLinks(markup) {
+    const elements = nodes => nodes.filter(node => node.nodeName !== '#text' || node.value.trim());
+    const cards = [];
+
+    function readLinks(nodes) {
+        const items = elements(nodes);
+        if (!items.length) return false;
+        for (const item of items) {
+            if (item.nodeName === 'p' || item.nodeName === 'ul' || item.nodeName === 'ol' || item.nodeName === 'li') {
+                if (!readLinks(item.childNodes ?? [])) return false;
+                continue;
+            }
+            if (item.nodeName === 'br') continue;
+            if (item.nodeName !== 'a' || item.childNodes.some(node => node.nodeName !== '#text')) return false;
+            const href = attr(item, 'href');
+            const label = item.childNodes.map(node => node.value).join('').trim();
+            if (!label || !/^(?:https?:\/\/|\/(?![\\/]))/i.test(href)) return false;
+            try {
+                const url = new URL(href, 'https://qk.rs');
+                if (!['https:', 'http:'].includes(url.protocol)) return false;
+                const external = url.hostname !== 'qk.rs';
+                cards.push({ label, href, external, detail: (external ? url.hostname : '') +
+                    (url.pathname === '/' && external ? '' : url.pathname) });
+            } catch {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    return markup && readLinks(parseFragment(markup).childNodes) && cards.length >= 2 ? cards : null;
+}
+
 export function renderVariable(source, path) {
     return markdown.renderInline(source, { path });
 }

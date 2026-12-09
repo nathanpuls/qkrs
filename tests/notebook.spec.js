@@ -295,10 +295,14 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     const reopened = await context.newPage();
     await reopened.goto('/x/pages');
     await expect(reopened.getByRole('link', { name: '/jobs/ross' })).toBeVisible();
+    const noteSize = await page.locator('#staticContentViewer').evaluate(node => getComputedStyle(node).fontSize);
+    await expect(reopened.getByRole('link', { name: '/jobs/ross' })).toHaveCSS('font-size', noteSize);
     await reopened.goto('/x/variables');
     await expect(reopened.getByRole('link', { name: '$job' })).toHaveAttribute('href', '/job');
+    await expect(reopened.getByRole('link', { name: '$job' })).toHaveCSS('font-size', noteSize);
     await reopened.goto('/x/hashtags');
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
+    await expect(reopened.getByRole('link', { name: '#hiring' })).toHaveCSS('font-size', noteSize);
     await expect(reopened.locator('#bottomBar').getByRole('button', { name: 'Sign out' })).toBeVisible();
     await expect(reopened.locator('.edit-control')).toBeDisabled();
     await expect(reopened.getByRole('status')).toHaveCount(0);
@@ -447,4 +451,37 @@ test('the owner can still edit the original HTML using the Edit shortcut', async
     }).toPass({ timeout: 5000 });
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(page.locator('#htmlTools').getByRole('button', { name: 'Copy content' })).toBeVisible();
+});
+
+test('the homepage turns a plain list of site links into editable, same-tab cards', async ({ page, request, context }) => {
+    const source = [
+        '[NathanPuls.com](https://nathanpuls.com/)',
+        '[Jobs Podcast](https://nathanpuls.com/jobs)',
+        '[FullPsych](https://fullpsych.com/)',
+        '[Built.at](https://built.at/)'
+    ].join('\n\n');
+    const setHome = content => request.put(pageUrl('/'), {
+        headers, data: { path: '/', content, updatedAt: Date.now() }
+    });
+    expect((await setHome(source)).ok()).toBeTruthy();
+    await page.setViewportSize({ width: 375, height: 710 });
+    await page.goto('/');
+    const cards = page.locator('.link-tree').getByRole('link');
+    await expect(cards).toHaveCount(4);
+    expect(await cards.evaluateAll(nodes => nodes.map(a => a.getAttribute('href')))).toEqual([
+        'https://nathanpuls.com/', 'https://nathanpuls.com/jobs', 'https://fullpsych.com/', 'https://built.at/'
+    ]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await context.route('https://nathanpuls.com/jobs', route => route.fulfill({ body: 'Jobs Podcast' }));
+    await cards.nth(1).click();
+    await expect(page).toHaveURL('https://nathanpuls.com/jobs');
+    expect(context.pages()).toHaveLength(1);
+    expect((await setHome('A normal note.\n\n' + source)).ok()).toBeTruthy();
+    await page.goto('/');
+    await expect(page.getByText('A normal note.')).toBeVisible();
+    await expect(page.locator('.link-tree')).toHaveCount(0);
 });

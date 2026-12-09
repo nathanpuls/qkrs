@@ -2,10 +2,11 @@
     import { onMount, tick } from 'svelte';
     import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
     import { getCompletion, normalizePath, shorthandForPage } from '$lib/notes.js';
-    import { isolatedDocument, noteReferences, renderNote, standaloneHtml } from '$lib/render-note.js';
+    import { isolatedDocument, landingLinks, noteReferences, renderNote, standaloneHtml } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
+    import LinkTree from './LinkTree.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
 
     export let path;
@@ -33,6 +34,7 @@
     $: editablePath = normalizePath(path) !== null;
     $: htmlPage = !editing && standaloneHtml(content);
     $: rendered = !editing && !htmlPage ? renderNote(content, path) : '';
+    $: homeCards = path === '/' ? landingLinks(rendered) : null;
     $: if (!owner) editing = false;
     $: choices = findChoices(catalog, completion, path);
 
@@ -195,7 +197,7 @@
 
 <svelte:window on:resize={resizeEditor} on:beforeunload={beforeUnload} />
 
-<main id="editorWrapper" class:standalone={htmlPage}>
+<main id="editorWrapper" class:standalone={htmlPage} class:landing={homeCards}>
     <Breadcrumbs {path} />
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
     {#if editing}
@@ -212,6 +214,8 @@
     {:else if htmlPage}
         <iframe title="Standalone HTML page" sandbox="allow-scripts" referrerpolicy="no-referrer"
             srcdoc={isolatedDocument(content)}></iframe>
+    {:else if homeCards}
+        <LinkTree links={homeCards} />
     {:else}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick}></div>
@@ -224,6 +228,7 @@
 </main>
 
 <style>
+    #editorWrapper.landing { width: min(90%, 710px); margin-inline: auto; padding-left: 0; }
     .note-view { display: block; overflow-wrap: anywhere; }
     .note-view > :global(p) { margin: 0; }
     .note-view > :global(p + p) { margin-top: 1.5em; }

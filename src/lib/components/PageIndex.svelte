@@ -38,29 +38,35 @@
 
 <main id="editorWrapper">
     <Breadcrumbs {path} {label} />
-    {#if read}
-        {#await read}
-            <p>Loading…</p>
-        {:then entries}
-            {#if entries.length}
-                <ul bind:this={results}>
-                    {#each entries as entry (entry.name ?? entry.path)}
-                        <li>
-                            {#if entry.path}<a href={pageHref(entry.path)}>{entry.name ?? entry.path}</a>
-                            {:else}{entry.name}{/if}
-                        </li>
-                    {/each}
-                </ul>
-            {:else}
-                <p>{publicView && !tag ? 'Open a hashtag from a note to see matching pages.' : 'No matches yet.'}</p>
-            {/if}
-        {:catch}
-            <p role="alert">Could not load these results.</p>
-        {/await}
-    {/if}
-    {#if !publicView}
-        {#if ready && !owner}<p>Sign in to view this index.</p>{/if}
-    {/if}
+    <div class="index-content">
+        {#if read}
+            {#await read}
+                <p>Loading…</p>
+            {:then entries}
+                {#if entries.length}
+                    <ul bind:this={results}>
+                        {#each entries as entry (entry.name ?? entry.path)}
+                            <li>
+                                {#if entry.path}<a href={pageHref(entry.path)}>{entry.name ?? entry.path}</a>
+                                {:else}{entry.name}{/if}
+                            </li>
+                        {/each}
+                    </ul>
+                {:else}
+                    <p>{publicView && !tag ? 'Open a hashtag from a note to see matching pages.' : 'No matches yet.'}</p>
+                {/if}
+            {:catch}
+                <p role="alert">Could not load these results.</p>
+            {/await}
+        {/if}
+        {#if !publicView}
+            {#if ready && !owner}<p>Sign in to view this index.</p>{/if}
+        {/if}
+    </div>
 </main>
 
 <NotebookToolbar bind:owner bind:ready copySource={() => results?.innerText ?? ''} />
+
+<style>
+    .index-content { font-size: var(--font-size); line-height: 1.5; }
+</style>
