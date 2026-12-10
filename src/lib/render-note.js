@@ -55,7 +55,8 @@ markdown.renderer.rules.standalone_media = (tokens, index) => {
         return '<img src="' + escape(media.src) + '" alt="Embedded image" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="display:block;max-width:100%;height:auto;margin:0.75em 0">\n';
     }
     if (media.kind === 'audio') {
-        return '<audio src="' + escape(media.src) + '" aria-label="Audio player" controls preload="none" style="display:block;width:min(100%,32rem);margin:0.75em 0"></audio>\n';
+        return '<div class="note-audio"><audio src="' + escape(media.src) +
+            '" aria-label="Audio player" controls preload="none" style="width:min(100%,32rem)"></audio></div>\n';
     }
     return '<iframe title="YouTube video" src="https://www.youtube-nocookie.com/embed/' + media.id +
         '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';

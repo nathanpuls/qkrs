@@ -8,6 +8,7 @@
     import { setupVariables } from '$lib/variables.js';
     import { tokenPosition } from '$lib/textarea-position.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
+    import NoteAudio from './NoteAudio.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
 
     export let path;
@@ -283,16 +284,18 @@
             node.innerHTML = markup;
             const icons = Array.from(node.querySelectorAll('.task-grip'), target =>
                 mount(GripVertical, { target, props: { size: 16, 'aria-hidden': 'true' } }));
+            const players = Array.from(node.querySelectorAll('.note-audio'), target =>
+                mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
             const stopVariables = setupVariables(node);
-            cleanup = () => { stopVariables(); icons.forEach(icon => unmount(icon)); };
+            cleanup = () => { stopVariables(); [...icons, ...players].forEach(component => unmount(component)); };
         }
         update(markup);
         return { update, destroy: () => { cancelTaskDrag(); cleanup(); hideVariableSearch(); } };
     }
 
     function viewClick(event) {
-        if (searchOpen || event.target.closest('a, audio, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
+        if (searchOpen || event.target.closest('a, audio, .note-audio, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
             window.getSelection()?.toString()) return;
         const item = event.target.closest('li');
         if (item?.classList.contains('task-list-item')) {

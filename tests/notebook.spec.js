@@ -99,7 +99,15 @@ test('direct image and audio URLs embed without changing the note source', async
     wave.writeUInt16LE(16, 34);
     wave.write('data', 36);
     wave.writeUInt32LE(32000, 40);
-    await page.route(audio, route => route.fulfill({ contentType: 'audio/wav', body: wave }));
+    await page.route(audio, route => {
+        const start = Number(/^bytes=(\d+)-/.exec(route.request().headers().range ?? '')?.[1] ?? 0);
+        return route.fulfill({
+            status: 206,
+            contentType: 'audio/wav',
+            headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${wave.length - 1}/${wave.length}` },
+            body: wave.subarray(start)
+        });
+    });
     await page.goto('/media-links-test');
     await signIn(page, OWNER_EMAIL);
     await edit(page, source);
@@ -111,10 +119,22 @@ test('direct image and audio URLs embed without changing the note source', async
     await expect(viewer.locator('img')).toHaveCount(1);
 
     const player = viewer.locator('audio');
-    await expect(player).toHaveAttribute('controls', '');
-    expect((await player.boundingBox()).width).toBeLessThanOrEqual(390);
-    await player.click({ position: { x: 22, y: 27 } });
+    await expect(player).toBeHidden();
+    const play = viewer.getByRole('button', { name: 'Play audio' });
+    const pause = viewer.getByRole('button', { name: 'Pause audio' });
+    const seek = viewer.getByRole('slider', { name: 'Audio position' });
+    expect((await viewer.locator('.audio-row').boundingBox()).width).toBeLessThanOrEqual(390);
+    await expect(seek).toBeDisabled();
+    await play.click();
     await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeGreaterThan(0);
+    await pause.click();
+    await expect(play).toBeVisible();
+    await expect(seek).toBeEnabled();
+    await seek.fill('1.5');
+    await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeCloseTo(1.5);
+    await expect(viewer.locator('.time')).toHaveText(/0:01\s*\/\s*0:02/);
+    await seek.press('Home');
+    await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBe(0);
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);

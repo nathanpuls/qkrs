@@ -19,7 +19,8 @@ const note = [
 ].join('\n');
 const html = renderNote(note, '/');
 const nodes = parseFragment(html).childNodes;
-const tagged = name => nodes.filter(node => node.tagName === name);
+const tagged = name => nodes.flatMap(node =>
+    [node, ...(node.childNodes ?? [])].filter(child => child.tagName === name));
 const attr = (node, name) => node.attrs.find(a => a.name === name)?.value;
 assert.equal(tagged('img').length, 1);
 assert.equal(attr(tagged('img')[0], 'src'), 'https://media.example/Frog.PNG?width=200&v=1');
