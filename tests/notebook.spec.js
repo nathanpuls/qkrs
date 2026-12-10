@@ -333,8 +333,10 @@ test('Dot authorizes once, saves one page directly, and loses write access when 
     const anonymous = await update('Denied before authorization');
     expect(anonymous.isError).toBe(true);
     expect(anonymous._meta['mcp/www_authenticate'][0]).toContain('/.well-known/oauth-protected-resource/x/mcp');
-    const baseline = JSON.parse((await read()).content[0].text).content;
-    expect(baseline).not.toBe('Denied before authorization');
+    const baseline = await read();
+    expect(baseline.structuredContent).toEqual(JSON.parse(baseline.content[0].text));
+    expect(baseline.structuredContent).toMatchObject({ path: '/jobs', exists: true });
+    expect(baseline.structuredContent.content).not.toBe('Denied before authorization');
 
     const discovery = await request.get('/.well-known/oauth-authorization-server');
     expect(discovery.status()).toBe(200);
@@ -385,7 +387,8 @@ test('Dot authorizes once, saves one page directly, and loses write access when 
         arguments: { path: ['/jobs', '/jobs/ross'], content: 'Denied bulk edit' } }, grant.access_token);
     expect(multi.isError).toBe(true);
     const saved = await update('First direct Dot edit', grant.access_token);
-    expect(JSON.parse(saved.content[0].text)).toEqual({ path: '/jobs', content: 'First direct Dot edit', saved: true });
+    expect(saved.structuredContent).toEqual({ path: '/jobs', content: 'First direct Dot edit', saved: true });
+    expect(JSON.parse(saved.content[0].text)).toEqual(saved.structuredContent);
     expect(JSON.parse((await read()).content[0].text).content).toBe('First direct Dot edit');
     const child = await mcp('tools/call', { name: 'read_page', arguments: { path: '/jobs/ross' } });
     expect(JSON.parse(child.content[0].text).content).not.toBe('First direct Dot edit');

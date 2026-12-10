@@ -7,8 +7,10 @@ import { authChallenge, bearer, verifyConnection, WRITE_SCOPE } from './mcp-oaut
 import { saveOwnerPage } from './owner-firebase.js';
 
 const pathInput = z.string().max(500).describe('Absolute page path, such as / or /jobs/ross.');
-const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
-const invalidPath = () => ({ ...reply({ error: 'Choose a valid notebook page path.' }), isError: true });
+const textContent = value => [{ type: 'text', text: JSON.stringify(value) }];
+const reply = value => ({ content: textContent(value), structuredContent: value });
+const failure = error => ({ content: textContent({ error }), isError: true });
+const invalidPath = () => failure('Choose a valid notebook page path.');
 
 export async function POST(event) {
     const { request, url, fetch } = event;
@@ -20,6 +22,7 @@ export async function POST(event) {
     server.registerTool('read_page', {
         description: 'Read the original source of a public QK.rs notebook page.',
         inputSchema: { path: pathInput },
+        outputSchema: { path: z.string(), exists: z.boolean(), content: z.string() },
         _meta: { securitySchemes: [{ type: 'noauth' }] },
         annotations: { readOnlyHint: true }
     }, async ({ path }) => {
@@ -35,6 +38,7 @@ export async function POST(event) {
             path: pathInput,
             content: z.string().max(MAX_NOTE_SIZE).describe('The complete replacement source for this page.')
         }),
+        outputSchema: { path: z.string(), content: z.string(), saved: z.literal(true) },
         annotations: { destructiveHint: true, openWorldHint: false },
         _meta: { securitySchemes: [{ type: 'oauth2', scopes: [WRITE_SCOPE] }] }
     }, async ({ path, content }) => {
@@ -44,14 +48,13 @@ export async function POST(event) {
             const connection = await verifyConnection(event);
             if (!connection) {
                 return {
-                    ...reply({ error: 'Connect to QK.rs as the owner to save an edit.' }),
-                    isError: true,
+                    ...failure('Connect to QK.rs as the owner to save an edit.'),
                     _meta: { 'mcp/www_authenticate': [authChallenge(url.origin, Boolean(bearer(request)))] }
                 };
             }
             return reply(await saveOwnerPage(connection.token, connection.id, path, content, fetch));
         } catch {
-            return { ...reply({ error: 'Could not save this page.' }), isError: true };
+            return failure('Could not save this page.');
         }
     });
 
