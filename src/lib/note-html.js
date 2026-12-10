@@ -80,6 +80,45 @@ function fragmentAt(source, inline, allowLinks = true) {
     return html === null ? null : { html, length: position.endOffset };
 }
 
+function preview(source, isolate, title, height) {
+    return '<iframe title="' + title + '" sandbox="allow-scripts" loading="lazy" style="display:block;width:100%;height:' + height +
+        ';border:0;margin:0.75em 0" srcdoc="' + escape(isolate(source)) + '"></iframe>';
+}
+
+const htmlVoidTags = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
+
+function styledSnippetAt(source, isolate) {
+    // This is only a fast preflight; classification uses real HTML nodes below.
+    if (!/<(?:style|script)(?=[\s/>])/i.test(source)) return null;
+    const errors = [];
+    const fragment = parseFragment(source, {
+        sourceCodeLocationInfo: true, onParseError: issue => errors.push(issue.startOffset)
+    });
+    let length = 0;
+    let cursor = 0;
+    let needsPreview = false;
+    for (const node of fragment.childNodes) {
+        if (node.nodeName === '#text' && !node.value.trim()) continue;
+        const position = node.sourceCodeLocation;
+        if (!position || source.slice(cursor, position.startOffset).trim()) break;
+        if (node.nodeName === '#comment') {
+            cursor = position.endOffset;
+            continue;
+        }
+        if (!node.tagName || !(position.endTag || htmlVoidTags.has(node.tagName))) break;
+        const pending = [node];
+        while (pending.length) {
+            const child = pending.pop();
+            if (child.namespaceURI === htmlNamespace && (child.tagName === 'style' || child.tagName === 'script') &&
+                child.sourceCodeLocation?.endTag) needsPreview = true;
+            pending.push(...(child.childNodes ?? []));
+        }
+        length = cursor = position.endOffset;
+    }
+    if (!length || !needsPreview || errors.some(offset => offset < length)) return null;
+    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML snippet', 'clamp(10rem,35vh,22rem)') };
+}
+
 function documentAt(source, isolate) {
     if (!/^(?:<!doctype\s+html\s*>|<html(?:\s|>))/i.test(source)) return null;
     const document = parse(source, { sourceCodeLocationInfo: true });
@@ -88,8 +127,7 @@ function documentAt(source, isolate) {
     const closing = html?.sourceCodeLocation?.endTag ?? body?.sourceCodeLocation?.endTag;
     if (!closing) return null;
     const length = closing.endOffset;
-    return { length, html: '<iframe title="Embedded HTML page" sandbox="allow-scripts" loading="lazy" style="display:block;width:100%;height:clamp(20rem,65vh,36rem);border:0;margin:0.75em 0" srcdoc="' +
-        escape(isolate(source.slice(0, length))) + '"></iframe>' };
+    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML page', 'clamp(20rem,65vh,36rem)') };
 }
 
 export function installNoteHtml(markdown, isolate) {
@@ -98,16 +136,19 @@ export function installNoteHtml(markdown, isolate) {
         const offset = state.bMarks[start] + state.tShift[start];
         if (state.src[offset] !== '<') return false;
         const isDocument = /^<(?:!doctype|html[\s>])/i.test(state.src.slice(offset, offset + 10));
-        const limit = isDocument ? 131_072 : maxFragment;
-        const source = state.src.slice(offset, Math.min(state.eMarks[end - 1], offset + limit));
-        const result = isDocument ? documentAt(source, isolate) : fragmentAt(source, false);
+        const source = state.src.slice(offset, Math.min(state.eMarks[end - 1], offset + 131_072));
+        const result = isDocument ? documentAt(source, isolate) :
+            styledSnippetAt(source, isolate) ?? fragmentAt(source, false);
         if (!result) return false;
         const next = offset + result.length;
         let line = start;
         while (line < end && state.eMarks[line] < next) line++;
         if (line === end || state.src.slice(next, state.eMarks[line]).trim()) return false;
         if (silent) return true;
-        state.push('safe_note_html', '', 0).content = result.html + '\n';
+        const token = state.push('safe_note_html', '', 0);
+        token.content = result.html + '\n';
+        token.map = [start, line + 1];
+        token.meta = { isolated: result.isolated === true };
         state.line = line + 1;
         return true;
     }, { alt: ['paragraph'] });

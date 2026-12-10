@@ -159,6 +159,30 @@ test('mixed notes render HTML snippets while code and Edit keep the source', asy
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
 });
 
+test('styled or scripted snippets preview together without affecting the note', async ({ page }) => {
+    const source = [
+        'Before <strong>bold</strong>',
+        '<style>output { color: rgb(1, 2, 3) }</style>',
+        '<button>Try it</button><output>Ready</output>',
+        '<script>document.querySelector("button").onclick = () => { document.querySelector("output").textContent = "Clicked"; };</script>',
+        'Still a note'
+    ].join('\n');
+    await page.goto('/styled-html-test');
+    await signIn(page, OWNER_EMAIL);
+    await edit(page, source);
+    const note = page.locator('#staticContentViewer');
+    await expect(note.locator('strong')).toHaveText('bold');
+    await expect(note.getByText('Still a note')).toBeVisible();
+    await expect(note.locator('iframe')).toHaveCount(1);
+    await expect(note.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    const preview = note.frameLocator('iframe');
+    await expect(preview.locator('output')).toHaveCSS('color', 'rgb(1, 2, 3)');
+    await preview.getByRole('button', { name: 'Try it' }).click();
+    await expect(preview.locator('output')).toHaveText('Clicked');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
+});
+
 test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ page, request, context }) => {
     await page.goto('/literal');
     await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();

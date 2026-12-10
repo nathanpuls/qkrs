@@ -22,3 +22,18 @@ const mixedPage = render('Intro\n<!doctype html>\n<html><head><title>Example</ti
 assert.match(mixedPage, /^<p>Intro<\/p>\n<iframe title="Embedded HTML page" sandbox="allow-scripts"/);
 assert.match(mixedPage, /srcdoc="&lt;!doctype html&gt;.*Content-Security-Policy/);
 assert.match(mixedPage, /&lt;h1&gt;Inside&lt;\/h1&gt;.*<\/iframe>\n<p>Still a note<\/p>/);
+
+const styled = render('Above\n<style>p { color: red }</style>\n\n<div>Styled content</div>\nBelow');
+assert.match(styled, /^<p>Above<\/p>\n<iframe title="Embedded HTML snippet" sandbox="allow-scripts"/);
+assert.match(styled, /&lt;style&gt;.*&lt;\/style&gt;[\s\S]*&lt;div&gt;Styled content&lt;\/div&gt;[\s\S]*<p>Below<\/p>/);
+assert.match(render('<div>Counter</div>\n<script>console.log("ready")</script>'), /<iframe title="Embedded HTML snippet"/);
+assert.match(render('<section><style>section { color: teal }</style><p>Teal</p></section>'), /<iframe title="Embedded HTML snippet"/);
+assert.doesNotMatch(render('```html\n<style>p{color:red}</style>\n```'), /<iframe/);
+assert.doesNotMatch(render('<div>&lt;style&gt; is just text</div>'), /<iframe/);
+assert.doesNotMatch(render('<div>Hello</div>\nA separate line\n`<script>log</script>`'), /<iframe/);
+assert.match(render('<strong>Bold</strong>'), /<strong>Bold<\/strong>/);
+
+const withComment = render('Intro\n// Hide this line\n<div>Demo</div>\n<script>\n// Keep this source comment\n</script>\nAfter');
+assert.match(withComment, /iframe title="Embedded HTML snippet"/);
+assert.match(withComment, /Keep this source comment/);
+assert.doesNotMatch(withComment, /Hide this line/);

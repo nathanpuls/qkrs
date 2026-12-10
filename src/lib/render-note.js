@@ -279,7 +279,7 @@ function withoutLineComments(source) {
     markdown.block.parse(normalized, markdown, {}, blocks);
     const codeLines = new Set();
     for (const block of blocks) {
-        if (block.type !== 'fence' && block.type !== 'code_block') continue;
+        if (block.type !== 'fence' && block.type !== 'code_block' && !block.meta?.isolated) continue;
         for (let line = block.map[0]; line < block.map[1]; line++) codeLines.add(line);
     }
 
