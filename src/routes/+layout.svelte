@@ -68,6 +68,11 @@
 	<meta property="og:title" content={previewTitle} />
 	<meta property="og:url" content={canonicalUrl.href} />
 	<meta property="og:type" content="website" />
+	<meta property="og:image" content="https://qk.rs/x/duck-share.png" />
+	<meta property="og:image:width" content="960" />
+	<meta property="og:image:height" content="960" />
+	<meta property="og:image:alt" content="The qk.rs duck" />
+	<meta name="twitter:image" content="https://qk.rs/x/duck-share.png" />
 	<meta name="twitter:card" content="summary" />
 	<meta name="twitter:title" content={previewTitle} />
 </svelte:head>
