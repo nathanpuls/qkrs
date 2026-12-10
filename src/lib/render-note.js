@@ -70,17 +70,53 @@ export function toggleMarkdownTask(source, line, checked) {
     return lines.join('\n');
 }
 
+// Reorder whole source lines while leaving line endings and other content in place.
+export function moveMarkdownTask(source, group, from, to) {
+    const parts = source.split(/(\r\n|\n|\r)/);
+    if (from === to || !group.includes(from) || !group.includes(to) ||
+        !group.every(line => /^[-+*][ \t]+\[[ xX]\](?=\s|$)/.test(parts[line * 2] ?? ''))) return source;
+    const rows = group.map(line => parts[line * 2]);
+    const [moved] = rows.splice(group.indexOf(from), 1);
+    rows.splice(group.indexOf(to), 0, moved);
+    group.forEach((line, i) => { parts[line * 2] = rows[i]; });
+    return parts.join('');
+}
+
 markdown.core.ruler.after('text_join', 'task_lists', state => {
     const lines = state.src.split('\n');
+    let flatList = null;
     for (const [i, item] of state.tokens.entries()) {
+        if (item.level === 0 && item.type === 'bullet_list_open') {
+            flatList = { tasks: [], valid: true };
+        } else if (item.level === 0 && item.type === 'bullet_list_close') {
+            if (flatList?.valid && flatList.tasks.length > 1) {
+                const group = flatList.tasks[0].meta.line;
+                flatList.tasks.forEach(task => { task.meta.group = group; });
+            }
+            flatList = null;
+        }
+        if (flatList && (item.type === 'bullet_list_open' || item.type === 'ordered_list_open') && item.level > 0) flatList.valid = false;
+        const topItem = flatList && item.level === 1 && item.type === 'list_item_open';
+        if (topItem) {
+            // Only simple, single-line tasks with no child blocks are movable.
+            const line = item.map?.[0];
+            const inline = state.tokens[i + 2];
+            flatList.valid &&= /^[-+*][ \t]+\[[ xX]\](?=\s|$)/.test(lines[line] ?? '') &&
+                inline?.type === 'inline' && inline.map?.[1] === line + 1 &&
+                state.tokens[i + 4]?.type === 'list_item_close';
+        }
         if (item.type !== 'list_item_open' || state.tokens[i + 1]?.type !== 'paragraph_open') continue;
         const line = item.map?.[0];
         const match = taskMarker(lines[line]);
         const inline = state.tokens[i + 2];
         const first = inline?.children?.[0];
-        if (!match || inline?.type !== 'inline' || first?.type !== 'text' || !/^\[[ xX]\](?=\s|$)/.test(first.content)) continue;
+        if (!match || inline?.type !== 'inline' || first?.type !== 'text' || !/^\[[ xX]\](?=\s|$)/.test(first.content)) {
+            if (topItem) flatList.valid = false;
+            continue;
+        }
         const input = new state.Token('task_checkbox', '', 0);
         input.meta = { line, checked: match[2].toLowerCase() === 'x' };
+        if (topItem) flatList.tasks.push(input);
         first.content = first.content.replace(/^\[[ xX]\][ \t]*/, '');
         item.attrJoin('class', 'task-list-item');
         const labelOpen = new state.Token('span_open', 'span', 1);
@@ -91,8 +127,12 @@ markdown.core.ruler.after('text_join', 'task_lists', state => {
 });
 
 markdown.renderer.rules.task_checkbox = (tokens, index, _options, { canToggleTasks = false }) => {
-    const { line, checked } = tokens[index].meta;
-    return '<input class="task-checkbox" type="checkbox" data-task-line="' + line + '" aria-label="' +
+    const { line, checked, group } = tokens[index].meta;
+    const grip = canToggleTasks && group !== undefined
+        ? '<button type="button" class="task-grip" aria-label="Reorder task" aria-description="Drag or use Up and Down arrows" data-task-group="' +
+            group + '" data-task-line="' + line + '"></button>'
+        : '';
+    return grip + '<input class="task-checkbox" type="checkbox" data-task-line="' + line + '" aria-label="' +
         (checked ? 'Mark task incomplete' : 'Mark task complete') + '"' +
         (checked ? ' checked' : '') + (canToggleTasks ? '' : ' disabled') + '> ';
 };

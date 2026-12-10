@@ -762,3 +762,59 @@ test('Markdown task boxes are read-only to visitors and editable in owner View',
     await expect(boxes.nth(1)).not.toBeChecked();
     await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(content.replace('[ ] First', '[x] First').replace('[x] **Second', '[ ] **Second'));
 });
+
+test('owner can reorder a flat checklist by grip without changing its tasks or other text', async ({ page, request }) => {
+    const path = '/flat-checklist-demo';
+    const content = 'Groceries\n\n- [ ] First\n- [x] **Second**\n- [ ] Third\n\nAnother list\n\n- [ ] Parent\n  - [ ] Child\n- [ ] Sibling';
+    const reordered = content.replace('- [ ] First\n- [x] **Second**\n- [ ] Third', '- [x] **Second**\n- [ ] Third\n- [ ] First');
+    expect((await request.put(pageUrl(path), { headers, data: { path, content, updatedAt: Date.now() } })).ok()).toBeTruthy();
+    await page.goto(path);
+    await expect(page.getByText('Groceries')).toBeVisible();
+    const grips = page.getByRole('button', { name: 'Reorder task', exact: true });
+    await expect(grips).toHaveCount(0);
+    await signIn(page, OWNER_EMAIL);
+    await expect(grips).toHaveCount(3);
+    await expect(grips.first().locator('svg.lucide-grip-vertical')).toBeVisible();
+    const first = await grips.first().boundingBox();
+    const last = await grips.last().boundingBox();
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(first.x + first.width / 2, last.y + last.height - 1, { steps: 8 });
+    await expect(page.locator('.task-drop-after')).toHaveCount(1);
+    await page.mouse.up();
+    await expect(page.locator('.task-label').nth(2)).toHaveText('First');
+    await expect(page.getByRole('checkbox').first()).toBeChecked();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
+    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(reordered);
+    await page.reload();
+    await expect(page.locator('.task-label').nth(2)).toHaveText('First');
+    await grips.nth(2).press('ArrowUp');
+    await expect(page.locator('.task-label').nth(1)).toHaveText('First');
+    await expect(grips.nth(1)).toBeFocused();
+});
+
+test('touch can drag by the grip without toggling a checkbox', async ({ browser, request }) => {
+    const path = '/touch-checklist-demo';
+    const content = '- [ ] Apples\n- [x] Pears\n- [ ] Plums';
+    expect((await request.put(pageUrl(path), { headers, data: { path, content, updatedAt: Date.now() } })).ok()).toBeTruthy();
+    const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 852 } });
+    try {
+        const page = await context.newPage();
+        await page.goto(path);
+        await signIn(page, OWNER_EMAIL);
+        const grips = page.getByRole('button', { name: 'Reorder task' });
+        await expect(grips).toHaveCount(3);
+        const first = await grips.first().boundingBox();
+        const last = await grips.last().boundingBox();
+        const cdp = await context.newCDPSession(page);
+        const x = first.x + first.width / 2;
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: first.y + first.height / 2 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: last.y + last.height - 1 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect(page.locator('.task-label').last()).toHaveText('Apples');
+        await expect(page.getByRole('checkbox').first()).toBeChecked();
+        await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe('- [x] Pears\n- [ ] Plums\n- [ ] Apples');
+    } finally {
+        await context.close();
+    }
+});

@@ -1,8 +1,9 @@
 <script>
-    import { onMount, tick } from 'svelte';
+    import { mount, onMount, tick, unmount } from 'svelte';
+    import { GripVertical } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
     import { getCompletion, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
-    import { isolatedDocument, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
+    import { isolatedDocument, moveMarkdownTask, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
     import { tokenPosition } from '$lib/textarea-position.js';
@@ -34,6 +35,7 @@
     let active = false;
     let viewUndo = null;
     let viewNotice = '';
+    let drag = null;
 
     $: editablePath = normalizePath(path) !== null;
     $: htmlPage = !editing && standaloneHtml(content);
@@ -242,12 +244,16 @@
         let cleanup = () => {};
         function update(markup) {
             cleanup();
+            cancelTaskDrag();
             node.innerHTML = markup;
+            const icons = Array.from(node.querySelectorAll('.task-grip'), target =>
+                mount(GripVertical, { target, props: { size: 16, 'aria-hidden': 'true' } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
-            cleanup = setupVariables(node);
+            const stopVariables = setupVariables(node);
+            cleanup = () => { stopVariables(); icons.forEach(icon => unmount(icon)); };
         }
         update(markup);
-        return { update, destroy: () => { cleanup(); hideVariableSearch(); } };
+        return { update, destroy: () => { cancelTaskDrag(); cleanup(); hideVariableSearch(); } };
     }
 
     function viewClick(event) {
@@ -269,6 +275,86 @@
         if (!owner || !loaded || !editablePath || editing || dirty || saving) return;
         const next = toggleMarkdownTask(content, Number(input.dataset.taskLine), checked);
         if (next !== content) saveFromView(next, false, true);
+    }
+
+    function taskGrips(grip) {
+        return Array.from(grip.closest('ul').querySelectorAll('.task-grip'))
+            .filter(other => other.dataset.taskGroup === grip.dataset.taskGroup);
+    }
+
+    function canMoveTask() {
+        return owner && loaded && editablePath && !editing && !searchOpen && !dirty && !saving;
+    }
+
+    function moveTask(grips, from, to, keepFocus = false) {
+        if (!canMoveTask() || !grips[to]) return;
+        const group = grips.map(grip => Number(grip.dataset.taskLine));
+        const next = moveMarkdownTask(content, group, group[from], group[to]);
+        if (next !== content) {
+            const viewer = grips[from].closest('.note-view');
+            saveFromView(next, false, 'reorder').then(async () => {
+                if (!keepFocus || content !== next) return;
+                await tick();
+                viewer.querySelector('.task-grip[data-task-line="' + group[to] + '"]')?.focus({ preventScroll: true });
+            });
+        }
+    }
+
+    function cancelTaskDrag() {
+        if (!drag) return;
+        const { grip, rows, id } = drag;
+        drag = null;
+        rows.forEach(row => row.classList.remove('task-dragging', 'task-drop-before', 'task-drop-after'));
+        if (grip.hasPointerCapture(id)) grip.releasePointerCapture(id);
+    }
+
+    function taskPointerDown(event) {
+        const grip = event.target.closest('.task-grip');
+        if (!grip || !canMoveTask() || event.button !== 0 || !event.isPrimary) return;
+        cancelTaskDrag();
+        const grips = taskGrips(grip);
+        const from = grips.indexOf(grip);
+        const rows = grips.map(item => item.closest('li'));
+        drag = { grip, grips, rows, from, to: from, id: event.pointerId, y: event.clientY };
+        grip.setPointerCapture(event.pointerId);
+        rows[from].classList.add('task-dragging');
+    }
+
+    function taskPointerMove(event) {
+        if (!drag || drag.id !== event.pointerId) return;
+        const { rows, from, y } = drag;
+        let to = from;
+        if (Math.abs(y - event.clientY) >= 4) {
+            rows.forEach((row, i) => {
+                const bounds = row.getBoundingClientRect();
+                const center = (bounds.top + bounds.bottom) / 2;
+                if (i < from && event.clientY <= center) to = Math.min(to, i);
+                if (i > from && event.clientY >= center) to = Math.max(to, i);
+            });
+        }
+        if (to === drag.to) return;
+        rows[drag.to].classList.remove('task-drop-before', 'task-drop-after');
+        drag.to = to;
+        if (to !== from) rows[to].classList.add(to < from ? 'task-drop-before' : 'task-drop-after');
+    }
+
+    function taskPointerEnd(event) {
+        if (!drag || drag.id !== event.pointerId) return;
+        if (event.type === 'pointerup') taskPointerMove(event);
+        const { grips, from, to } = drag;
+        cancelTaskDrag();
+        if (event.type === 'pointerup') moveTask(grips, from, to);
+    }
+
+    function taskKey(event) {
+        const grip = event.target.closest('.task-grip');
+        if (!grip || !['ArrowUp', 'ArrowDown'].includes(event.key) || event.metaKey ||
+            event.altKey || event.ctrlKey || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const grips = taskGrips(grip);
+        const from = grips.indexOf(grip);
+        moveTask(grips, from, from + (event.key === 'ArrowDown' ? 1 : -1), true);
     }
 
     function viewPaste(event) {
@@ -300,7 +386,8 @@
         } catch {
             if (!active) return;
             content = before;
-            problem = task ? 'Could not update this checkbox. Your page was not changed.' :
+            problem = task === 'reorder' ? 'Could not reorder this checklist. Your page was not changed.' :
+                task ? 'Could not update this checkbox. Your page was not changed.' :
                 undo ? 'Could not restore the previous page. Your current page was not changed.' :
                 'Could not replace the page. Your previous text was not changed.';
         } finally {
@@ -339,7 +426,9 @@
             srcdoc={isolatedDocument(content)}></iframe>
     {:else}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
+        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}
+            on:pointerdown={taskPointerDown} on:pointermove={taskPointerMove} on:pointerup={taskPointerEnd}
+            on:pointercancel={taskPointerEnd} on:lostpointercapture={taskPointerEnd} on:keydown={taskKey}></div>
     {/if}
 
 <NotebookToolbar bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage && path !== '/'}
@@ -364,6 +453,18 @@
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
+    .note-view :global(.task-grip) {
+        display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+        width: 24px; min-height: 24px; margin-left: -24px; padding: 0;
+        color: #727272; background: transparent; border: 0; border-radius: 4px;
+        cursor: grab; touch-action: none; user-select: none;
+    }
+    .note-view :global(.task-grip:hover) { background: #f2f2f2; }
+    .note-view :global(.task-grip:focus-visible) { outline: 2px solid #888; }
+    .note-view :global(.task-dragging) { opacity: .55; }
+    .note-view :global(.task-dragging .task-grip) { cursor: grabbing; }
+    .note-view :global(.task-drop-before) { box-shadow: 0 -2px #888; }
+    .note-view :global(.task-drop-after) { box-shadow: 0 2px #888; }
     .note-view :global(.task-checkbox) {
         appearance: none; position: relative; display: inline-block; box-sizing: border-box;
         width: 1em; height: 1em; margin: 0 .36em 0 0; vertical-align: -.1em;
