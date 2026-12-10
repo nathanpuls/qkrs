@@ -23,33 +23,35 @@
 			if (!position?.y && !position?.x) return;
 
 			let frame;
-			const main = document.querySelector("main");
-			const listeners = new AbortController();
-			const resize = new ResizeObserver(schedule);
 			const loading = new MutationObserver(schedule);
+			const size = new ResizeObserver(schedule);
+			const input = new AbortController();
 
 			function schedule() {
 				cancelAnimationFrame(frame);
 				frame = requestAnimationFrame(() => {
-					if (main?.matches("[data-note-loading]") || main?.querySelector("[data-note-loading]")) return;
+					if (document.querySelector("main[data-note-loading], main [data-note-loading]")) return;
 					window.scrollTo({ left: position.x, top: position.y, behavior: "instant" });
-					cancelRestore();
+					// Chrome clamps an offset beyond the current document height. Late
+					// expansions can make that position reachable after the first render.
+					if (Math.abs(window.scrollY - position.y) <= 1) cancelRestore();
 				});
 			}
 
 			cancelRestore = () => {
 				cancelAnimationFrame(frame);
-				resize.disconnect();
 				loading.disconnect();
-				listeners.abort();
+				size.disconnect();
+				input.abort();
 			};
-			if (main) {
-				resize.observe(main);
-				loading.observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-note-loading"] });
-			}
-			for (const event of ["wheel", "touchstart", "keydown"]) {
-				window.addEventListener(event, cancelRestore, { passive: true, signal: listeners.signal });
-			}
+			loading.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-note-loading"] });
+			size.observe(document.body);
+			const options = { passive: true, signal: input.signal };
+			window.addEventListener("wheel", cancelRestore, options);
+			window.addEventListener("pointerdown", cancelRestore, options);
+			window.addEventListener("keydown", event => {
+				if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) cancelRestore();
+			}, options);
 			schedule();
 		}
 	};

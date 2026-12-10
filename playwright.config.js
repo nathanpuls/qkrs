@@ -7,6 +7,7 @@ export default defineConfig({
     timeout: 45_000,
     use: {
         ...(process.env.QKRS_TEST_IPHONE === '1' ? devices['iPhone 15'] : {}),
+        ...(process.env.QKRS_TEST_CHROME === '1' ? { channel: 'chrome' } : {}),
         baseURL: 'http://127.0.0.1:5173',
         trace: 'retain-on-failure'
     },

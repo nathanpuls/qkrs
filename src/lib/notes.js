@@ -32,7 +32,7 @@ export function shorthandForPage(path, target) {
     const parent = path === '/' ? '' : path;
     const suffix = target.startsWith(parent + '/') ? target.slice(parent.length) : '';
     if (/^\/[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(suffix)) return suffix;
-    return target.slice(1).includes('/') ? target : null;
+    return /^\/[\p{L}\p{N}][\p{L}\p{N}_-]*(?:\/[\p{L}\p{N}_-]+)+$/u.test(target) ? target : null;
 }
 
 export function legacyLocation(path) {

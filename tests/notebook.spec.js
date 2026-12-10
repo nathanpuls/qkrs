@@ -17,6 +17,8 @@ test.beforeAll(async ({ request }) => {
         headers,
         data: {
             flat: 'A string note',
+            a: { content: 'Top-level link test', arnp: 'A different, nested ARNP page', child: 'Direct child' },
+            arnp: 'Top-level ARNP page',
             'same-tab': '[Example site](https://example.com/)',
             jobs: { content: 'Parent #jobs uses $job', updatedAt: 1, ross: { content: 'Child #jobs', updatedAt: 1 }, sam: 'Sibling' },
             literal: '# Jobs\n\n#jobs $job $25 /jobs/ross\n\n[My link](/flat)\n\n<script>document.body.dataset.executed = 1</script>\n\n\`\`\`html\n<div>Code</div>\n\`\`\`\n\n123 Main St Suite 210,\nAustin, TX 78701\n\nteam@example.com 512-555-0100 example.com\n\nhttps://example.com/?q=$\nBob Smith',
@@ -25,6 +27,10 @@ test.beforeAll(async ({ request }) => {
             html: fullHtml,
             long: longNote,
             'long-navigation': longNote.replace('Note line 55', '[Open another note](/flat)'),
+            'first-history': '$firstexpansion\n\n[Open second history note](/second-history)',
+            'second-history': '$secondexpansion',
+            firstexpansion: longNote.replaceAll('Note line', 'First expansion row'),
+            secondexpansion: longNote.replaceAll('Note line', 'Second expansion row'),
             'ttps:': { [importedFolder]: { 'long-note': longNote } },
             links: { content: '/page\n\n/jobs/ross\n\n[Flat note](/flat)\n\nhttps://example.com/', page: 'Child page' }
         }
@@ -547,6 +553,64 @@ test('responsive editor restores scroll after Back and Forward', async ({ page }
         await expect(page).toHaveURL('/flat');
         await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
     }
+});
+
+test('history restores both positions after delayed variable content expands', async ({ page }) => {
+    const delayed = new Set();
+    await page.routeWebSocket(/127\.0\.0\.1:9000/, socket => {
+        const upstream = socket.connectToServer();
+        upstream.onMessage(message => {
+            const match = String(message).match(/(First|Second) expansion row 130/);
+            if (match && delayed.has(match[1])) {
+                setTimeout(() => socket.send(message), 650);
+            } else socket.send(message);
+        });
+    });
+
+    await page.goto('/first-history');
+    await expect(page.getByText('First expansion row 130', { exact: false })).toBeVisible();
+    const link = page.getByRole('link', { name: 'Open second history note' });
+    await link.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    const firstPosition = await page.evaluate(() => scrollY);
+    expect(firstPosition).toBeGreaterThan(1000);
+    await link.click();
+    await expect(page.getByText('Second expansion row 130', { exact: false })).toBeVisible();
+    await page.evaluate(() => scrollTo(0, 1050));
+    const secondPosition = await page.evaluate(() => scrollY);
+    expect(secondPosition).toBeGreaterThan(0);
+
+    delayed.add('First');
+    await page.goBack();
+    await expect(page.getByText('First expansion row 130', { exact: false })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(firstPosition);
+    delayed.add('Second');
+    await page.goForward();
+    await expect(page.getByText('Second expansion row 130', { exact: false })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(secondPosition);
+});
+
+test('page autocomplete on /a inserts an absolute link to a top-level match', async ({ page }) => {
+    await page.goto('/a');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    const menu = page.getByRole('group', { name: 'Page and variable suggestions' });
+    await editor.fill('/a');
+    await expect(menu.getByRole('button', { name: 'a/arnp', exact: true })).toBeVisible();
+    await menu.getByRole('button', { name: 'arnp', exact: true }).click();
+    await expect(editor).toHaveValue('[arnp](/arnp)');
+    await editor.press('End');
+    await editor.press('Enter');
+    await editor.pressSequentially('/ch');
+    await menu.getByRole('button', { name: 'child', exact: true }).click();
+    await expect(editor).toHaveValue('[arnp](/arnp)\n/child');
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'child', exact: true })).toHaveAttribute('href', '/a/child');
+    const arnp = page.getByRole('link', { name: 'arnp', exact: true });
+    await expect(arnp).toHaveAttribute('href', '/arnp');
+    await arnp.click();
+    await expect(page).toHaveURL('/arnp');
+    await expect(page.getByText('Top-level ARNP page', { exact: true })).toBeVisible();
 });
 
 test('responsive editor anchors both suggestions and keeps breadcrumbs aligned', async ({ page, request }) => {

@@ -1,7 +1,7 @@
 <script>
     import { onMount, tick } from 'svelte';
     import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
-    import { getCompletion, normalizePath, shorthandForPage } from '$lib/notes.js';
+    import { getCompletion, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, landingLinks, noteReferences, renderNote, standaloneHtml } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
@@ -67,13 +67,22 @@
     function findChoices(pages, match, parent) {
         if (!match) return [];
         const query = match.token.toLowerCase();
-        const matches = pages.filter(value => value[0] === query[0])
-            .map(value => value.startsWith('/') ? shorthandForPage(parent, value) : value)
-            .filter(value => value?.toLowerCase().includes(query));
-        // Suggest direct children before qualified paths.
-        return [...new Set(matches)]
-            .sort((a, b) => Number(a.slice(1).includes('/')) - Number(b.slice(1).includes('/')))
-            .slice(0, 7);
+        if (query.startsWith('$')) {
+            return pages.filter(value => value.startsWith('$') && value.toLowerCase().includes(query))
+                .slice(0, 7)
+                .map(value => ({ key: value, label: value.slice(1), insertion: value }));
+        }
+
+        const paths = pages.filter(value => value.startsWith('/'));
+        const topLevel = new Set(paths.filter(value => !value.slice(1).includes('/')));
+        return paths.map(target => {
+            const shorthand = shorthandForPage(parent, target);
+            const label = shorthand && (target === shorthand || !topLevel.has(shorthand)) ? shorthand : target;
+            const destination = pageHref(target).replaceAll('(', '%28').replaceAll(')', '%29');
+            const linkText = target.slice(1).replace(/[\\\[\]*_`]/g, '\\$&');
+            return { key: target, label: label.slice(1), shorthand, insertion: shorthand ?? '[' + linkText + '](' + destination + ')' };
+        }).filter(choice => choice.key.includes(query) || choice.shorthand?.includes(query))
+            .sort((a, b) => Number(a.label.includes('/')) - Number(b.label.includes('/')));
     }
 
     async function openEditor() {
@@ -192,14 +201,14 @@
         else openEditor();
     }
 
-    async function choose(value) {
+    async function choose(choice) {
         if (!completion || !editor) return;
-        const { start, end } = completion;
-        const suffix = content.slice(end).match(value[0] === '/' ? /^[\p{L}\p{N}_/-]*/u : /^[\w-]*/)?.[0] ?? '';
-        content = content.slice(0, start) + value + content.slice(end + suffix.length);
+        const { start, end, token } = completion;
+        const suffix = content.slice(end).match(token[0] === '/' ? /^[\p{L}\p{N}_/-]*/u : /^[\w-]*/)?.[0] ?? '';
+        content = content.slice(0, start) + choice.insertion + content.slice(end + suffix.length);
         await tick();
         editor?.focus({ preventScroll: true });
-        editor?.setSelectionRange(start + value.length, start + value.length);
+        editor?.setSelectionRange(start + choice.insertion.length, start + choice.insertion.length);
         onInput();
         completion = null;
     }
@@ -264,10 +273,10 @@
             on:blur={() => completion = null}></textarea>
         {#if choices.length && completion}
             <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
-                {#each choices as choice, index (choice)}
+                {#each choices as choice, index (choice.key)}
                     <button type="button" class:selected={index === selected} aria-current={index === selected}
                         on:pointerdown|preventDefault
-                        on:click={() => choose(choice)}>{choice.slice(1)}</button>
+                        on:click={() => choose(choice)}>{choice.label}</button>
                 {/each}
             </div>
         {/if}
