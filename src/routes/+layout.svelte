@@ -5,7 +5,8 @@
 	import { beforeNavigate } from "$app/navigation";
 
 	$: canonicalUrl = new URL("https://qk.rs" + $page.url.pathname);
-	$: previewTitle = canonicalUrl.host + (canonicalUrl.pathname === "/" ? "" : canonicalUrl.pathname);
+	$: previewTitle = canonicalUrl.pathname.slice(1) || canonicalUrl.host;
+	$: tabTitle = canonicalUrl.pathname.split("/").filter(Boolean).at(-1) || canonicalUrl.host;
 
 	// Handle version updates
 	$: if ($updated) {
@@ -63,7 +64,7 @@
 </script>
 
 <svelte:head>
-	<title>{previewTitle}</title>
+	<title>{tabTitle}</title>
 	<link rel="canonical" href={canonicalUrl.href} />
 	<meta property="og:title" content={previewTitle} />
 	<meta property="og:url" content={canonicalUrl.href} />

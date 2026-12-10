@@ -204,7 +204,9 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await searchButton.click();
     await expect(searchInput).toHaveValue('');
     await page.goto('/links/page?from=preview');
-    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'qk.rs/links/page');
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'links/page');
+    await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute('content', 'links/page');
+    await expect(page).toHaveTitle('page');
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://qk.rs/links/page');
 });
 
@@ -629,4 +631,12 @@ test('standalone HTML home keeps editing controls and opens links in the same ta
     await frame.getByRole('link', { name: 'Project', exact: true }).click();
     await expect(page).toHaveURL('https://example.com/');
     expect(context.pages()).toHaveLength(1);
+});
+
+
+test('the homepage social title remains qk.rs', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'qk.rs');
+    await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute('content', 'qk.rs');
+    await expect(page).toHaveTitle('qk.rs');
 });
