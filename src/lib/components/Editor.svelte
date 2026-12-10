@@ -19,6 +19,7 @@
     let ready = false;
     let editing = false;
     let editor;
+    let editorViewport = null;
     let problem = '';
     let dirty = false;
     let saving = false;
@@ -55,12 +56,12 @@
             problem = 'Could not load this page. Refresh to try again.';
         });
         const viewport = window.visualViewport;
-        viewport?.addEventListener('resize', scheduleMenu);
+        viewport?.addEventListener('resize', editorViewportResize);
         viewport?.addEventListener('scroll', scheduleMenu);
         return () => {
             active = false;
             stop();
-            viewport?.removeEventListener('resize', scheduleMenu);
+            viewport?.removeEventListener('resize', editorViewportResize);
             viewport?.removeEventListener('scroll', scheduleMenu);
             cancelAnimationFrame(menuFrame);
             flush().catch(() => {});
@@ -92,6 +93,7 @@
         if (!owner || !loaded || !editablePath || saving) return;
         editing = true;
         await tick();
+        rememberEditorViewport();
         editor?.focus({ preventScroll: true });
         resizeEditor();
         getOwnerPages().then(pages => {
@@ -108,6 +110,36 @@
         editor.style.height = editor.scrollHeight + 'px';
         if (window.scrollY !== y) window.scrollTo(window.scrollX, y);
         scheduleMenu();
+    }
+
+    function rememberEditorViewport() {
+        const viewport = window.visualViewport;
+        editorViewport = viewport && window.matchMedia('(pointer: coarse)').matches
+            ? { height: viewport.height, width: viewport.width, keyboard: false } : null;
+    }
+
+    function editorViewportResize() {
+        const viewport = window.visualViewport;
+        if (editing && document.activeElement === editor && editorViewport && viewport?.scale === 1) {
+            // Mobile keyboards can close without a blur event. Ignore orientation and zoom changes.
+            if (Math.abs(viewport.width - editorViewport.width) > 10) {
+                rememberEditorViewport();
+            } else if (editorViewport.height - viewport.height > 120) {
+                editorViewport.keyboard = true;
+            } else if (editorViewport.keyboard && editorViewport.height - viewport.height < 64) {
+                editorViewport.keyboard = false;
+                finishEditorFocus();
+            } else if (!editorViewport.keyboard) {
+                editorViewport.height = Math.max(editorViewport.height, viewport.height);
+            }
+        }
+        scheduleMenu();
+    }
+
+    function finishEditorFocus() {
+        completion = null;
+        // Keep the textarea open; saving and leaving edit mode are separate actions.
+        flush().catch(() => {});
     }
 
     function scheduleMenu() {
@@ -416,7 +448,7 @@
     {#if editing}
         <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
             on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
-            on:blur={() => completion = null}></textarea>
+            on:blur={finishEditorFocus}></textarea>
         {#if choices.length && completion}
             <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
                 {#each choices as choice, index (choice.key)}

@@ -822,3 +822,55 @@ test('touch can drag by the grip without toggling a checkbox', async ({ browser,
         await context.close();
     }
 });
+
+test('mobile keyboard dismissal saves immediately and leaves the editor open', async ({ browser, request }) => {
+    const path = '/mobile-focus-demo';
+    expect((await request.put(pageUrl(path), {
+        headers, data: { path, content: 'Original', updatedAt: Date.now() }
+    })).ok()).toBeTruthy();
+    const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 852 } });
+    try {
+        const page = await context.newPage();
+        await page.goto(path);
+        await signIn(page, OWNER_EMAIL);
+        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        const editor = page.getByRole('textbox', { name: 'Page source' });
+        await expect(editor).toBeFocused();
+        const flushed = await editor.evaluate(el => {
+            const viewport = window.visualViewport;
+            const startingHeight = viewport.height;
+            Object.defineProperty(viewport, 'height', { configurable: true, value: startingHeight - 260 });
+            viewport.dispatchEvent(new Event('resize'));
+            const set = window.setTimeout;
+            const clear = window.clearTimeout;
+            let saveTimer;
+            let cleared = false;
+            window.setTimeout = (callback, delay, ...args) => {
+                const id = set.call(window, callback, delay, ...args);
+                if (delay === 250) saveTimer = id;
+                return id;
+            };
+            window.clearTimeout = id => {
+                if (saveTimer !== undefined && id === saveTimer) cleared = true;
+                clear.call(window, id);
+            };
+            try {
+                el.value = 'Saved when the keyboard went away';
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                Object.defineProperty(viewport, 'height', { configurable: true, value: startingHeight });
+                viewport.dispatchEvent(new Event('resize'));
+                return cleared;
+            } finally {
+                window.setTimeout = set;
+                window.clearTimeout = clear;
+                delete viewport.height;
+            }
+        });
+        expect(flushed).toBeTruthy();
+        await expect(editor).toBeVisible();
+        await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content)
+            .toBe('Saved when the keyboard went away');
+    } finally {
+        await context.close();
+    }
+});
