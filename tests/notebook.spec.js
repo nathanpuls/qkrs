@@ -704,3 +704,38 @@ test('the homepage social title remains qk.rs', async ({ page }) => {
     await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute('content', 'qk.rs');
     await expect(page).toHaveTitle('qk.rs');
 });
+
+test('owner can paste in View, undo, and still paste normally in fields', async ({ page, context, request }) => {
+    await page.goto('/arnp');
+    await expect(page.getByText('Top-level ARNP page', { exact: true })).toBeVisible();
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const clipboard = value => page.evaluate(value => navigator.clipboard.writeText(value), value);
+    const paste = () => page.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V');
+    await clipboard('Blocked paste from a visitor');
+    await paste();
+    await expect(page.getByText('Top-level ARNP page', { exact: true })).toBeVisible();
+
+    await signIn(page, OWNER_EMAIL);
+    const draft = '# Pasted heading\n\nThis is the replacement.';
+    await clipboard(draft);
+    await paste();
+    await expect(page.getByRole('heading', { name: 'Pasted heading', exact: true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
+    await expect.poll(async () => (await (await request.get(pageUrl('/arnp'))).json())?.content).toBe(draft);
+
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.getByText('Top-level ARNP page', { exact: true })).toBeVisible();
+    await expect.poll(async () => (await (await request.get(pageUrl('/arnp'))).json())?.content).toBe('Top-level ARNP page');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await clipboard('ordinary clipboard text');
+    await paste();
+    await expect(page.getByRole('textbox', { name: 'Page name' })).toHaveValue('ordinary clipboard text');
+    await expect(page.getByText('Top-level ARNP page', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Close search' }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    await editor.evaluate(el => el.setSelectionRange(el.value.length, el.value.length));
+    await clipboard('!'); await paste();
+    await expect(editor).toHaveValue('Top-level ARNP page!');
+});

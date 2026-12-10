@@ -33,12 +33,15 @@
     let menu;
     let menuFrame;
     let active = false;
+    let viewUndo = null;
+    let viewNotice = '';
 
     $: editablePath = normalizePath(path) !== null;
     $: htmlPage = !editing && standaloneHtml(content);
     $: rendered = !editing && !htmlPage ? renderNote(content, path) : '';
     $: homeCards = path === '/' ? landingLinks(rendered) : null;
     $: if (!owner) editing = false;
+    $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
     $: choices = findChoices(catalog, completion, path);
     $: if (menu && completion && choices.length) placeMenu(completion);
 
@@ -86,7 +89,7 @@
     }
 
     async function openEditor() {
-        if (!owner || !loaded || !editablePath) return;
+        if (!owner || !loaded || !editablePath || saving) return;
         editing = true;
         await tick();
         editor?.focus({ preventScroll: true });
@@ -255,6 +258,48 @@
         openEditor();
     }
 
+    function clearPasteNotice() {
+        viewUndo = null;
+        viewNotice = '';
+    }
+
+    function viewPaste(event) {
+        if (!owner || !loaded || !editablePath || editing || searchOpen || dirty || saving || event.defaultPrevented) return;
+        if (event.composedPath().some(node => node instanceof Element &&
+            node.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog, [role="dialog"], [role="textbox"]'))) return;
+        const text = event.clipboardData?.getData('text/plain');
+        if (!text?.trim() || text === content) return;
+        event.preventDefault();
+        saveFromView(text, false);
+    }
+
+    async function saveFromView(next, undo) {
+        if (!owner || !loaded || !editablePath || editing || dirty || saving) return;
+        const before = content;
+        if (undo && viewUndo?.after !== before) return;
+        saving = true;
+        problem = '';
+        viewNotice = '';
+        const pending = saveNote(path, next);
+        writePromise = pending;
+        try {
+            await pending;
+            if (!active) return;
+            content = saved ?? next;
+            if (content !== next) return;
+            viewUndo = undo ? null : { before, after: next };
+            viewNotice = undo ? 'Previous page restored.' : 'Page replaced.';
+        } catch {
+            if (!active) return;
+            content = before;
+            problem = undo ? 'Could not restore the previous page. Your current page was not changed.' :
+                'Could not replace the page. Your previous text was not changed.';
+        } finally {
+            saving = false;
+            if (writePromise === pending) writePromise = Promise.resolve();
+        }
+    }
+
     function beforeUnload(event) {
         if (!dirty && !saving) return;
         event.preventDefault();
@@ -262,7 +307,7 @@
     }
 </script>
 
-<svelte:window on:resize={resizeEditor} on:scroll={scheduleMenu} on:beforeunload={beforeUnload} />
+<svelte:window on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload} />
 
 <main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
     <div class="page-heading"><Breadcrumbs {path} /></div>
@@ -294,6 +339,15 @@
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
+    {#if owner && !editing && (viewUndo || viewNotice)}
+        <div class="paste-notice">
+            <span role="status">{viewNotice}</span>
+            {#if viewUndo}
+                <button type="button" disabled={saving} on:click={() => saveFromView(viewUndo.before, true)}>Undo</button>
+            {/if}
+            <button type="button" aria-label="Dismiss paste notice" on:click={clearPasteNotice}>×</button>
+        </div>
+    {/if}
 </main>
 
 <style>
@@ -313,6 +367,13 @@
     iframe { grid-area: 2 / 1 / 3 / -1; display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
 
     .error { margin-inline: 10px; }
+    .paste-notice {
+        position: fixed; z-index: 10000; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom));
+        display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; max-width: calc(100vw - 24px);
+        background: #fff; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;
+    }
+    .paste-notice button { background: none; border: none; color: inherit; cursor: pointer; font: inherit; min-height: 32px; }
+    .paste-notice button:first-of-type:not(:last-of-type) { text-decoration: underline; }
     .suggestions {
         position: fixed;
         z-index: 10001;
