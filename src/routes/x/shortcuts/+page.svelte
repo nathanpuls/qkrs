@@ -1,5 +1,5 @@
 <script>
-    import { CircleX, Copy, Link2, Pencil, QrCode, Search } from '@lucide/svelte';
+    import { ArrowLeftRight, CircleX, Copy, Link2, Pencil, QrCode, Search } from '@lucide/svelte';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
     import HomeIcon from '$lib/components/HomeIcon.svelte';
     import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
@@ -74,6 +74,14 @@
                     Navigates directly back to the home page. It may also be a
                     duck.
                 </p>
+            </div>
+        </li>
+
+        <li class="shortcut-item">
+            <div class="icon-container"><ArrowLeftRight aria-hidden="true" /></div>
+            <div class="shortcut-content">
+                <h3>Back and Forward <span class="shortcut">← / →</span></h3>
+                <p>Move through browser history in View mode. Arrows still behave normally while typing.</p>
             </div>
         </li>
 

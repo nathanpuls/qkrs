@@ -2,12 +2,11 @@
     import { onMount, tick } from 'svelte';
     import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
     import { getCompletion, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
-    import { isolatedDocument, landingLinks, noteReferences, renderNote, standaloneHtml } from '$lib/render-note.js';
+    import { isolatedDocument, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
     import { tokenPosition } from '$lib/textarea-position.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
-    import LinkTree from './LinkTree.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
 
     export let path;
@@ -38,8 +37,7 @@
 
     $: editablePath = normalizePath(path) !== null;
     $: htmlPage = !editing && standaloneHtml(content);
-    $: rendered = !editing && !htmlPage ? renderNote(content, path) : '';
-    $: homeCards = path === '/' ? landingLinks(rendered) : null;
+    $: rendered = !editing && !htmlPage ? renderNote(content, path, owner) : '';
     $: if (!owner) editing = false;
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
     $: choices = findChoices(catalog, completion, path);
@@ -263,6 +261,16 @@
         viewNotice = '';
     }
 
+    function viewTaskChange(event) {
+        const input = event.target;
+        if (!(input instanceof HTMLInputElement) || !input.matches('input.task-checkbox')) return;
+        const checked = input.checked;
+        input.checked = !checked;
+        if (!owner || !loaded || !editablePath || editing || dirty || saving) return;
+        const next = toggleMarkdownTask(content, Number(input.dataset.taskLine), checked);
+        if (next !== content) saveFromView(next, false, true);
+    }
+
     function viewPaste(event) {
         if (!owner || !loaded || !editablePath || editing || searchOpen || dirty || saving || event.defaultPrevented) return;
         if (event.composedPath().some(node => node instanceof Element &&
@@ -273,7 +281,7 @@
         saveFromView(text, false);
     }
 
-    async function saveFromView(next, undo) {
+    async function saveFromView(next, undo, task = false) {
         if (!owner || !loaded || !editablePath || editing || dirty || saving) return;
         const before = content;
         if (undo && viewUndo?.after !== before) return;
@@ -287,12 +295,13 @@
             if (!active) return;
             content = saved ?? next;
             if (content !== next) return;
-            viewUndo = undo ? null : { before, after: next };
-            viewNotice = undo ? 'Previous page restored.' : 'Page replaced.';
+            viewUndo = undo || task ? null : { before, after: next };
+            viewNotice = task ? '' : undo ? 'Previous page restored.' : 'Page replaced.';
         } catch {
             if (!active) return;
             content = before;
-            problem = undo ? 'Could not restore the previous page. Your current page was not changed.' :
+            problem = task ? 'Could not update this checkbox. Your page was not changed.' :
+                undo ? 'Could not restore the previous page. Your current page was not changed.' :
                 'Could not replace the page. Your previous text was not changed.';
         } finally {
             saving = false;
@@ -328,11 +337,9 @@
     {:else if htmlPage}
         <iframe title="Standalone HTML page" sandbox={path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
             srcdoc={isolatedDocument(content)}></iframe>
-    {:else if homeCards}
-        <div class="landing-content"><LinkTree links={homeCards} /></div>
     {:else}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick}></div>
+        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
     {/if}
 
 <NotebookToolbar bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage && path !== '/'}
@@ -351,12 +358,25 @@
 </main>
 
 <style>
-    .landing-content { max-width: 710px; margin-inline: auto; }
     .note-view { display: block; overflow-wrap: anywhere; }
     .note-view > :global(p) { margin: 0; }
     .note-view > :global(p + p) { margin-top: 1.5em; }
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
+    .note-view :global(.task-list-item) { list-style: none; }
+    .note-view :global(.task-checkbox) {
+        appearance: none; position: relative; display: inline-block; box-sizing: border-box;
+        width: 1em; height: 1em; margin: 0 .36em 0 0; vertical-align: -.1em;
+        border: 1px solid #888; border-radius: 3px; background: #fff; font: inherit;
+    }
+    .note-view :global(.task-checkbox:checked) { background: #454545; border-color: #454545; }
+    .note-view :global(.task-checkbox:checked::after) {
+        content: ''; position: absolute; left: 21%; top: 26%; width: 50%; height: 28%;
+        border: solid white; border-width: 0 0 2px 2px; transform: rotate(-45deg);
+    }
+    .note-view :global(.task-checkbox:enabled) { cursor: pointer; }
+    .note-view :global(.task-checkbox:focus-visible) { outline: 2px solid #888; outline-offset: 2px; }
+    .note-view :global(.task-done) { color: #666; text-decoration: line-through; }
     :global(body:has(#editorWrapper.standalone)) { padding-bottom: 0; }
     #editorWrapper.standalone {
         width: 100%; max-width: none; height: 100dvh; margin: 0; padding: 0;

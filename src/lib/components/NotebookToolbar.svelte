@@ -100,6 +100,13 @@
             return;
         }
         if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            if (editing || searchOpen || qrOpen || event.shiftKey || event.repeat || window.getSelection()?.toString()) return;
+            event.preventDefault();
+            if (event.key === 'ArrowLeft') history.back();
+            else history.forward();
+            return;
+        }
         const shortcuts = {
             s: openSearch, c: copyContent, l: copyLink,
             h: () => goto('/'), q: () => qrOpen = true

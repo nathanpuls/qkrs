@@ -503,7 +503,7 @@ test('the owner can still edit the original HTML using the Edit shortcut', async
     await expect(page.locator('#htmlTools').getByRole('button', { name: 'Copy content' })).toBeVisible();
 });
 
-test('the homepage turns a plain list of site links into editable, same-tab cards', async ({ page, request, context }) => {
+test('the homepage keeps heading-free link lists as editable Markdown', async ({ page, request, context }) => {
     const source = [
         '[NathanPuls.com](https://nathanpuls.com/)',
         '[Jobs Podcast](https://nathanpuls.com/jobs)',
@@ -516,7 +516,7 @@ test('the homepage turns a plain list of site links into editable, same-tab card
     expect((await setHome(source)).ok()).toBeTruthy();
     await page.setViewportSize({ width: 375, height: 710 });
     await page.goto('/');
-    const cards = page.locator('.link-tree').getByRole('link');
+    const cards = page.locator('#staticContentViewer').getByRole('link');
     await expect(cards).toHaveCount(4);
     expect(await cards.evaluateAll(nodes => nodes.map(a => a.getAttribute('href')))).toEqual([
         'https://nathanpuls.com/', 'https://nathanpuls.com/jobs', 'https://fullpsych.com/', 'https://built.at/'
@@ -622,7 +622,7 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
         const breadcrumb = () => page.getByRole('navigation', { name: 'Breadcrumbs' })
             .getByText('qk.rs', { exact: true }).boundingBox();
         await page.goto('/');
-        await expect(page.locator('.link-tree')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Example', exact: true })).toBeVisible();
         const home = await breadcrumb();
         for (const path of ['/html', '/long']) {
             await page.goto(path);
@@ -738,4 +738,27 @@ test('owner can paste in View, undo, and still paste normally in fields', async 
     await editor.evaluate(el => el.setSelectionRange(el.value.length, el.value.length));
     await clipboard('!'); await paste();
     await expect(editor).toHaveValue('Top-level ARNP page!');
+});
+
+
+test('Markdown task boxes are read-only to visitors and editable in owner View', async ({ page, request }) => {
+    const content = '# Checklist\n\n- [ ] First pass\n- [x] **Second pass**\n\n```text\n- [ ] Not a task inside code\n```';
+    const path = '/task-demo';
+    expect((await request.put(pageUrl(path), { headers, data: { path, content, updatedAt: Date.now() } })).ok()).toBeTruthy();
+    await page.goto(path);
+    const boxes = page.getByRole('checkbox');
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.first()).toBeDisabled();
+    await expect(boxes.nth(1)).toBeChecked();
+    await expect(page.getByText('- [ ] Not a task inside code', { exact: true })).toBeVisible();
+    await signIn(page, OWNER_EMAIL);
+    await expect(boxes.first()).toBeEnabled();
+    await boxes.first().click();
+    await expect(boxes.first()).toBeChecked();
+    await expect(page.locator('.task-done', { hasText: 'First pass' })).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
+    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(content.replace('[ ] First', '[x] First'));
+    await boxes.nth(1).click();
+    await expect(boxes.nth(1)).not.toBeChecked();
+    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(content.replace('[ ] First', '[x] First').replace('[x] **Second', '[ ] **Second'));
 });

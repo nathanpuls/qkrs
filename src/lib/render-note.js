@@ -57,7 +57,47 @@ function renderLegacyNode(node, path) {
     return '<a href="' + escape(shorthandPath(path, href)) + '"' + linkAttributes(href) + '>' + label + '</a>';
 }
 
-markdown.core.ruler.after('text_join', 'legacy_links', state => {
+function taskMarker(line) {
+    return /^(\s*(?:>\s*)*(?:[-+*]|\d{1,9}[.)])[ \t]+)\[([ xX])\](?=\s|$)/.exec(line ?? '');
+}
+
+export function toggleMarkdownTask(source, line, checked) {
+    const lines = source.split('\n');
+    const match = taskMarker(lines[line]);
+    if (!match || (match[2].toLowerCase() === 'x') === checked) return source;
+    const position = match[1].length + 1;
+    lines[line] = lines[line].slice(0, position) + (checked ? 'x' : ' ') + lines[line].slice(position + 1);
+    return lines.join('\n');
+}
+
+markdown.core.ruler.after('text_join', 'task_lists', state => {
+    const lines = state.src.split('\n');
+    for (const [i, item] of state.tokens.entries()) {
+        if (item.type !== 'list_item_open' || state.tokens[i + 1]?.type !== 'paragraph_open') continue;
+        const line = item.map?.[0];
+        const match = taskMarker(lines[line]);
+        const inline = state.tokens[i + 2];
+        const first = inline?.children?.[0];
+        if (!match || inline?.type !== 'inline' || first?.type !== 'text' || !/^\[[ xX]\](?=\s|$)/.test(first.content)) continue;
+        const input = new state.Token('task_checkbox', '', 0);
+        input.meta = { line, checked: match[2].toLowerCase() === 'x' };
+        first.content = first.content.replace(/^\[[ xX]\][ \t]*/, '');
+        item.attrJoin('class', 'task-list-item');
+        const labelOpen = new state.Token('span_open', 'span', 1);
+        labelOpen.attrSet('class', input.meta.checked ? 'task-label task-done' : 'task-label');
+        inline.children.unshift(input, labelOpen);
+        inline.children.push(new state.Token('span_close', 'span', -1));
+    }
+});
+
+markdown.renderer.rules.task_checkbox = (tokens, index, _options, { canToggleTasks = false }) => {
+    const { line, checked } = tokens[index].meta;
+    return '<input class="task-checkbox" type="checkbox" data-task-line="' + line + '" aria-label="' +
+        (checked ? 'Mark task incomplete' : 'Mark task complete') + '"' +
+        (checked ? ' checked' : '') + (canToggleTasks ? '' : ' disabled') + '> ';
+};
+
+markdown.core.ruler.after('task_lists', 'legacy_links', state => {
     for (const block of state.tokens) {
         if (!block.children) continue;
         let inLink = false;
@@ -102,8 +142,8 @@ export function isolatedDocument(source) {
         source.trimStart().replace(/^<!doctype\s+html\s*>/i, '');
 }
 
-export function renderNote(source, path) {
-    return markdown.render(source, { path });
+export function renderNote(source, path, canToggleTasks = false) {
+    return markdown.render(source, { path, canToggleTasks });
 }
 
 // A links-only homepage can use cards without a new editor or stored format.
