@@ -176,11 +176,38 @@ export function standaloneHtml(source) {
     return Boolean(html?.sourceCodeLocation?.endTag || body?.sourceCodeLocation?.endTag);
 }
 
+function keepFrameFragmentsLocal(source) {
+    // A srcdoc preview inherits the outer page's base URL. A bare "#" would
+    // otherwise load that whole page again inside the iframe.
+    const changes = [];
+    const nodes = [parse(source, { sourceCodeLocationInfo: true })];
+    while (nodes.length) {
+        const node = nodes.pop();
+        for (const child of node.childNodes ?? []) nodes.push(child);
+        if (node.content) nodes.push(node.content);
+        if (node.tagName !== 'a' && node.tagName !== 'area') continue;
+        const location = node.sourceCodeLocation?.attrs?.href;
+        if (!location) continue;
+        const href = attr(node, 'href').trim();
+        const target = attr(node, 'target').toLowerCase();
+        if ((href && !href.startsWith('#')) || (target && target !== '_self')) continue;
+        changes.push({ ...location, replacement: 'href="about:srcdoc' + escape(href || '#') + '"' });
+    }
+    if (!changes.length) return source;
+    let end = 0;
+    const parts = [];
+    for (const change of changes.sort((a, b) => a.startOffset - b.startOffset)) {
+        parts.push(source.slice(end, change.startOffset), change.replacement);
+        end = change.endOffset;
+    }
+    return parts.join('') + source.slice(end);
+}
+
 export function isolatedDocument(source) {
     // Put the policy before any user markup. The iframe also has an opaque origin.
     const policy = "default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
     return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
-        source.trimStart().replace(/^<!doctype\s+html\s*>/i, '');
+        keepFrameFragmentsLocal(source.trimStart().replace(/^<!doctype\s+html\s*>/i, ''));
 }
 
 export function renderNote(source, path, canToggleTasks = false) {
