@@ -84,6 +84,7 @@ export function moveMarkdownTask(source, group, from, to) {
 
 markdown.core.ruler.after('text_join', 'task_lists', state => {
     const lines = state.src.split('\n');
+    const sourceLine = line => state.env.sourceLines?.[line] ?? line;
     let flatList = null;
     for (const [i, item] of state.tokens.entries()) {
         if (item.level === 0 && item.type === 'bullet_list_open') {
@@ -115,12 +116,12 @@ markdown.core.ruler.after('text_join', 'task_lists', state => {
             continue;
         }
         const input = new state.Token('task_checkbox', '', 0);
-        input.meta = { line, checked: match[2].toLowerCase() === 'x' };
+        input.meta = { line: sourceLine(line), checked: match[2].toLowerCase() === 'x' };
         if (topItem) flatList.tasks.push(input);
         first.content = first.content.replace(/^\[[ xX]\][ \t]*/, '');
         item.attrJoin('class', 'task-list-item');
         const labelOpen = new state.Token('label_open', 'label', 1);
-        labelOpen.attrSet('for', 'note-task-' + line);
+        labelOpen.attrSet('for', 'note-task-' + sourceLine(line));
         labelOpen.attrSet('class', input.meta.checked ? 'task-label task-done' : 'task-label');
         inline.children.unshift(input, labelOpen);
         inline.children.push(new state.Token('label_close', 'label', -1));
@@ -210,8 +211,34 @@ export function isolatedDocument(source) {
         keepFrameFragmentsLocal(source.trimStart().replace(/^<!doctype\s+html\s*>/i, ''));
 }
 
+const commentLine = /^[ \t]*\/\//m;
+
+function withoutLineComments(source) {
+    if (!commentLine.test(source)) return { text: source };
+
+    const normalized = source.replace(/\r\n?/g, '\n');
+    const blocks = [];
+    markdown.block.parse(normalized, markdown, {}, blocks);
+    const codeLines = new Set();
+    for (const block of blocks) {
+        if (block.type !== 'fence' && block.type !== 'code_block') continue;
+        for (let line = block.map[0]; line < block.map[1]; line++) codeLines.add(line);
+    }
+
+    const visible = [];
+    // Task controls still point to the original editable source lines.
+    const sourceLines = [];
+    normalized.split('\n').forEach((line, index) => {
+        if (commentLine.test(line) && !codeLines.has(index)) return;
+        visible.push(line);
+        sourceLines.push(index);
+    });
+    return { text: visible.join('\n'), sourceLines };
+}
+
 export function renderNote(source, path, canToggleTasks = false) {
-    return markdown.render(source, { path, canToggleTasks });
+    const { text, sourceLines } = withoutLineComments(source);
+    return markdown.render(text, { path, canToggleTasks, sourceLines });
 }
 
 // A links-only homepage can use cards without a new editor or stored format.
@@ -249,14 +276,14 @@ export function landingLinks(markup) {
 }
 
 export function renderVariable(source, path) {
-    return markdown.renderInline(source, { path });
+    return markdown.renderInline(withoutLineComments(source).text, { path });
 }
 
 export function noteReferences(source) {
     const tags = new Set();
     const variables = new Set();
     if (!source || standaloneHtml(source)) return { tags, variables };
-    for (const block of markdown.parse(source, {})) {
+    for (const block of markdown.parse(withoutLineComments(source).text, {})) {
         for (const token of block.children ?? []) {
             if (token.type !== 'legacy_links') continue;
             for (const node of token.meta) {

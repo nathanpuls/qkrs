@@ -63,6 +63,19 @@ async function edit(page, source) {
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
 }
 
+test('line comments stay in Edit without appearing in View', async ({ page }) => {
+    await page.goto('/line-comments-test');
+    await signIn(page, OWNER_EMAIL);
+    const source = 'Visible note\n// hidden #comment $example\nhttps://example.com/';
+    await edit(page, source);
+    const body = page.locator('#staticContentViewer');
+    await expect(body).toContainText('Visible note');
+    await expect(body.getByRole('link')).toHaveAttribute('href', 'https://example.com/');
+    await expect(body).not.toContainText('hidden');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
+});
+
 test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ page, request, context }) => {
     await page.goto('/literal');
     await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
