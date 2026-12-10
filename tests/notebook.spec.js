@@ -24,6 +24,7 @@ test.beforeAll(async ({ request }) => {
             spacing: '/flat\n\nexample.com\n\n',
             html: fullHtml,
             long: longNote,
+            'long-navigation': longNote.replace('Note line 55', '[Open another note](/flat)'),
             'ttps:': { [importedFolder]: { 'long-note': longNote } },
             links: { content: '/page\n\n/jobs/ross\n\n[Flat note](/flat)\n\nhttps://example.com/', page: 'Child page' }
         }
@@ -84,10 +85,22 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByRole('button', { name: 'Copy content' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Child #jobs');
-    await expect(page.getByRole('status')).toHaveText('Copied Content');
+    const copyContent = page.getByRole('button', { name: 'Copy content' });
+    const copyLink = page.getByRole('button', { name: 'Copy link' });
+    await expect(copyContent.locator('svg.lucide-check')).toBeVisible();
+    await expect(copyLink.locator('svg.lucide-link-2')).toBeVisible();
     await page.getByRole('button', { name: 'Copy link' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
-    await expect(page.getByRole('status')).toHaveText('Copied Link');
+    await expect(copyLink.locator('svg.lucide-check')).toBeVisible();
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(copyContent.locator('svg.lucide-copy')).toBeVisible({ timeout: 3000 });
+    await expect(copyLink.locator('svg.lucide-link-2')).toBeVisible({ timeout: 3000 });
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+        value: () => Promise.reject(new Error('Clipboard unavailable'))
+    }));
+    await copyLink.click();
+    await expect(page.getByRole('status')).toHaveText('Copy failed');
+    await expect(copyLink.locator('svg.lucide-check')).toHaveCount(0);
     await page.goto('/html');
     const frame = page.frameLocator('iframe');
     await expect(frame.getByRole('heading', { name: 'HTML note' })).toBeVisible();
@@ -102,7 +115,7 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
         const bounds = await page.locator('iframe').boundingBox();
         expect(bounds.x).toBe(0);
         expect(bounds.width).toBe(viewport.width);
-        expect(bounds.y).toBeLessThanOrEqual(48);
+        expect(bounds.y).toBeLessThanOrEqual(56);
         expect(bounds.y + bounds.height).toBe(viewport.height);
     }
     await page.setViewportSize({ width: 375, height: 700 });
@@ -270,15 +283,15 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.getByRole('textbox', { name: 'Page source' });
     await editor.fill('/');
-    await expect(page.getByRole('button', { name: '/jobs/ross', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'jobs/ross', exact: true })).toHaveCount(0);
     await editor.fill('/jo');
-    await expect(page.getByRole('button', { name: '/jobs/ross', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '/jobs/ross', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'jobs/ross', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'jobs/ross', exact: true }).click();
     await expect(editor).toHaveValue('/jobs/ross');
     await editor.fill('$');
-    await expect(page.getByRole('button', { name: '$job', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'job', exact: true })).toHaveCount(0);
     await editor.fill('$j');
-    await expect(page.getByRole('button', { name: '$job', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'job', exact: true })).toBeVisible();
     await editor.press('Enter');
     await expect(editor).toHaveValue('$job');
     await editor.fill('[Jobs](/jobs)');
@@ -287,7 +300,7 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await page.goto('/links');
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await editor.fill('/pa');
-    await expect(page.getByRole('button', { name: '/page', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'page', exact: true })).toBeVisible();
     await editor.press('Enter');
     await expect(editor).toHaveValue('/page');
     await page.getByRole('button', { name: 'View', exact: true }).click();
@@ -513,4 +526,87 @@ test('the homepage turns a plain list of site links into editable, same-tab card
     await page.goto('/');
     await expect(page.getByText('A normal note.')).toBeVisible();
     await expect(page.locator('.link-tree')).toHaveCount(0);
+});
+
+test('responsive editor restores scroll after Back and Forward', async ({ page }) => {
+    for (const width of [390, 1366]) {
+        await page.setViewportSize({ width, height: 740 });
+        await page.goto('/long-navigation');
+        const link = page.getByRole('link', { name: 'Open another note' });
+        await link.evaluate(element => element.scrollIntoView({ block: 'center' }));
+        const leftAt = await page.evaluate(() => scrollY);
+        expect(leftAt).toBeGreaterThan(500);
+        await link.click();
+        await expect(page).toHaveURL('/flat');
+        await page.goBack();
+        await expect(page.getByText('Note line 130', { exact: false })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(leftAt);
+        await page.goForward();
+        await expect(page).toHaveURL('/flat');
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    }
+});
+
+test('responsive editor anchors both suggestions and keeps breadcrumbs aligned', async ({ page, request }) => {
+    expect((await request.put(pageUrl('/'), { headers, data: {
+        path: '/', content: '[Example](https://example.com/)\n\n[Another](https://example.org/)', updatedAt: Date.now()
+    } })).ok()).toBeTruthy();
+    for (const width of [1366, 390]) {
+        await page.setViewportSize({ width, height: 740 });
+        const breadcrumb = () => page.getByRole('navigation', { name: 'Breadcrumbs' })
+            .getByText('qk.rs', { exact: true }).boundingBox();
+        await page.goto('/');
+        await expect(page.locator('.link-tree')).toBeVisible();
+        const home = await breadcrumb();
+        for (const path of ['/html', '/long']) {
+            await page.goto(path);
+            if (path === '/html') await expect(page.locator('iframe[title="Standalone HTML page"]')).toBeVisible();
+            const bounds = await breadcrumb();
+            expect(bounds.x).toBeCloseTo(home.x, 0);
+            expect(bounds.y).toBeCloseTo(home.y, 0);
+        }
+        await signIn(page, OWNER_EMAIL);
+        await expect(page.locator('#bottomBar button').nth(5).locator('svg.lucide-log-out')).toBeVisible();
+        await expect(page.locator('#bottomBar button').last()).toHaveAttribute('aria-label', 'Edit');
+        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        const textarea = page.getByRole('textbox', { name: 'Page source' });
+        const prefix = longNote.split('\n').slice(0, 45).join('\n') + '\nA note with ';
+        const tail = '\n' + longNote;
+        const { lineHeight, startY, left } = await textarea.evaluate(element => ({
+            lineHeight: parseFloat(getComputedStyle(element).lineHeight),
+            startY: element.getBoundingClientRect().top + scrollY + 10,
+            left: element.getBoundingClientRect().left + 10
+        }));
+        const lineY = startY + 45 * lineHeight;
+        const menu = page.getByRole('group', { name: 'Page and variable suggestions' });
+        for (const [token, label, replacement, screenY] of [
+            ['/jobs/r', 'jobs/ross', '/jobs/ross', 320],
+            ['$j', 'job', '$job', 479]
+        ]) {
+            await textarea.fill(prefix + token + tail);
+            const selection = prefix.length + token.length;
+            await textarea.evaluate((element, { selection, y, keyboard }) => {
+                if (keyboard) Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: 510 });
+                element.setSelectionRange(selection, selection);
+                window.scrollTo(0, y);
+                element.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true }));
+            }, { selection, y: lineY - screenY, keyboard: token.startsWith('$') });
+            await expect(menu.getByRole('button', { name: label, exact: true })).toBeVisible();
+            const box = await menu.boundingBox();
+            expect(box.x).toBeGreaterThan(left + 10);
+            expect(box.x + box.width).toBeLessThanOrEqual(width);
+            if (screenY === 320) expect(box.y).toBeGreaterThan(screenY);
+            else expect(box.y + box.height).toBeLessThan(screenY + 10);
+            if (token.startsWith('/')) {
+                const row = menu.getByRole('button', { name: label, exact: true });
+                if (process.env.QKRS_TEST_IPHONE === '1') await row.tap();
+                else await row.click();
+            }
+            else await textarea.press('Enter');
+            await expect(textarea).toHaveValue(prefix + replacement + tail);
+            expect(await textarea.evaluate(element => element.selectionStart)).toBe(prefix.length + replacement.length);
+        }
+        await textarea.fill(prefix + '$25' + tail);
+        await expect(menu).toHaveCount(0);
+    }
 });

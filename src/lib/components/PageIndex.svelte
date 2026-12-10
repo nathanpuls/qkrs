@@ -36,12 +36,12 @@
     }
 </script>
 
-<main id="editorWrapper">
+<main id="editorWrapper" data-note-loading={!publicView && !ready ? '' : undefined}>
     <Breadcrumbs {path} {label} />
     <div class="index-content">
         {#if read}
             {#await read}
-                <p>Loading…</p>
+                <p data-note-loading>Loading…</p>
             {:then entries}
                 {#if entries.length}
                     <ul bind:this={results}>

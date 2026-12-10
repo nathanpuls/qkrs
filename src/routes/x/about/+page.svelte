@@ -6,9 +6,11 @@
     let main;
 </script>
 
-<div class="container" bind:this={main}>
+<div class="notebook-heading">
     <Breadcrumbs path="/x/about" label="About qk.rs" />
+</div>
 
+<div class="container" bind:this={main}>
     <p>
         <span class="emphasis">qk.rs</span> is a
         <span class="emphasis"
@@ -82,7 +84,7 @@
     }
     .container {
         max-width: 700px;
-        margin: 40px auto 0 auto;
+        margin: 0 auto;
         padding: 0 20px;
         flex-grow: 1;
     }

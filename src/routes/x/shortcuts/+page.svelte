@@ -7,9 +7,11 @@
     let main;
 </script>
 
-<div class="container" bind:this={main}>
+<div class="notebook-heading">
     <Breadcrumbs path="/x/shortcuts" label="Keyboard Shortcuts" />
+</div>
 
+<div class="container" bind:this={main}>
     <ul class="shortcut-list">
         <li class="shortcut-item">
             <div class="icon-container">
@@ -117,7 +119,7 @@
 
     .container {
         max-width: 700px;
-        margin: 40px auto 0 auto;
+        margin: 0 auto;
         padding: 0 20px;
         flex-grow: 1;
     }

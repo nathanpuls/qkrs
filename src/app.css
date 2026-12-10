@@ -87,9 +87,15 @@ body {
   padding-bottom: calc(65px + env(safe-area-inset-bottom));
 }
 
-#editorWrapper {
-  width: min(90%, 900px);
-  margin: 30px auto 0;
+#editorWrapper,
+.notebook-heading {
+  width: var(--notebook-width);
+  margin: var(--notebook-top) auto 0;
+}
+
+:root {
+  --notebook-width: min(90%, 900px);
+  --notebook-top: 30px;
 }
 
 #editor,

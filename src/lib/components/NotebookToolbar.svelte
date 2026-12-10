@@ -23,11 +23,18 @@
     let qrOpen = false;
     let notice = '';
     let noticeTimer;
+    let copied = { content: false, link: false };
+    const copyTimers = {};
+    const copyAttempts = { content: 0, link: 0 };
     let mounted = false;
 
     onMount(() => {
         mounted = true;
-        return () => clearTimeout(noticeTimer);
+        return () => {
+            mounted = false;
+            clearTimeout(noticeTimer);
+            Object.values(copyTimers).forEach(clearTimeout);
+        };
     });
 
     async function openSearch() {
@@ -53,11 +60,20 @@
         goto(pageHref(target));
     }
 
-    async function copy(value, label) {
+    async function copy(value, target) {
+        const attempt = ++copyAttempts[target];
         try {
             await navigator.clipboard.writeText(value);
-            showNotice(label);
+            if (!mounted || attempt !== copyAttempts[target]) return;
+            clearTimeout(noticeTimer);
+            notice = '';
+            copied[target] = true;
+            clearTimeout(copyTimers[target]);
+            copyTimers[target] = setTimeout(() => copied[target] = false, 2000);
         } catch {
+            if (!mounted || attempt !== copyAttempts[target]) return;
+            clearTimeout(copyTimers[target]);
+            copied[target] = false;
             showNotice('Copy failed');
         }
     }
@@ -72,8 +88,8 @@
         edit?.();
     }
 
-    const copyContent = () => copy(copySource(), 'Copied Content');
-    const copyLink = () => copy(location.href, 'Copied Link');
+    const copyContent = () => copy(copySource(), 'content');
+    const copyLink = () => copy(location.href, 'link');
 
     function onKey(event) {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
@@ -111,20 +127,22 @@
     {#if !compact}
     <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch} title="Search (S)" aria-label="Search"><Search aria-hidden="true" /></button>
     {/if}
-    <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content"><Copy aria-hidden="true" /></button>
+    <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content">{#if copied.content}<Check aria-hidden="true" />{:else}<Copy aria-hidden="true" />{/if}</button>
     {#if !compact}
-    <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link"><Link2 aria-hidden="true" /></button>
+    <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link">{#if copied.link}<Check aria-hidden="true" />{:else}<Link2 aria-hidden="true" />{/if}</button>
     <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><HomeIcon /></button>
     <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
+    {/if}
+    <div class:auth-hidden={compact} class="auth-slot">
+        <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
+    </div>
+    {#if !compact}
     <button class="edit-control" type="button" disabled={!mounted || editPending || !edit}
         on:pointerdown|preventDefault on:click={requestEdit}
         title={edit ? (editing ? 'View (Esc)' : 'Edit (E)') : undefined} aria-label={editing ? 'View' : 'Edit'}>
         {#if editing}<Check aria-hidden="true" />{:else}<Pencil aria-hidden="true" />{/if}
     </button>
     {/if}
-    <div class:auth-hidden={compact} class="auth-slot">
-        <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
-    </div>
     {#if notice}<div class="copy-notice" role="status">{notice}</div>{/if}
 </div>
 

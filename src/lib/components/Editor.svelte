@@ -5,6 +5,7 @@
     import { isolatedDocument, landingLinks, noteReferences, renderNote, standaloneHtml } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
+    import { tokenPosition } from '$lib/textarea-position.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
     import LinkTree from './LinkTree.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
@@ -29,6 +30,8 @@
     let catalog = [];
     let completion = null;
     let selected = 0;
+    let menu;
+    let menuFrame;
     let active = false;
 
     $: editablePath = normalizePath(path) !== null;
@@ -37,6 +40,7 @@
     $: homeCards = path === '/' ? landingLinks(rendered) : null;
     $: if (!owner) editing = false;
     $: choices = findChoices(catalog, completion, path);
+    $: if (menu && completion && choices.length) placeMenu(completion);
 
     onMount(() => {
         active = true;
@@ -47,9 +51,15 @@
         }, () => {
             problem = 'Could not load this page. Refresh to try again.';
         });
+        const viewport = window.visualViewport;
+        viewport?.addEventListener('resize', scheduleMenu);
+        viewport?.addEventListener('scroll', scheduleMenu);
         return () => {
             active = false;
             stop();
+            viewport?.removeEventListener('resize', scheduleMenu);
+            viewport?.removeEventListener('scroll', scheduleMenu);
+            cancelAnimationFrame(menuFrame);
             flush().catch(() => {});
         };
     });
@@ -81,8 +91,42 @@
 
     function resizeEditor() {
         if (!editor) return;
+        const y = window.scrollY;
         editor.style.height = 'auto';
         editor.style.height = editor.scrollHeight + 'px';
+        if (window.scrollY !== y) window.scrollTo(window.scrollX, y);
+        scheduleMenu();
+    }
+
+    function scheduleMenu() {
+        cancelAnimationFrame(menuFrame);
+        if (menu && completion) menuFrame = requestAnimationFrame(() => {
+            if (menu && completion) placeMenu(completion);
+        });
+    }
+
+    function placeMenu(match) {
+        if (!editor) return;
+        const anchor = tokenPosition(editor, match);
+        const viewport = window.visualViewport;
+        const top = viewport?.offsetTop ?? 0;
+        const left = viewport?.offsetLeft ?? 0;
+        const width = viewport?.width ?? document.documentElement.clientWidth;
+        const bottom = top + (viewport?.height ?? window.innerHeight);
+        const gap = 6;
+        if (anchor.bottom < top || anchor.top > bottom) {
+            menu.style.visibility = 'hidden';
+            return;
+        }
+        menu.style.maxWidth = Math.max(0, width - 2 * gap) + 'px';
+        const below = Math.max(0, bottom - anchor.bottom - 2 * gap);
+        const above = Math.max(0, anchor.top - top - 2 * gap);
+        const fullHeight = menu.scrollHeight + 2;
+        const flip = fullHeight > below && above > below;
+        menu.style.maxHeight = (flip ? above : below) + 'px';
+        menu.style.left = Math.max(left + gap, Math.min(anchor.left, left + width - gap - menu.offsetWidth)) + 'px';
+        menu.style.top = (flip ? anchor.top - gap - menu.offsetHeight : anchor.bottom + gap) + 'px';
+        menu.style.visibility = 'visible';
     }
 
     function checkCompletion() {
@@ -162,12 +206,26 @@
 
     function editorKey(event) {
         const key = event.key;
+        if (event.isComposing) return;
         if (!choices.length || !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(key)) return;
         event.preventDefault();
         event.stopPropagation();
         if (key === 'Enter') choose(choices[selected] ?? choices[0]);
         if (key === 'Escape') completion = null;
-        if (key.startsWith('Arrow')) selected = (selected + choices.length + (key === 'ArrowDown' ? 1 : -1)) % choices.length;
+        if (key.startsWith('Arrow')) {
+            selected = (selected + choices.length + (key === 'ArrowDown' ? 1 : -1)) % choices.length;
+            const row = menu?.children[selected];
+            if (row) {
+                if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
+                const bottom = row.offsetTop + row.offsetHeight;
+                if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
+            }
+            scheduleMenu();
+        }
+    }
+
+    function editorKeyUp(event) {
+        if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) checkCompletion();
     }
 
     function renderViewer(node, markup) {
@@ -195,19 +253,21 @@
     }
 </script>
 
-<svelte:window on:resize={resizeEditor} on:beforeunload={beforeUnload} />
+<svelte:window on:resize={resizeEditor} on:scroll={scheduleMenu} on:beforeunload={beforeUnload} />
 
-<main id="editorWrapper" class:standalone={htmlPage} class:landing={homeCards}>
-    <Breadcrumbs {path} />
+<main id="editorWrapper" class:standalone={htmlPage} data-note-loading={!loaded && !problem ? '' : undefined}>
+    <div class="page-heading"><Breadcrumbs {path} /></div>
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
     {#if editing}
         <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
-            on:input={onInput} on:click={checkCompletion} on:keydown={editorKey}></textarea>
-        {#if choices.length}
-            <div class="suggestions" aria-label="Page and variable suggestions">
+            on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
+            on:blur={() => completion = null}></textarea>
+        {#if choices.length && completion}
+            <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
                 {#each choices as choice, index (choice)}
-                    <button type="button" class:selected={index === selected} on:pointerdown|preventDefault
-                        on:click={() => choose(choice)}>{choice}</button>
+                    <button type="button" class:selected={index === selected} aria-current={index === selected}
+                        on:pointerdown|preventDefault
+                        on:click={() => choose(choice)}>{choice.slice(1)}</button>
                 {/each}
             </div>
         {/if}
@@ -215,7 +275,7 @@
         <iframe title="Standalone HTML page" sandbox="allow-scripts" referrerpolicy="no-referrer"
             srcdoc={isolatedDocument(content)}></iframe>
     {:else if homeCards}
-        <LinkTree links={homeCards} />
+        <div class="landing-content"><LinkTree links={homeCards} /></div>
     {:else}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick}></div>
@@ -228,7 +288,7 @@
 </main>
 
 <style>
-    #editorWrapper.landing { width: min(90%, 710px); margin-inline: auto; padding-left: 0; }
+    .landing-content { max-width: 710px; margin-inline: auto; }
     .note-view { display: block; overflow-wrap: anywhere; }
     .note-view > :global(p) { margin: 0; }
     .note-view > :global(p + p) { margin-top: 1.5em; }
@@ -239,24 +299,28 @@
         width: 100%; max-width: none; height: 100dvh; margin: 0; padding: 0;
         display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
     }
-    .standalone > :global(.breadcrumbs) { grid-area: 1 / 1; align-self: center; padding: 6px 12px; }
+    .standalone > .page-heading { grid-area: 1 / 1 / 2 / -1; padding-top: var(--notebook-top); width: var(--notebook-width); margin-inline: auto; }
     iframe { grid-area: 2 / 1 / 3 / -1; display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
 
     .error { margin-inline: 10px; }
     .suggestions {
         position: fixed;
-        z-index: 10;
-        bottom: calc(65px + env(safe-area-inset-bottom));
-        left: 5%;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        max-width: 90%;
-        border: 1px solid #ddd;
+        z-index: 10001;
+        visibility: hidden;
+        display: grid;
+        width: max-content;
+        min-width: min(140px, 80vw);
+        box-sizing: border-box;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border: 1px solid #e0e0e0;
         border-radius: 8px;
-        padding: 5px;
         background: white;
+        box-shadow: 0 4px 14px #00000015;
     }
-    .suggestions button { border: 0; background: white; cursor: pointer; font: inherit; padding: .3em .5em; }
-    .suggestions button.selected { background: #eee; }
+    .suggestions button {
+        border: 0; background: white; cursor: pointer; color: inherit; font: inherit;
+        min-width: 0; font-size: 14px; text-align: left; padding: 6px 10px; overflow-wrap: anywhere;
+    }
+    .suggestions button.selected, .suggestions button:hover { background: #f3f3f3; font-weight: 600; }
 </style>
