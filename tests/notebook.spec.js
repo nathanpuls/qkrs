@@ -610,3 +610,23 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
         await expect(menu).toHaveCount(0);
     }
 });
+
+test('standalone HTML home keeps editing controls and opens links in the same tab', async ({ page, request, context }) => {
+    const content = '<!doctype html><html><head><title>Home</title></head><body><h1>Home</h1><a target="_top" href="https://example.com/">Project</a></body></html>';
+    expect((await request.put(pageUrl('/'), {
+        headers, data: { path: '/', content, updatedAt: Date.now() }
+    })).ok()).toBeTruthy();
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.goto('/flat');
+    await signIn(page, OWNER_EMAIL);
+    await page.goto('/');
+    const frame = page.frameLocator('iframe');
+    await expect(frame.getByRole('heading', { name: 'Home' })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(content);
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await context.route('https://example.com/', route => route.fulfill({ body: 'Project destination' }));
+    await frame.getByRole('link', { name: 'Project', exact: true }).click();
+    await expect(page).toHaveURL('https://example.com/');
+    expect(context.pages()).toHaveLength(1);
+});

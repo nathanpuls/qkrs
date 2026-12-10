@@ -255,7 +255,7 @@
 
 <svelte:window on:resize={resizeEditor} on:scroll={scheduleMenu} on:beforeunload={beforeUnload} />
 
-<main id="editorWrapper" class:standalone={htmlPage} data-note-loading={!loaded && !problem ? '' : undefined}>
+<main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
     <div class="page-heading"><Breadcrumbs {path} /></div>
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
     {#if editing}
@@ -272,7 +272,7 @@
             </div>
         {/if}
     {:else if htmlPage}
-        <iframe title="Standalone HTML page" sandbox="allow-scripts" referrerpolicy="no-referrer"
+        <iframe title="Standalone HTML page" sandbox={path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
             srcdoc={isolatedDocument(content)}></iframe>
     {:else if homeCards}
         <div class="landing-content"><LinkTree links={homeCards} /></div>
@@ -281,7 +281,7 @@
         <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick}></div>
     {/if}
 
-<NotebookToolbar bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage}
+<NotebookToolbar bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage && path !== '/'}
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
@@ -300,6 +300,7 @@
         display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
     }
     .standalone > .page-heading { grid-area: 1 / 1 / 2 / -1; padding-top: var(--notebook-top); width: var(--notebook-width); margin-inline: auto; }
+    #editorWrapper.html-home { height: calc(100dvh - 65px - env(safe-area-inset-bottom)); }
     iframe { grid-area: 2 / 1 / 3 / -1; display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
 
     .error { margin-inline: 10px; }
