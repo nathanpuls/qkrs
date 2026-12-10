@@ -138,8 +138,11 @@
 
     function finishEditorFocus() {
         completion = null;
-        // Keep the textarea open; saving and leaving edit mode are separate actions.
-        flush().catch(() => {});
+        if (editing && window.matchMedia('(pointer: coarse)').matches) {
+            closeEditor();
+        } else {
+            flush().catch(() => {});
+        }
     }
 
     function scheduleMenu() {

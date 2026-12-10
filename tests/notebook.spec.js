@@ -823,7 +823,7 @@ test('touch can drag by the grip without toggling a checkbox', async ({ browser,
     }
 });
 
-test('mobile keyboard dismissal saves immediately and leaves the editor open', async ({ browser, request }) => {
+test('mobile keyboard dismissal and blur both save and return to View', async ({ browser, request }) => {
     const path = '/mobile-focus-demo';
     expect((await request.put(pageUrl(path), {
         headers, data: { path, content: 'Original', updatedAt: Date.now() }
@@ -867,9 +867,26 @@ test('mobile keyboard dismissal saves immediately and leaves the editor open', a
             }
         });
         expect(flushed).toBeTruthy();
-        await expect(editor).toBeVisible();
+        await expect(editor).toHaveCount(0);
+        await expect(page.getByText('Saved when the keyboard went away', { exact: true })).toBeVisible();
         await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content)
             .toBe('Saved when the keyboard went away');
+
+        await page.getByRole('button', { name: 'Edit', exact: true }).tap();
+        await expect(editor).toBeFocused();
+        await editor.evaluate(el => {
+            el.value = 'Saved when the editor lost focus';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.blur();
+        });
+        await expect(editor).toHaveCount(0);
+        await expect(page.getByText('Saved when the editor lost focus', { exact: true })).toBeVisible();
+        await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content)
+            .toBe('Saved when the editor lost focus');
+
+        await page.getByRole('button', { name: 'Edit', exact: true }).tap();
+        await page.getByRole('button', { name: 'View', exact: true }).tap();
+        await expect(editor).toHaveCount(0);
     } finally {
         await context.close();
     }
