@@ -6,38 +6,60 @@ import { shorthandPath } from './notes.js';
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
 const escape = markdown.utils.escapeHtml;
 
-function youtubeId(line) {
+function youtubeId(url) {
+    const host = url.hostname.toLowerCase();
+    let id;
+    if (host === 'youtu.be') id = url.pathname.slice(1);
+    else if (['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(host)) {
+        id = url.pathname === '/watch' ? url.searchParams.get('v') :
+            /^\/(?:shorts|live|embed)\/([^/]+)\/?$/.exec(url.pathname)?.[1];
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(id ?? '') ? id : null;
+}
+
+const imageExtension = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i;
+const audioExtension = /\.(?:aac|flac|m4a|mp3|oga|ogg|opus|wav|weba)$/i;
+
+function standaloneMedia(line) {
     if (!/^https?:\/\/\S+$/i.test(line)) return null;
     try {
         const url = new URL(line);
-        const host = url.hostname.toLowerCase();
-        let id;
-        if (host === 'youtu.be') id = url.pathname.slice(1);
-        else if (['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(host)) {
-            id = url.pathname === '/watch' ? url.searchParams.get('v') :
-                /^\/(?:shorts|live|embed)\/([^/]+)\/?$/.exec(url.pathname)?.[1];
-        }
-        return /^[A-Za-z0-9_-]{11}$/.test(id ?? '') ? id : null;
-    } catch { return null; }
+        if (url.username || url.password) return null;
+        const id = youtubeId(url);
+        if (id) return { kind: 'youtube', id };
+        // Identify the file by its path, leaving signed URLs and query parameters intact.
+        const path = decodeURIComponent(url.pathname);
+        if (imageExtension.test(path)) return { kind: 'image', src: url.href };
+        if (audioExtension.test(path)) return { kind: 'audio', src: url.href };
+    } catch {
+        return null;
+    }
+    return null;
 }
 
-markdown.block.ruler.before('paragraph', 'youtube_embed', (state, start, end, silent) => {
+markdown.block.ruler.before('paragraph', 'standalone_media', (state, start, _end, silent) => {
     if (state.sCount[start] - state.blkIndent >= 4) return false;
-    const id = youtubeId(state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim());
-    if (!id) return false;
+    const media = standaloneMedia(state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim());
+    if (!media) return false;
     if (silent) return true;
-    const token = state.push('youtube_embed', '', 0);
-    token.meta = { id };
+    const token = state.push('standalone_media', '', 0);
+    token.meta = media;
     token.map = [start, start + 1];
     state.line = start + 1;
     return true;
 }, { alt: ['paragraph'] });
 
-markdown.renderer.rules.youtube_embed = (tokens, index) =>
-    '<iframe title="YouTube video" src="https://www.youtube-nocookie.com/embed/' +
-    tokens[index].meta.id +
-    '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';
-
+markdown.renderer.rules.standalone_media = (tokens, index) => {
+    const media = tokens[index].meta;
+    if (media.kind === 'image') {
+        return '<img src="' + escape(media.src) + '" alt="Embedded image" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="display:block;max-width:100%;height:auto;margin:0.75em 0">\n';
+    }
+    if (media.kind === 'audio') {
+        return '<audio src="' + escape(media.src) + '" aria-label="Audio player" controls preload="none" style="display:block;width:min(100%,32rem);margin:0.75em 0"></audio>\n';
+    }
+    return '<iframe title="YouTube video" src="https://www.youtube-nocookie.com/embed/' + media.id +
+        '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';
+};
 
 // Parse raw markup as a single token where possible, so linkification never
 // modifies attributes or the contents of a raw HTML block.

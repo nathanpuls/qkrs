@@ -76,6 +76,50 @@ test('line comments stay in Edit without appearing in View', async ({ page }) =>
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
 });
 
+test('direct image and audio URLs embed without changing the note source', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const image = 'https://media.example/diagram.svg?width=1200&v=1';
+    const audio = 'https://media.example/sample.wav';
+    const source = image + '\n' + audio + '\n// https://media.example/hidden.png';
+    await page.route(image, route => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="250"><rect width="1200" height="250" fill="navy"/></svg>'
+    }));
+    // A 2-second, mono PCM WAV fixture, served locally by Playwright.
+    const wave = Buffer.alloc(44 + 32000);
+    wave.write('RIFF', 0);
+    wave.writeUInt32LE(wave.length - 8, 4);
+    wave.write('WAVEfmt ', 8);
+    wave.writeUInt32LE(16, 16);
+    wave.writeUInt16LE(1, 20);
+    wave.writeUInt16LE(1, 22);
+    wave.writeUInt32LE(8000, 24);
+    wave.writeUInt32LE(16000, 28);
+    wave.writeUInt16LE(2, 32);
+    wave.writeUInt16LE(16, 34);
+    wave.write('data', 36);
+    wave.writeUInt32LE(32000, 40);
+    await page.route(audio, route => route.fulfill({ contentType: 'audio/wav', body: wave }));
+    await page.goto('/media-links-test');
+    await signIn(page, OWNER_EMAIL);
+    await edit(page, source);
+    const viewer = page.locator('#staticContentViewer');
+    const imageView = viewer.getByRole('img', { name: 'Embedded image' });
+    await expect(imageView).toBeVisible();
+    await expect.poll(() => imageView.evaluate(img => img.naturalWidth)).toBe(1200);
+    expect((await imageView.boundingBox()).width).toBeLessThanOrEqual(390);
+    await expect(viewer.locator('img')).toHaveCount(1);
+
+    const player = viewer.locator('audio');
+    await expect(player).toHaveAttribute('controls', '');
+    expect((await player.boundingBox()).width).toBeLessThanOrEqual(390);
+    await player.click({ position: { x: 22, y: 27 } });
+    await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeGreaterThan(0);
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
+});
+
 test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ page, request, context }) => {
     await page.goto('/literal');
     await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
