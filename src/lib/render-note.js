@@ -2,9 +2,11 @@ import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
 import { shorthandPath } from './notes.js';
+import { installNoteHtml } from './note-html.js';
 
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
 const escape = markdown.utils.escapeHtml;
+installNoteHtml(markdown, isolatedDocument);
 
 function youtubeId(url) {
     const host = url.hostname.toLowerCase();
@@ -62,8 +64,7 @@ markdown.renderer.rules.standalone_media = (tokens, index) => {
         '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';
 };
 
-// Parse raw markup as a single token where possible, so linkification never
-// modifies attributes or the contents of a raw HTML block.
+// Unsupported or incomplete HTML still displays as literal text.
 markdown.renderer.rules.html_inline = (tokens, index) => escape(tokens[index].content);
 markdown.renderer.rules.html_block = (tokens, index) =>
     '<p>' + escape(tokens[index].content.trimEnd()).replaceAll('\n', '<br>') + '</p>\n';

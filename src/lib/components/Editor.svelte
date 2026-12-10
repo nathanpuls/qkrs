@@ -295,7 +295,7 @@
     }
 
     function viewClick(event) {
-        if (searchOpen || event.target.closest('a, audio, .note-audio, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
+        if (searchOpen || event.target.closest('a, audio, summary, .note-audio, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
             window.getSelection()?.toString()) return;
         const item = event.target.closest('li');
         if (item?.classList.contains('task-list-item')) {

@@ -140,6 +140,25 @@ test('direct image and audio URLs embed without changing the note source', async
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
 });
 
+test('mixed notes render HTML snippets while code and Edit keep the source', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const source = 'Before <strong>bold</strong>\n<details><summary>More</summary><p>Hidden body</p></details>\n<!doctype html><html><body><h2>Embedded page</h2></body></html>\nAfter\n\n`<b>example</b>`';
+    await page.goto('/mixed-html-test');
+    await signIn(page, OWNER_EMAIL);
+    await edit(page, source);
+    const view = page.locator('#staticContentViewer');
+    await expect(view.locator('strong')).toHaveText('bold');
+    await expect(view.getByText('Hidden body')).toBeHidden();
+    await view.getByText('More', { exact: true }).click();
+    await expect(view.getByText('Hidden body')).toBeVisible();
+    await expect(view.getByText('After', { exact: true })).toBeVisible();
+    await expect(view.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    await expect(view.frameLocator('iframe').getByRole('heading', { name: 'Embedded page' })).toBeVisible();
+    await expect(view.locator('code')).toHaveText('<b>example</b>');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
+});
+
 test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ page, request, context }) => {
     await page.goto('/literal');
     await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();

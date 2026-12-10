@@ -1,0 +1,126 @@
+import { parse, parseFragment } from 'parse5';
+
+const htmlNamespace = 'http://www.w3.org/1999/xhtml';
+const inlineTags = new Set('a abbr b br cite code em i img kbd mark s samp small span strong sub sup time u var'.split(' '));
+const blockTags = new Set('blockquote caption dd details div dl dt figcaption figure h1 h2 h3 h4 h5 h6 hr li ol p pre summary table tbody td th thead tfoot tr ul'.split(' '));
+const voidTags = new Set(['br', 'hr', 'img']);
+const maxFragment = 16_384;
+const escaped = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const escape = value => value.replace(/[&<>"]/g, ch => escaped[ch]);
+
+function safeUrl(url, forImage = false) {
+    const value = url.trim();
+    if (/[\\\u0000-\u0020\u007f]/.test(value)) return null;
+    if (/^\/(?!\/)/.test(value)) return value;
+    if (!forImage && /^(?:#|mailto:|tel:)/i.test(value)) return value;
+    if (!/^https?:\/\//i.test(value)) return null;
+    try {
+        const parsed = new URL(value);
+        return parsed.username || parsed.password ? null : parsed.href;
+    } catch {
+        return null;
+    }
+}
+
+function serialize(node, inline, allowLinks, depth = 0) {
+    if (depth > 40) return null;
+    if (node.nodeName === '#text') return escape(node.value);
+    const tag = node.tagName;
+    const location = node.sourceCodeLocation;
+    if (node.namespaceURI !== htmlNamespace || !(inlineTags.has(tag) || (!inline && blockTags.has(tag)))) return null;
+    if (!voidTags.has(tag) && !location?.endTag && !(tag === 'tbody' && !location)) return null;
+
+    const attrs = [];
+    const attr = name => node.attrs.find(a => a.name === name)?.value;
+    const add = (name, value) => { if (value != null) attrs.push(' ' + name + '="' + escape(value) + '"'); };
+    add('title', attr('title'));
+    if (tag === 'a') {
+        if (!allowLinks) return null;
+        add('href', safeUrl(attr('href') ?? ''));
+        attrs.push(' rel="noreferrer"');
+    } else if (tag === 'img') {
+        const src = safeUrl(attr('src') ?? '', true);
+        if (!src) return null;
+        add('src', src);
+        add('alt', attr('alt') ?? '');
+        attrs.push(' loading="lazy" decoding="async" referrerpolicy="no-referrer"');
+    } else if (tag === 'details' && attr('open') != null) {
+        attrs.push(' open');
+    } else if (tag === 'th' && /^(?:row|col|rowgroup|colgroup)$/.test(attr('scope') ?? '')) {
+        add('scope', attr('scope'));
+    } else if (tag === 'time') {
+        add('datetime', attr('datetime'));
+    }
+    if (tag === 'td' || tag === 'th') {
+        for (const name of ['colspan', 'rowspan']) if (/^[1-9]\d?$/.test(attr(name) ?? '')) add(name, attr(name));
+    }
+    const open = '<' + tag + attrs.join('') + '>';
+    if (voidTags.has(tag)) return open;
+    let inner = '';
+    for (const child of node.childNodes) {
+        const rendered = serialize(child, inline, allowLinks, depth + 1);
+        if (rendered === null) return null;
+        inner += rendered;
+    }
+    return open + inner + '</' + tag + '>';
+}
+
+function fragmentAt(source, inline, allowLinks = true) {
+    const tag = /^<([a-z][a-z0-9]*)(?=[\s/>])/i.exec(source)?.[1].toLowerCase();
+    if (!tag || !(inlineTags.has(tag) || (!inline && blockTags.has(tag)))) return null;
+    const errors = [];
+    const parsed = parseFragment(source.slice(0, maxFragment), {
+        sourceCodeLocationInfo: true, onParseError: issue => errors.push(issue.startOffset)
+    });
+    const first = parsed.childNodes[0];
+    const position = first?.sourceCodeLocation;
+    if (first?.tagName !== tag || position?.startOffset !== 0 ||
+        errors.some(offset => offset < position.endOffset)) return null;
+    const html = serialize(first, inline, allowLinks);
+    return html === null ? null : { html, length: position.endOffset };
+}
+
+function documentAt(source, isolate) {
+    if (!/^(?:<!doctype\s+html\s*>|<html(?:\s|>))/i.test(source)) return null;
+    const document = parse(source, { sourceCodeLocationInfo: true });
+    const html = document.childNodes.find(node => node.nodeName === 'html');
+    const body = html?.childNodes.find(node => node.nodeName === 'body');
+    const closing = html?.sourceCodeLocation?.endTag ?? body?.sourceCodeLocation?.endTag;
+    if (!closing) return null;
+    const length = closing.endOffset;
+    return { length, html: '<iframe title="Embedded HTML page" sandbox="allow-scripts" loading="lazy" style="display:block;width:100%;height:clamp(20rem,65vh,36rem);border:0;margin:0.75em 0" srcdoc="' +
+        escape(isolate(source.slice(0, length))) + '"></iframe>' };
+}
+
+export function installNoteHtml(markdown, isolate) {
+    markdown.block.ruler.before('html_block', 'safe_note_html', (state, start, end, silent) => {
+        if (state.sCount[start] - state.blkIndent >= 4 || state.blkIndent || state.parentType === 'blockquote') return false;
+        const offset = state.bMarks[start] + state.tShift[start];
+        if (state.src[offset] !== '<') return false;
+        const isDocument = /^<(?:!doctype|html[\s>])/i.test(state.src.slice(offset, offset + 10));
+        const limit = isDocument ? 131_072 : maxFragment;
+        const source = state.src.slice(offset, Math.min(state.eMarks[end - 1], offset + limit));
+        const result = isDocument ? documentAt(source, isolate) : fragmentAt(source, false);
+        if (!result) return false;
+        const next = offset + result.length;
+        let line = start;
+        while (line < end && state.eMarks[line] < next) line++;
+        if (line === end || state.src.slice(next, state.eMarks[line]).trim()) return false;
+        if (silent) return true;
+        state.push('safe_note_html', '', 0).content = result.html + '\n';
+        state.line = line + 1;
+        return true;
+    }, { alt: ['paragraph'] });
+
+    markdown.inline.ruler.before('html_inline', 'safe_note_html', (state, silent) => {
+        if (state.src[state.pos] !== '<') return false;
+        const nextLine = state.src.indexOf('\n', state.pos);
+        const end = Math.min(state.posMax, state.pos + maxFragment, nextLine === -1 ? Infinity : nextLine);
+        const result = fragmentAt(state.src.slice(state.pos, end), true, state.linkLevel === 0);
+        if (!result) return false;
+        if (!silent) state.push('safe_note_html', '', 0).content = result.html;
+        state.pos += result.length;
+        return true;
+    });
+    markdown.renderer.rules.safe_note_html = (tokens, index) => tokens[index].content;
+}
