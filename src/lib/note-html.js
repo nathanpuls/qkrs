@@ -89,10 +89,38 @@ function fragmentAt(source, inline, allowLinks = true) {
     return html === null ? null : { html, length: position.endOffset };
 }
 
-function preview(source, isolate, title, height) {
-    return '<iframe title="' + title + '" sandbox="allow-scripts" loading="lazy" style="display:block;width:100%;height:' + height +
-        ';border:0;margin:0.75em 0" srcdoc="' + escape(isolate(source)) + '"></iframe>';
+function preview(source, isolate, title, height, fitContent = false) {
+    const mode = fitContent ? ' data-note-snippet' : '';
+    const document = isolate(fitContent ? snippetSizing + source : source);
+    return '<iframe title="' + title + '" sandbox="allow-scripts" loading="lazy"' + mode + ' style="display:block;width:100%;height:' + height +
+        ';border:0;margin:0.75em 0" srcdoc="' + escape(document) + '"></iframe>';
 }
+
+// A sandboxed snippet can't be measured by the parent. Send only its content height,
+// rather than the viewport height, so a small widget can shrink again.
+const snippetSizing = `<script>
+(() => {
+    function start() {
+        const body = document.body;
+        if (!body) return;
+        let last = 0;
+        const measure = () => {
+            const bounds = body.getBoundingClientRect();
+            const margin = parseFloat(getComputedStyle(body).marginBottom) || 0;
+            const height = Math.max(32, Math.min(4096, Math.ceil(bounds.bottom + scrollY + margin)));
+            if (height !== last) {
+                last = height;
+                parent.postMessage({ type: 'qkrs:snippet-height', height }, '*');
+            }
+        };
+        new ResizeObserver(measure).observe(body);
+        window.addEventListener('resize', measure);
+        window.addEventListener('load', measure, { once: true });
+        measure();
+    }
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+})();
+</script>`;
 
 const htmlVoidTags = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
 
@@ -106,6 +134,7 @@ function styledSnippetAt(source, isolate) {
     let length = 0;
     let cursor = 0;
     let needsPreview = false;
+    let previousSafe = false;
     for (const node of fragment.childNodes) {
         if (node.nodeName === '#text' && !node.value.trim()) continue;
         const position = node.sourceCodeLocation;
@@ -115,6 +144,10 @@ function styledSnippetAt(source, isolate) {
             continue;
         }
         if (!node.tagName || !(position.endTag || htmlVoidTags.has(node.tagName))) break;
+        // A blank line after ordinary markup can separate it from the next widget.
+        // Keep a directly following style/script attached to the markup it styles.
+        if (!needsPreview && previousSafe && /\n[ \t]*\n/.test(source.slice(length, position.startOffset)) &&
+            node.tagName !== 'style' && node.tagName !== 'script') break;
         const pending = [node];
         while (pending.length) {
             const child = pending.pop();
@@ -123,9 +156,10 @@ function styledSnippetAt(source, isolate) {
             pending.push(...(child.childNodes ?? []));
         }
         length = cursor = position.endOffset;
+        previousSafe = !needsPreview && serialize(node, false, true) !== null;
     }
     if (!length || !needsPreview || errors.some(offset => offset < length)) return null;
-    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML snippet', 'clamp(10rem,35vh,22rem)') };
+    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML snippet', '10rem', true) };
 }
 
 function documentAt(source, isolate) {

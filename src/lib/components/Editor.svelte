@@ -296,9 +296,22 @@
                 if (player !== event.target && !player.paused) player.pause();
             }
         }
+        function resizeNoteSnippet(event) {
+            const height = event.data?.height;
+            if (event.origin !== 'null' || event.data?.type !== 'qkrs:snippet-height' ||
+                !Number.isInteger(height) || height < 32 || height > 4096) return;
+            for (const frame of node.querySelectorAll('iframe[data-note-snippet]')) {
+                if (frame.contentWindow === event.source) {
+                    frame.style.height = height + 'px';
+                    break;
+                }
+            }
+        }
+        window.addEventListener('message', resizeNoteSnippet);
         node.addEventListener('play', pauseOtherTracks, true);
         update(markup);
         return { update, destroy: () => {
+            window.removeEventListener('message', resizeNoteSnippet);
             node.removeEventListener('play', pauseOtherTracks, true);
             cancelTaskDrag();
             cleanup();

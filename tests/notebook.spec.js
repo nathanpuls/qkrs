@@ -192,6 +192,39 @@ test('styled or scripted snippets preview together without affecting the note', 
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
 });
 
+test('a separated dropdown stays in the note and a small widget fits its content', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const source = [
+        'This is **Markdown** and <em>HTML italics</em>.',
+        '',
+        '<details><summary>Tap to open</summary><p>Hidden dropdown text.</p></details>',
+        '',
+        '<button id="quack" type="button">Quack</button>',
+        '<script>document.getElementById("quack").onclick = event => { event.target.textContent = "Quacked!"; };</script>',
+        '',
+        'Outside the widget.'
+    ].join('\n');
+    await page.goto('/html-preview-layout-test');
+    await signIn(page, OWNER_EMAIL);
+    await edit(page, source);
+    const note = page.locator('#staticContentViewer');
+    await expect(note.locator('em')).toHaveText('HTML italics');
+    const inlineDropdown = note.locator('details');
+    await expect(inlineDropdown).toBeVisible();
+    await expect(inlineDropdown.locator('p')).toBeHidden();
+    await inlineDropdown.locator('summary').click();
+    await expect(inlineDropdown.locator('p')).toBeVisible();
+    const iframe = note.locator('iframe[data-note-snippet]');
+    await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
+    const button = note.frameLocator('iframe[data-note-snippet]').getByRole('button', { name: 'Quack' });
+    await button.click();
+    await expect(button).toHaveText('Quacked!');
+    await expect.poll(async () => (await iframe.boundingBox())?.height).toBeLessThan(80);
+    await expect(note.getByText('Outside the widget.')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
+});
+
 test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ page, request, context }) => {
     await page.goto('/literal');
     await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
