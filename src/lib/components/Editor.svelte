@@ -257,8 +257,13 @@
     }
 
     function viewClick(event) {
-        if (searchOpen || event.target.closest('a, button, input') || event.ctrlKey || event.metaKey || event.altKey ||
+        if (searchOpen || event.target.closest('a, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
             window.getSelection()?.toString()) return;
+        const item = event.target.closest('li');
+        if (item?.classList.contains('task-list-item')) {
+            item.querySelector(':scope > .task-checkbox, :scope > p > .task-checkbox')?.click();
+            return;
+        }
         openEditor();
     }
 
@@ -475,7 +480,8 @@
         content: ''; position: absolute; left: 21%; top: 26%; width: 50%; height: 28%;
         border: solid white; border-width: 0 0 2px 2px; transform: rotate(-45deg);
     }
-    .note-view :global(.task-checkbox:enabled) { cursor: pointer; }
+    .note-view :global(.task-checkbox:enabled),
+    .note-view :global(.task-checkbox:enabled + .task-label) { cursor: pointer; }
     .note-view :global(.task-checkbox:focus-visible) { outline: 2px solid #888; outline-offset: 2px; }
     .note-view :global(.task-done) { color: #666; text-decoration: line-through; }
     :global(body:has(#editorWrapper.standalone)) { padding-bottom: 0; }

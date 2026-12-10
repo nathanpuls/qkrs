@@ -119,10 +119,11 @@ markdown.core.ruler.after('text_join', 'task_lists', state => {
         if (topItem) flatList.tasks.push(input);
         first.content = first.content.replace(/^\[[ xX]\][ \t]*/, '');
         item.attrJoin('class', 'task-list-item');
-        const labelOpen = new state.Token('span_open', 'span', 1);
+        const labelOpen = new state.Token('label_open', 'label', 1);
+        labelOpen.attrSet('for', 'note-task-' + line);
         labelOpen.attrSet('class', input.meta.checked ? 'task-label task-done' : 'task-label');
         inline.children.unshift(input, labelOpen);
-        inline.children.push(new state.Token('span_close', 'span', -1));
+        inline.children.push(new state.Token('label_close', 'label', -1));
     }
 });
 
@@ -132,7 +133,7 @@ markdown.renderer.rules.task_checkbox = (tokens, index, _options, { canToggleTas
         ? '<button type="button" class="task-grip" aria-label="Reorder task" aria-description="Drag or use Up and Down arrows" data-task-group="' +
             group + '" data-task-line="' + line + '"></button>'
         : '';
-    return grip + '<input class="task-checkbox" type="checkbox" data-task-line="' + line + '" aria-label="' +
+    return grip + '<input class="task-checkbox" type="checkbox" id="note-task-' + line + '" data-task-line="' + line + '" aria-label="' +
         (checked ? 'Mark task incomplete' : 'Mark task complete') + '"' +
         (checked ? ' checked' : '') + (canToggleTasks ? '' : ' disabled') + '> ';
 };

@@ -761,6 +761,10 @@ test('Markdown task boxes are read-only to visitors and editable in owner View',
     await boxes.nth(1).click();
     await expect(boxes.nth(1)).not.toBeChecked();
     await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(content.replace('[ ] First', '[x] First').replace('[x] **Second', '[ ] **Second'));
+    await page.locator('.task-label', { hasText: 'Second pass' }).click();
+    await expect(boxes.nth(1)).toBeChecked();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
+    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(content.replace('[ ] First', '[x] First'));
 });
 
 test('owner can reorder a flat checklist by grip without changing its tasks or other text', async ({ page, request }) => {
