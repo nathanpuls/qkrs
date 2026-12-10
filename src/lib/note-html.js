@@ -2,7 +2,7 @@ import { parse, parseFragment } from 'parse5';
 
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
 const inlineTags = new Set('a abbr b br cite code em i img kbd mark s samp small span strong sub sup time u var'.split(' '));
-const blockTags = new Set('blockquote caption dd details div dl dt figcaption figure h1 h2 h3 h4 h5 h6 hr li ol p pre summary table tbody td th thead tfoot tr ul'.split(' '));
+const blockTags = new Set('audio blockquote caption dd details div dl dt figcaption figure h1 h2 h3 h4 h5 h6 hr li ol p pre summary table tbody td th thead tfoot tr ul'.split(' '));
 const voidTags = new Set(['br', 'hr', 'img']);
 const maxFragment = 16_384;
 const escaped = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -22,6 +22,11 @@ function safeUrl(url, forImage = false) {
     }
 }
 
+export function noteAudioMarkup(src, label = '') {
+    return '<div class="note-audio"><audio src="' + escape(src) +
+        '" aria-label="' + escape(label || 'Audio player') + '" controls preload="none" style="width:min(100%,32rem)"></audio></div>';
+}
+
 function serialize(node, inline, allowLinks, depth = 0) {
     if (depth > 40) return null;
     if (node.nodeName === '#text') return escape(node.value);
@@ -34,6 +39,10 @@ function serialize(node, inline, allowLinks, depth = 0) {
     const attr = name => node.attrs.find(a => a.name === name)?.value;
     const add = (name, value) => { if (value != null) attrs.push(' ' + name + '="' + escape(value) + '"'); };
     add('title', attr('title'));
+    if (tag === 'audio') {
+        const src = safeUrl(attr('src') ?? '', true);
+        return src ? noteAudioMarkup(src, attr('aria-label')) : null;
+    }
     if (tag === 'a') {
         if (!allowLinks) return null;
         add('href', safeUrl(attr('href') ?? ''));

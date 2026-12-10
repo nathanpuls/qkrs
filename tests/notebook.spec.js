@@ -80,7 +80,9 @@ test('direct image and audio URLs embed without changing the note source', async
     await page.setViewportSize({ width: 390, height: 844 });
     const image = 'https://media.example/diagram.svg?width=1200&v=1';
     const audio = 'https://media.example/sample.wav';
-    const source = image + '\n' + audio + '\n// https://media.example/hidden.png';
+    const legacyAudio = 'https://media.example/LegacyVoiceOverwav';
+    const source = image + '\n' + audio + '\n\n<audio src="' + legacyAudio + '" aria-label="Voiceover"></audio>\n' +
+        '[Jump to sample](' + legacyAudio + '#t=1.1)\n// https://media.example/hidden.png';
     await page.route(image, route => route.fulfill({
         contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="250"><rect width="1200" height="250" fill="navy"/></svg>'
@@ -99,7 +101,7 @@ test('direct image and audio URLs embed without changing the note source', async
     wave.writeUInt16LE(16, 34);
     wave.write('data', 36);
     wave.writeUInt32LE(32000, 40);
-    await page.route(audio, route => {
+    await page.route(/^https:\/\/media\.example\/(?:sample\.wav|LegacyVoiceOverwav)$/, route => {
         const start = Number(/^bytes=(\d+)-/.exec(route.request().headers().range ?? '')?.[1] ?? 0);
         return route.fulfill({
             status: 206,
@@ -118,12 +120,13 @@ test('direct image and audio URLs embed without changing the note source', async
     expect((await imageView.boundingBox()).width).toBeLessThanOrEqual(390);
     await expect(viewer.locator('img')).toHaveCount(1);
 
-    const player = viewer.locator('audio');
+    const first = viewer.locator('.note-audio').first();
+    const player = first.locator('audio');
     await expect(player).toBeHidden();
-    const play = viewer.getByRole('button', { name: 'Play audio' });
-    const pause = viewer.getByRole('button', { name: 'Pause audio' });
-    const seek = viewer.getByRole('slider', { name: 'Audio position' });
-    expect((await viewer.locator('.audio-row').boundingBox()).width).toBeLessThanOrEqual(390);
+    const play = first.getByRole('button', { name: 'Play audio' });
+    const pause = first.getByRole('button', { name: 'Pause audio' });
+    const seek = first.getByRole('slider', { name: 'Audio position' });
+    expect((await first.locator('.audio-row').boundingBox()).width).toBeLessThanOrEqual(390);
     await expect(seek).toBeDisabled();
     await play.click();
     await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeGreaterThan(0);
@@ -132,9 +135,15 @@ test('direct image and audio URLs embed without changing the note source', async
     await expect(seek).toBeEnabled();
     await seek.fill('1.5');
     await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeCloseTo(1.5);
-    await expect(viewer.locator('.time')).toHaveText(/0:01\s*\/\s*0:02/);
+    await expect(first.locator('.time')).toHaveText(/0:01\s*\/\s*0:02/);
     await seek.press('Home');
     await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBe(0);
+    await play.click();
+    await viewer.getByRole('link', { name: 'Jump to sample' }).click();
+    const second = viewer.locator('audio[aria-label="Voiceover"]');
+    await expect.poll(() => second.evaluate(audio => audio.currentTime)).toBeGreaterThanOrEqual(1.1);
+    await expect.poll(() => player.evaluate(audio => audio.paused)).toBe(true);
+    await expect(page).toHaveURL(/media-links-test$/);
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);

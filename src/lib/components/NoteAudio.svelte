@@ -8,6 +8,8 @@
     let position = 0;
     let duration = 0;
     let failed = false;
+    $: trackLabel = audio.getAttribute('aria-label');
+    $: namedTrack = trackLabel && trackLabel !== 'Audio player' ? trackLabel : '';
 
     function sync() {
         playing = !audio.paused && !audio.ended;
@@ -56,10 +58,10 @@
 </script>
 
 <div class="audio-row" style:--progress={(duration ? Math.min(100, 100 * position / duration) : 0) + '%'}>
-    <button type="button" aria-label={playing ? 'Pause audio' : 'Play audio'} onclick={toggle}>
+    <button type="button" aria-label={(playing ? 'Pause ' : 'Play ') + (namedTrack || 'audio')} onclick={toggle}>
         {#if playing}<Pause size={20} aria-hidden="true" />{:else}<Play size={20} aria-hidden="true" />{/if}
     </button>
-    <input type="range" aria-label="Audio position" min="0" max={duration || 1} step="any"
+    <input type="range" aria-label={namedTrack ? namedTrack + ' position' : 'Audio position'} min="0" max={duration || 1} step="any"
         value={Math.min(position, duration)} disabled={!duration}
         aria-valuetext={clock(position) + (duration ? ' of ' + clock(duration) : '')} oninput={seek} />
     <span class="time" aria-hidden="true">{clock(position)}{#if duration} / {clock(duration)}{/if}</span>

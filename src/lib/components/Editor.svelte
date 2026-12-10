@@ -290,11 +290,39 @@
             const stopVariables = setupVariables(node);
             cleanup = () => { stopVariables(); [...icons, ...players].forEach(component => unmount(component)); };
         }
+        function pauseOtherTracks(event) {
+            if (!event.target.matches('.note-audio audio')) return;
+            for (const player of node.querySelectorAll('.note-audio audio')) {
+                if (player !== event.target && !player.paused) player.pause();
+            }
+        }
+        node.addEventListener('play', pauseOtherTracks, true);
         update(markup);
-        return { update, destroy: () => { cancelTaskDrag(); cleanup(); hideVariableSearch(); } };
+        return { update, destroy: () => {
+            node.removeEventListener('play', pauseOtherTracks, true);
+            cancelTaskDrag();
+            cleanup();
+            hideVariableSearch();
+        } };
+    }
+
+    function playAudioCue(event) {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const link = event.target.closest('a[href]');
+        const cue = link?.hash.match(/^#t=(\d+(?:\.\d+)?)$/);
+        if (!cue) return;
+        const time = Number(cue[1]);
+        if (!Number.isFinite(time)) return;
+        const target = link.href.split('#', 1)[0];
+        const player = Array.from(event.currentTarget.querySelectorAll('.note-audio audio')).find(audio => audio.src === target);
+        if (!player) return;
+        event.preventDefault();
+        player.currentTime = Math.min(time, Number.isFinite(player.duration) ? player.duration : time);
+        player.play().catch(() => {});
     }
 
     function viewClick(event) {
+        playAudioCue(event);
         if (searchOpen || event.target.closest('a, audio, summary, .note-audio, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
             window.getSelection()?.toString()) return;
         const item = event.target.closest('li');

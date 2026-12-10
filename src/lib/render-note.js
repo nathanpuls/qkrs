@@ -2,7 +2,7 @@ import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
 import { shorthandPath } from './notes.js';
-import { installNoteHtml } from './note-html.js';
+import { installNoteHtml, noteAudioMarkup } from './note-html.js';
 
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
 const escape = markdown.utils.escapeHtml;
@@ -56,10 +56,7 @@ markdown.renderer.rules.standalone_media = (tokens, index) => {
     if (media.kind === 'image') {
         return '<img src="' + escape(media.src) + '" alt="Embedded image" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="display:block;max-width:100%;height:auto;margin:0.75em 0">\n';
     }
-    if (media.kind === 'audio') {
-        return '<div class="note-audio"><audio src="' + escape(media.src) +
-            '" aria-label="Audio player" controls preload="none" style="width:min(100%,32rem)"></audio></div>\n';
-    }
+    if (media.kind === 'audio') return noteAudioMarkup(media.src) + '\n';
     return '<iframe title="YouTube video" src="https://www.youtube-nocookie.com/embed/' + media.id +
         '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';
 };

@@ -37,3 +37,7 @@ const withComment = render('Intro\n// Hide this line\n<div>Demo</div>\n<script>\
 assert.match(withComment, /iframe title="Embedded HTML snippet"/);
 assert.match(withComment, /Keep this source comment/);
 assert.doesNotMatch(withComment, /Hide this line/);
+
+const audio = render('<audio aria-label="Commercial" src="https://media.example/legacyVoiceOvermp3" autoplay></audio>');
+assert.match(audio, /class="note-audio".*src="https:\/\/media.example\/legacyVoiceOvermp3".*aria-label="Commercial"/);
+assert.doesNotMatch(audio, / autoplay/);
