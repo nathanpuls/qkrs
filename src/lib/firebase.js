@@ -75,11 +75,58 @@ export function listenToNote(path, receive, onError) {
     };
 }
 
-export async function saveNote(path, content) {
+export async function saveNote(path, content, expected) {
     if (!normalizePath(path) || !auth?.currentUser) throw new Error('Sign in as the owner to save.');
     if (typeof content !== 'string' || content.length > MAX_NOTE_SIZE) throw new Error('This note is too long.');
+    if (expected !== undefined) {
+        await saveUnchangedNote(path, content, expected);
+        return;
+    }
     // Rules apply to each destination in this atomic update.
     await update(ref(db), noteChanges(path, content, serverTimestamp()));
+}
+
+// The editor compares and writes against a single note so a queued edit
+// cannot silently replace a newer value from another tab, browser, or MCP.
+async function saveUnchangedNote(path, content, expected) {
+    const token = await auth.currentUser.getIdToken();
+    const origin = local ? 'http://127.0.0.1:9000' : firebaseConfig.databaseURL;
+    const urlFor = location => {
+        const url = new URL(location ? '/' + location + '.json' : '/.json', origin);
+        if (local) url.searchParams.set('ns', 'demo-qkrs-default-rtdb');
+        url.searchParams.set('auth', token);
+        return url;
+    };
+    const request = { cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) };
+    const key = pageKey(path);
+    const url = urlFor('qkrsPages/' + encodeURIComponent(key));
+    const check = await fetch(url, { ...request, headers: { 'X-Firebase-ETag': 'true' } });
+    if (!check.ok) throw new Error('Could not check the saved version.');
+    const etag = check.headers.get('etag');
+    let current = legacyContent(await check.json());
+    const old = legacyLocation(path);
+    if (current === null && old) {
+        const previous = await fetch(urlFor(old.split('/').map(encodeURIComponent).join('/')), request);
+        if (!previous.ok) throw new Error('Could not check the saved version.');
+        current = legacyContent(await previous.json());
+    }
+    const conflict = () => Object.assign(new Error('This page changed elsewhere. Your draft has not replaced it.'), { code: 'DRAFT_CONFLICT' });
+    if (current === content) return;
+    if (!etag || current !== expected) throw conflict();
+
+    const changes = noteChanges(path, content, { '.sv': 'timestamp' });
+    const value = changes['qkrsPages/' + key];
+    delete changes['qkrsPages/' + key];
+    // The index only supplies candidates, which are rechecked against final page content.
+    if (Object.keys(changes).length) {
+        const index = await fetch(urlFor(''), { ...request, method: 'PATCH', body: JSON.stringify(changes) });
+        if (!index.ok) throw new Error('Could not update the tag index.');
+    }
+    const write = await fetch(url, {
+        ...request, method: 'PUT', headers: { 'If-Match': etag }, body: JSON.stringify(value)
+    });
+    if (write.status === 412) throw conflict();
+    if (!write.ok) throw new Error('Could not save this page.');
 }
 
 export async function getOwnerPages() {
