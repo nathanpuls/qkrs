@@ -311,6 +311,8 @@
 
     function toggleEditor() {
         if (editing) closeEditor();
+        else if (recovery?.base === saved && recovery) resumeDraft();
+        else if (recovery) reviewDraft = true;
         else openEditor();
     }
 
