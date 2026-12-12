@@ -2,6 +2,7 @@
     import { mount, onMount, tick, unmount } from 'svelte';
     import { GripVertical } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
+    import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { getCompletion, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, moveMarkdownTask, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
@@ -38,6 +39,16 @@
     let viewUndo = null;
     let viewNotice = '';
     let drag = null;
+    let recovery = null;
+    let editingBase = null;
+    let writtenDraft = null;
+    let reviewDraft = false;
+    let saveConflict = false;
+    const storage = () => window.localStorage;
+
+    $: if (active && loaded && owner) findRecovery(saved);
+    $: draftConflict = recovery && recovery.base !== saved;
+
 
     $: editablePath = normalizePath(path) !== null;
     $: htmlPage = !editing && standaloneHtml(content);
@@ -69,6 +80,58 @@
         };
     });
 
+    function findRecovery(current) {
+        const draft = getDraft(storage, path);
+        if (!draft) { recovery = null; return; }
+        if (draft.content === (current ?? '') && !saving) {
+            clearDraft(storage, path, draft);
+            recovery = null;
+        } else if (!editing && !dirty && !saving) {
+            recovery = draft;
+        }
+    }
+
+    function rememberDraft() {
+        if (content === (saved ?? '') && !saving) {
+            if (writtenDraft) clearDraft(storage, path, writtenDraft);
+            writtenDraft = null;
+            return;
+        }
+        const draft = { base: editingBase, content };
+        if (setDraft(storage, path, draft)) writtenDraft = draft;
+        else problem = 'This device could not keep a backup of your unsaved edit.';
+    }
+
+    function discardDraft() {
+        clearDraft(storage, path, recovery);
+        recovery = null;
+        reviewDraft = false;
+    }
+
+    function showSavedPage() {
+        if (saving || !writtenDraft || getDraft(storage, path)?.content !== content) return;
+        clearTimeout(saveTimer);
+        dirty = false;
+        editing = false;
+        saveConflict = false;
+        problem = '';
+        content = saved ?? '';
+        findRecovery(saved);
+    }
+
+    async function resumeDraft() {
+        if (!recovery || recovery.base !== saved || editing || saving) return;
+        const draft = recovery;
+        recovery = null;
+        await openEditor();
+        if (!editing) return;
+        content = draft.content;
+        dirty = true;
+        rememberDraft();
+        await tick();
+        resizeEditor();
+    }
+
     function findChoices(pages, match, parent) {
         if (!match) return [];
         const query = match.token.toLowerCase();
@@ -91,7 +154,8 @@
     }
 
     async function openEditor() {
-        if (!owner || !loaded || !editablePath || saving) return;
+        if (!owner || !loaded || !editablePath || saving || recovery) return;
+        editingBase = saved;
         editing = true;
         await tick();
         rememberEditorViewport();
@@ -186,6 +250,8 @@
     function onInput() {
         dirty = true;
         problem = '';
+        saveConflict = false;
+        rememberDraft();
         resizeEditor();
         checkCompletion();
         clearTimeout(saveTimer);
@@ -199,13 +265,19 @@
         const latest = saving ? pendingDraft : saved;
         if (draft === latest || (latest === null && draft === '')) {
             dirty = false;
+            if (!saving && writtenDraft) { clearDraft(storage, path, writtenDraft); writtenDraft = null; }
             return writePromise;
         }
         dirty = false;
         saving = true;
         pendingDraft = draft;
         const version = ++saveVersion;
-        writePromise = writePromise.catch(() => {}).then(() => saveNote(path, draft)).then(() => {
+        const backup = writtenDraft;
+        writePromise = writePromise.catch(() => {}).then(() => saveNote(path, draft, editingBase)).then(() => {
+            editingBase = draft;
+            if (backup) clearDraft(storage, path, backup);
+            if (writtenDraft === backup) writtenDraft = null;
+            else if (writtenDraft && content !== draft) rememberDraft();
             if (version === saveVersion) saving = false;
         }).catch(error => {
             if (version === saveVersion) {
@@ -213,7 +285,9 @@
             }
             if (active && version === saveVersion && content === draft) {
                 dirty = true;
+                saveConflict = error.code === 'DRAFT_CONFLICT';
                 problem = error.code === 'PERMISSION_DENIED' ? 'Sign in again to save your changes.' :
+                    error.code === 'DRAFT_CONFLICT' ? error.message :
                     error.code ? 'Could not save. Your edit is still open.' : error.message;
                 if (!editing && owner) openEditor();
             }
@@ -237,6 +311,8 @@
 
     function toggleEditor() {
         if (editing) closeEditor();
+        else if (recovery?.base === saved && recovery) resumeDraft();
+        else if (recovery) reviewDraft = true;
         else openEditor();
     }
 
@@ -481,7 +557,7 @@
     }
 
     function beforeUnload(event) {
-        if (!dirty && !saving) return;
+        if ((!dirty && !saving) || (writtenDraft && getDraft(storage, path)?.content === content)) return;
         event.preventDefault();
         event.returnValue = true;
     }
@@ -492,6 +568,21 @@
 <main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
     <div class="page-heading"><Breadcrumbs {path} /></div>
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
+    {#if owner && editing && saveConflict && writtenDraft}
+        <button type="button" on:click={showSavedPage}>Show saved page</button>
+    {/if}
+    {#if owner && !editing && recovery}
+        <aside class="draft-recovery" aria-label="Draft recovery">
+            <p>{draftConflict ? 'This page has a newer saved version. Your local draft is still available.' : 'You have an unsaved draft on this device.'}</p>
+            {#if draftConflict}
+                <button type="button" on:click={() => reviewDraft = !reviewDraft}>{reviewDraft ? 'Hide draft' : 'Review draft'}</button>
+                {#if reviewDraft}<textarea aria-label="Recovered draft" readonly value={recovery.content}></textarea>{/if}
+            {:else}
+                <button type="button" on:click={resumeDraft}>Resume draft</button>
+            {/if}
+            <button type="button" on:click={discardDraft}>{draftConflict ? 'Use saved version' : 'Discard draft'}</button>
+        </aside>
+    {/if}
     {#if editing}
         <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
             on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
@@ -531,6 +622,10 @@
 </main>
 
 <style>
+    .draft-recovery { margin: 0 0 1rem; padding: .75rem; border: 1px solid #ddd; border-radius: .4rem; background: white; color: #171717; }
+    .draft-recovery p { margin: 0 0 .5rem; }
+    .draft-recovery textarea { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; min-height: 6rem; }
+    .draft-recovery button + button { margin-left: .5rem; }
     .note-view { display: block; overflow-wrap: anywhere; }
     .note-view > :global(p) { margin: 0; }
     .note-view > :global(p + p) { margin-top: 1.5em; }
