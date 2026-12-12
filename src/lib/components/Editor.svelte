@@ -1,7 +1,7 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
     import { GripVertical } from '@lucide/svelte';
-    import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
+    import { canShowPageHistory, getOwnerPages, getPageHistory, listenToNote, saveNote } from '$lib/firebase.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { getCompletion, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, moveMarkdownTask, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
@@ -44,9 +44,19 @@
     let writtenDraft = null;
     let reviewDraft = false;
     let saveConflict = false;
+    let historyAvailable = false;
+    let historyOpen = false;
+    let historyEntries = null;
+    let historySelection = null;
+    let historyBase;
+    let historyError = '';
+    let historyLoading = false;
+    let historyCheck = 0;
+
     const storage = () => window.localStorage;
 
     $: if (active && loaded && owner) findRecovery(saved);
+    $: checkHistory(owner, editablePath);
     $: draftConflict = recovery && recovery.base !== saved;
 
 
@@ -79,6 +89,57 @@
             flush().catch(() => {});
         };
     });
+
+    function checkHistory(canEdit, validPath) {
+        const check = ++historyCheck;
+        historyAvailable = false;
+        if (!canEdit || !validPath) {
+            historyOpen = false;
+            historyEntries = null;
+            historySelection = null;
+            return;
+        }
+        canShowPageHistory().then(enabled => {
+            if (active && check === historyCheck) historyAvailable = enabled;
+        }).catch(() => {});
+    }
+
+    async function openHistory() {
+        if (saving || editing || dirty || recovery) return;
+        historyOpen = true;
+        historyLoading = true;
+        historyError = '';
+        historySelection = null;
+        historyEntries = null;
+        historyBase = saved;
+        try {
+            historyEntries = (await getPageHistory(path)).reverse();
+        } catch {
+            historyError = 'Could not load page history.';
+        } finally {
+            historyLoading = false;
+        }
+    }
+
+    async function restoreFromHistory() {
+        if (!historySelection || saving || editing || dirty || recovery) return;
+        const entry = historySelection;
+        saving = true;
+        historyError = '';
+        const pending = saveNote(path, entry.content, historyBase);
+        writePromise = pending;
+        try {
+            await pending;
+            historyOpen = false;
+            content = saved ?? entry.content;
+        } catch (error) {
+            historyError = error.code === 'DRAFT_CONFLICT' ? 'This page changed since you opened history. Close and reopen history before restoring.' :
+                'Could not restore this version. Your saved page was not changed.';
+        } finally {
+            saving = false;
+            if (writePromise === pending) writePromise = Promise.resolve();
+        }
+    }
 
     function findRecovery(current) {
         const draft = getDraft(storage, path);
@@ -566,7 +627,36 @@
 <svelte:window on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload} />
 
 <main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
-    <div class="page-heading"><Breadcrumbs {path} /></div>
+    <div class="page-heading"><Breadcrumbs {path} />
+        {#if owner && loaded && historyAvailable && !editing && !recovery}
+            <button class="history-button" type="button" on:click={openHistory} disabled={saving}>Version history</button>
+        {/if}
+    </div>
+    {#if owner && historyOpen}
+        <section class="draft-recovery" aria-label="Version history">
+            <button type="button" on:click={() => historyOpen = false} disabled={saving}>Close history</button>
+            {#if historyError}<p role="alert">{historyError}</p>{/if}
+            {#if historyLoading}<p>Loading versions…</p>{/if}
+            {#if historyEntries?.length}
+                <ol>
+                    {#each historyEntries as entry, index}
+                        <li><button type="button" on:click={() => historySelection = entry} disabled={saving}>
+                            {entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : 'Previous page'}
+                            {index === 0 ? ' (current)' : ''}
+                        </button></li>
+                    {/each}
+                </ol>
+            {:else if !historyLoading && !historyError}
+                <p>No history yet. Versions appear after you save a change.</p>
+            {/if}
+            {#if historySelection}
+                <textarea aria-label="Version preview" value={historySelection.content} readonly></textarea>
+                {#if historySelection.content !== saved}
+                    <button type="button" on:click={restoreFromHistory} disabled={saving}>Restore this version</button>
+                {/if}
+            {/if}
+        </section>
+    {/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
     {#if owner && editing && saveConflict && writtenDraft}
         <button type="button" on:click={showSavedPage}>Show saved page</button>
@@ -622,6 +712,7 @@
 </main>
 
 <style>
+    .history-button { margin-inline-start: .75rem; }
     .draft-recovery { margin: 0 0 1rem; padding: .75rem; border: 1px solid #ddd; border-radius: .4rem; background: white; color: #171717; }
     .draft-recovery p { margin: 0 0 .5rem; }
     .draft-recovery textarea { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; min-height: 6rem; }

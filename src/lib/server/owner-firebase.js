@@ -2,6 +2,7 @@ import { env } from '$env/dynamic/public';
 import { firebaseConfig } from '../firebase-config.js';
 import { databaseUrl } from './public-note.js';
 import { noteChanges } from '../note-write.js';
+import { readHistoryFlag, savePageWithHistory } from '../page-history.js';
 
 const connectionPath = 'qkrsConfig/mcpConnection';
 const options = () => ({ signal: AbortSignal.timeout(8000), cache: 'no-store', referrerPolicy: 'no-referrer' });
@@ -42,6 +43,12 @@ export async function setConnection(token, id, fetch) {
 }
 
 export async function saveOwnerPage(token, connection, path, content, fetch) {
+    const urlFor = location => databaseUrl(location, token);
+    if (await readHistoryFlag(urlFor, fetch)) {
+        if (await activeConnection(token, fetch) !== connection) throw new Error('This connection has been revoked.');
+        await savePageWithHistory({ path, content, urlFor, fetch, extra: { 'qkrsConfig/mcpLastWrite': connection } });
+        return { path, content, saved: true };
+    }
     const changes = noteChanges(path, content, { '.sv': 'timestamp' });
     changes['qkrsConfig/mcpLastWrite'] = connection;
     const response = await fetch(databaseUrl('', token), {

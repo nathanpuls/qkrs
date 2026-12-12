@@ -1,6 +1,8 @@
 {
   "rules": {
-    "notes": { ".read": true },
+    "notes": {
+      ".read": true
+    },
     "qkrsConfig": {
       "ownerAccess": {
         ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'"
@@ -12,18 +14,38 @@
       },
       "mcpLastWrite": {
         ".write": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && newData.isString() && newData.val() === root.child('qkrsConfig/mcpConnection').val()"
+      },
+      "versionHistoryEnabled": {
+        ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'"
       }
     },
     "qkrsPages": {
       ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
       "$key": {
         ".read": true,
-        ".write": "newData.exists() && auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".write": "newData.exists() && auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && ((!newData.child('revision').exists() && !data.child('revision').exists()) || (newData.child('revision').isString() && ((!data.exists() && newData.child('baseUpdatedAt').val() === -1) || (data.exists() && !data.child('revision').exists() && newData.child('baseUpdatedAt').val() === data.child('updatedAt').val()) || (data.child('revision').exists() && newData.child('baseRevision').val() === data.child('revision').val() && newData.child('revision').val() !== data.child('revision').val()))))",
         ".validate": "newData.hasChildren(['path', 'content', 'updatedAt'])",
-        "path": { ".validate": "newData.isString() && newData.val().beginsWith('/') && newData.val().length <= 500 && (!data.exists() || newData.val() === data.val())" },
-        "content": { ".validate": "newData.isString() && newData.val().length <= 500000" },
-        "updatedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
-        "$other": { ".validate": false }
+        "path": {
+          ".validate": "newData.isString() && newData.val().beginsWith('/') && newData.val().length <= 500 && (!data.exists() || newData.val() === data.val())"
+        },
+        "content": {
+          ".validate": "newData.isString() && newData.val().length <= 500000"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "$other": {
+          ".validate": false
+        },
+        "revision": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f-]{36}$/)"
+        },
+        "baseRevision": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f-]{36}$/)"
+        },
+        "baseUpdatedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= -1"
+        }
       }
     },
     "qkrsTags": {
@@ -32,6 +54,24 @@
         "$key": {
           ".write": "newData.val() === true && auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
           ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+    "qkrsPageVersions": {
+      "$key": {
+        ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".write": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
+        "$slot": {
+          ".validate": "$slot.matches(/^([0-9]|1[0-9])$/) && newData.hasChildren(['content', 'updatedAt'])",
+          "content": {
+            ".validate": "newData.isString() && newData.val().length <= 500000"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     }
