@@ -852,14 +852,37 @@
         text-decoration: underline; text-underline-offset: .12em;
     }
     .note-view :global(.variable-popover) {
+        --preview-height: min(75dvh, calc(100dvh - 16px));
         position: fixed; inset: auto; margin: 0; box-sizing: border-box;
-        width: max-content; max-width: min(26rem, calc(100vw - 16px));
-        max-height: min(65dvh, calc(100dvh - 16px)); overflow: auto; overflow-wrap: anywhere;
-        font: inherit; color: var(--black); background: var(--search);
-        padding: .65rem 1rem; border: 0; border-radius: 8px; box-shadow: 0 3px 12px #0003;
+        width: max-content; min-width: min(8rem, calc(100vw - 16px));
+        max-width: min(30rem, calc(100vw - 16px));
+        max-height: var(--preview-height); overflow: hidden; overflow-wrap: anywhere;
+        font: inherit; color: var(--black); background: var(--bg);
+        padding: 0; border: 0; border-radius: 10px; box-shadow: 0 3px 12px #0003;
     }
-    .note-view :global(.variable-popover > :first-child) { margin-top: 0; }
-    .note-view :global(.variable-popover > :last-child) { margin-bottom: 0; }
+    .note-view :global(.variable-popover:popover-open) {
+        display: flex; flex-direction: column;
+    }
+    .note-view :global(.variable-popover-header) {
+        flex: none; height: 38px; display: flex; justify-content: flex-end;
+        align-items: center; padding: 0 8px;
+    }
+    .note-view :global(.variable-popover-link) {
+        display: grid; place-items: center; width: 30px; height: 30px;
+        border-radius: 50%; background: color-mix(in srgb, currentColor 8%, transparent);
+        color: inherit; text-decoration: none;
+    }
+    .note-view :global(.variable-popover-link:hover) { box-shadow: inset 0 0 0 1px currentColor; }
+    .note-view :global(.variable-popover-body) {
+        min-height: 0; overflow: auto; overscroll-behavior: contain;
+        padding: 0 12px 12px;
+    }
+    .note-view :global(.variable-popover-body > :first-child) { margin-top: 0; }
+    .note-view :global(.variable-popover-body > :last-child) { margin-bottom: 0; }
+    .note-view :global(.variable-popover-body > img[data-note-image]:only-child) {
+        max-height: max(1px, calc(var(--preview-height) - 52px));
+        width: auto; object-fit: contain; margin: 0 auto !important;
+    }
 
     /* Let a single homepage image use the viewport above the fixed toolbar. */
     #editorWrapper:has(> :global(.fit-home-image)) {
