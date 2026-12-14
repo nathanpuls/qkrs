@@ -115,6 +115,7 @@
             h: () => goto('/'), q: () => qrOpen = true
         };
         if (edit) shortcuts.e = requestEdit;
+        if (owner && historyAction) shortcuts.H = historyAction;
         if (!Object.hasOwn(shortcuts, event.key)) return;
         event.preventDefault();
         shortcuts[event.key]();
