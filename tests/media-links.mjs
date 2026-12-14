@@ -34,3 +34,11 @@ assert.doesNotMatch(html, /hidden\.png/);
 for (const link of ['inline.mp3', 'download.wav', 'share/abc', '?asset=example.png']) assert.ok(html.includes(link));
 assert.match(html, /<code>https:\/\/media.example\/code.png/);
 assert.doesNotMatch(renderNote('https://example.org/a.png?q="onerror=`bad`"', '/'), /"onerror=/);
+
+const duckAsset = 'qk.rs/x/duck-favicon.svg';
+assert.match(renderNote(duckAsset, '/'), /<img data-note-image src="https:\/\/qk\.rs\/x\/duck-favicon\.svg"/);
+assert.match(renderNote('images.example/path/picture.png?w=200', '/'), /src="https:\/\/images\.example\/path\/picture\.png\?w=200"/);
+for (const text of ['/x/duck-favicon.svg', '//qk.rs/x/duck-favicon.svg', 'duck-favicon.svg',
+    'assets/duck-favicon.svg', 'See qk.rs/x/duck-favicon.svg', 'example.com/music.mp3', 'https:/qk.rs/x/duck-favicon.svg']) {
+    assert.doesNotMatch(renderNote(text, '/'), /<(?:img|audio)\b/, text);
+}

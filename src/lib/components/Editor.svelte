@@ -5,7 +5,7 @@
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { getCompletion, newPageLinkChoices, normalizePath, pageHref, pageReferenceAt, shorthandForPage } from '$lib/notes.js';
+    import { getCompletion, newPageLinkChoices, normalizePath, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
@@ -38,8 +38,6 @@
     let completion = null;
     let selected = 0;
     let menu;
-    let variableShortcut;
-    let pageReference = null;
     let menuFrame;
     let active = false;
     let viewUndo = null;
@@ -67,7 +65,6 @@
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
     $: choices = findChoices(catalog, completion, path);
     $: if (menu && completion && choices.length) placeMenu(completion);
-    $: if (variableShortcut && pageReference) positionVariableShortcut(pageReference);
 
     onMount(() => {
         active = true;
@@ -274,7 +271,6 @@
         if (lastSelection?.content === content) {
             editor?.setSelectionRange(lastSelection.start, lastSelection.end, lastSelection.direction);
         }
-        updatePageReference();
         getOwnerPages().then(pages => {
             const variables = new Set(pages.flatMap(page =>
                 [...noteReferences(page.content).variables].map(name => '$' + name)));
@@ -321,9 +317,8 @@
     }
 
     function finishEditorFocus(event) {
-        if (variableShortcut && event?.relatedTarget === variableShortcut) return;
+        if (event?.relatedTarget?.closest('.variable-shortcut')) return;
         completion = null;
-        pageReference = null;
         if (editing && window.matchMedia('(pointer: coarse)').matches) {
             closeEditor();
         } else {
@@ -333,23 +328,9 @@
 
     function scheduleMenu() {
         cancelAnimationFrame(menuFrame);
-        if ((menu && completion) || (variableShortcut && pageReference)) menuFrame = requestAnimationFrame(() => {
+        if (menu && completion) menuFrame = requestAnimationFrame(() => {
             if (menu && completion) placeMenu(completion);
-            if (variableShortcut && pageReference) positionVariableShortcut(pageReference);
         });
-    }
-
-    function positionVariableShortcut({ start }) {
-        if (!editor || !variableShortcut) return;
-        const anchor = tokenPosition(editor, { start, end: start + 1 });
-        const viewport = window.visualViewport;
-        const left = viewport?.offsetLeft ?? 0;
-        const top = viewport?.offsetTop ?? 0;
-        const bottom = top + (viewport?.height ?? window.innerHeight);
-        const margin = window.matchMedia('(pointer: coarse)').matches ? 2 : 39;
-        variableShortcut.style.left = Math.max(left + 1, editor.getBoundingClientRect().left - margin - variableShortcut.offsetWidth) + 'px';
-        variableShortcut.style.top = (anchor.top + anchor.bottom - variableShortcut.offsetHeight) / 2 + 'px';
-        variableShortcut.style.visibility = anchor.bottom < top || anchor.top > bottom ? 'hidden' : 'visible';
     }
 
     function placeMenu(match) {
@@ -376,13 +357,7 @@
         menu.style.visibility = 'visible';
     }
 
-    function updatePageReference() {
-        pageReference = editor && editor.selectionStart === editor.selectionEnd
-            ? pageReferenceAt(editor.value, editor.selectionStart) : null;
-    }
-
     function checkCompletion() {
-        updatePageReference();
         completion = editor?.selectionStart === editor?.selectionEnd && editor
             ? getCompletion(editor.value, editor.selectionStart) : null;
         selected = 0;
@@ -506,7 +481,6 @@
 
     function editorKeyUp(event) {
         if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) checkCompletion();
-        else if (['ArrowUp', 'ArrowDown'].includes(event.key)) updatePageReference();
     }
 
     function renderViewer(node, markup) {
@@ -607,6 +581,14 @@
     let lastSelection;
     let markers = [];
     let hovered = null;
+    let gutterPointer = null;
+    $: gutterReference = hovered ? referenceForRow(hovered) : null;
+
+    function referenceForRow(row) {
+        const references = [...pageReferences(row.value, row.start)];
+        const caret = editor?.selectionStart;
+        return references.find(ref => caret >= ref.start && caret <= ref.end) ?? references[0] ?? null;
+    }
     let uploading = false;
 
     function positionMarkers() {
@@ -614,19 +596,36 @@
         // lines attached to their parent rather than tearing a list item apart.
         markers = editor ? sourceLinePositions(editor,
             rowsFor(editor.value).filter(row => row.value.trim() && (row.list || !row.parent))) : [];
-        hovered = null;
         drag = null;
+        refreshGutter();
     }
 
     const markerAt = y => markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3);
 
+    function refreshGutter() {
+        if (!gutterPointer || !editor || drag) return;
+        const { x, y } = gutterPointer;
+        const target = document.elementFromPoint(x, y);
+        hovered = target?.closest('.edit-area') === editor.parentElement &&
+            target.closest('.edit-gutter, .edit-grip, .variable-shortcut') ? markerAt(y + window.scrollY) : null;
+    }
+
+    function leaveGutter() {
+        gutterPointer = null;
+        if (!drag) hovered = null;
+    }
+
+    function editorScroll() {
+        scheduleMenu();
+        refreshGutter();
+    }
+
     function trackPointer(event) {
+        if (event.pointerType === 'touch') return;
         const y = event.pageY;
+        gutterPointer = { x: event.clientX, y: event.clientY };
         if (!drag) {
-            if (event.pointerType === 'touch' || event.target.closest('.edit-grip')) return;
-            hovered = event.target.closest('.edit-gutter')
-                ? markerAt(y)
-                : null;
+            refreshGutter();
             return;
         }
         const peers = markers.filter(row => row.parent === drag.from.parent);
@@ -644,10 +643,16 @@
         drag = { from, to: from };
     }
 
-    function finishDrag() {
-        if (!drag) return;
-        const { from, to } = drag;
+    function cancelDrag() {
         drag = null;
+        refreshGutter();
+    }
+
+    function finishDrag(event) {
+        if (!drag) return;
+        gutterPointer = { x: event.clientX, y: event.clientY };
+        const { from, to } = drag;
+        cancelDrag();
         applyChange(reorder(content, from.start, from.start, Math.sign(to.index - from.index), to.index));
     }
 
@@ -839,7 +844,7 @@
     }
 </script>
 
-<svelte:window on:keydown={historyKey} on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload}
+<svelte:window on:keydown={historyKey} on:resize={resizeEditor} on:scroll={editorScroll} on:paste={viewPaste} on:beforeunload={beforeUnload}
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
@@ -866,34 +871,35 @@
     {#if uploading && !viewNotice}<span class="paste-notice" role="status">Adding to page…</span>{/if}
     {#if editing}
         <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div class="edit-area" on:pointermove={trackPointer} on:pointerleave={() => { if (!drag) hovered = null; }}>
+        <div class="edit-area" on:pointermove={trackPointer} on:pointerleave={leaveGutter}>
             <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
                 on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
-                on:select={updatePageReference} on:blur={finishEditorFocus}></textarea>
+                on:blur={finishEditorFocus}></textarea>
             {#if markers.length}
                 <div class="edit-gutter" class:grabbable={hovered || drag} aria-hidden="true"
                     style:top={(markers[0].top - 3) + 'px'}
                     style:height={(markers.at(-1).top + markers.at(-1).height - markers[0].top) + 'px'}
-                    on:pointerdown={startDrag} on:pointerup={finishDrag} on:lostpointercapture={() => drag = null}></div>
+                    on:pointerdown={startDrag} on:pointerup={finishDrag} on:lostpointercapture={cancelDrag}></div>
             {/if}
             {#if hovered}
                 <button class="edit-grip" aria-label="Drag line" type="button"
                     style:top={(hovered.top + 3) + 'px'} on:pointerdown={startDrag}
-                    on:pointerup={finishDrag} on:lostpointercapture={() => drag = null}>
+                    on:pointerup={finishDrag} on:lostpointercapture={cancelDrag}>
                     <GripVertical size={16} />
                 </button>
+            {/if}
+            {#if hovered && gutterReference}
+                <a class="variable-shortcut" href={pageHref(gutterReference.path)}
+                    style:top={(hovered.top + 3) + 'px'}
+                    aria-label={(gutterReference.variable ? 'Open variable ' : 'Open page ') + gutterReference.path}
+                    target="_blank" rel="noopener noreferrer" on:pointerdown|preventDefault>
+                    <ArrowUpRight size={12} aria-hidden="true" />
+                </a>
             {/if}
             {#if drag && drag.to !== drag.from}
                 <span class="drop-line" style:top={(drag.to.top + (drag.to.index > drag.from.index ? drag.to.height : 0)) + 'px'}></span>
             {/if}
         </div>
-        {#if pageReference}
-            <a class="variable-shortcut" bind:this={variableShortcut} href={pageHref(pageReference.path)}
-                aria-label={(pageReference.variable ? 'Open variable ' : 'Open page ') + pageReference.path} target="_blank" rel="noopener noreferrer"
-                on:pointerdown|preventDefault on:blur={finishEditorFocus}>
-                <ArrowUpRight size={12} aria-hidden="true" />
-            </a>
-        {/if}
         {#if choices.length && completion}
             <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
                 {#each choices as choice, index (choice.key)}
@@ -966,7 +972,8 @@
     .draft-recovery textarea { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; min-height: 6rem; }
     .draft-recovery button + button { margin-left: .5rem; }
     .variable-shortcut {
-        position: fixed; z-index: 21; visibility: hidden; width: 18px; height: 20px;
+        position: absolute; left: max(0px, calc((100% - var(--notebook-width)) / 2 - 38px));
+        width: 20px; height: 1.3em; font-size: var(--font-size);
         display: grid; place-items: center; color: var(--black); background: var(--bg);
         border-radius: 4px; text-decoration: none; cursor: pointer;
     }
@@ -1033,11 +1040,15 @@
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
     .edit-gutter {
-        position: absolute; left: max(0px, calc((100% - var(--notebook-width)) / 2 - 36px));
-        width: min(42px, calc((100% - var(--notebook-width)) / 2 + 6px));
+        position: absolute; left: max(0px, calc((100% - var(--notebook-width)) / 2 - 38px));
+        width: min(44px, calc((100% - var(--notebook-width)) / 2 + 6px));
     }
     .edit-gutter.grabbable { cursor: grab; }
     .edit-grip { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 18px); }
+    @media (max-width: 720px) {
+        .edit-grip:has(+ .variable-shortcut) { left: max(12px, calc((100% - var(--notebook-width)) / 2 - 12px)); width: 14px; }
+        .variable-shortcut { left: max(0px, calc((100% - var(--notebook-width)) / 2 - 24px)); width: 12px; }
+    }
     .drop-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 13px); }
     .edit-grip { display: grid; place-items: center; width: 24px; height: 1.3em; font-size: var(--font-size);
         border: 0; padding: 0; background: transparent; color: #777; cursor: grab; touch-action: none; }
