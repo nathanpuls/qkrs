@@ -24,8 +24,8 @@
     "qkrsPages": {
       ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
       "$key": {
-        ".read": true,
-        ".write": "newData.exists() && auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".read": "!$key.matches(/^%2[fF][xX](%2[fF].*)?$/)",
+        ".write": "!$key.matches(/^%2[fF][xX](%2[fF].*)?$/) && newData.exists() && newData.child('path').isString() && !newData.child('path').val().matches(/^\\/[xX](\\/.*)?$/) && auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
         ".validate": "newData.hasChildren(['path', 'content', 'updatedAt'])",
         "path": { ".validate": "newData.isString() && newData.val().beginsWith('/') && newData.val().length <= 500 && (!data.exists() || newData.val() === data.val())" },
         "content": { ".validate": "newData.isString() && newData.val().length <= 500000" },

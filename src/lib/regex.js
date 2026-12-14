@@ -18,6 +18,11 @@ export function formatTextForView(text) {
         return `${prefix}<a href="/x/hashtag/?tag=${t}">#${tag}</a>`;
     });
 
+    // System file names can contain periods. Match those before ordinary slash
+    // links, which treat a period as punctuation.
+    escaped = escaped.replace(/(<a\b[^>]*>[\s\S]*?<\/a>)|(^|[\s>])(\/x\/(?:[\w-]+\/)*[\w.-]+\.[a-z0-9]+(?:\?[^\s<"'()]+)?)(?=\s|<br>|$|[.,!?:;)])/gi,
+        (match, anchor, prefix, path) => anchor || prefix + '<a href="' + path + '">' + path.split('/').pop() + '</a>');
+
     // Slash-paths (e.g., /xmas or /foo/bar) -> internal links
     // Matches a leading slash and subsequent path segments, stops before whitespace, <br>, end, or punctuation
     escaped = escaped.replace(/(^|[\s>])(\/(?:[a-zA-Z0-9_-]|[^\x00-\x7f\s])(?:[a-zA-Z0-9/_-]|[^\x00-\x7f\s])*)(?=\s|<br>|$|[.,!?:;])/gu, (m, prefix, path) => {

@@ -169,8 +169,9 @@ test('the duck and toolbar keep essentials visible and persist collapse across r
     await expect(more).toBeVisible();
     await more.focus();
     await expect(more).toHaveCSS('outline-style', 'none');
+    await expect(more.locator('svg')).toHaveCSS('color', 'rgb(142, 142, 147)');
     await more.press('Enter');
-    await expect(menu.getByRole('button', {name:'Search', exact:true})).toBeVisible();
+    await expect(menu.getByRole('button').last()).toHaveText('Search');
     await expect(menu.getByRole('button', {name:'Copy content', exact:true})).toBeVisible();
     await expect(menu.getByRole('button', {name:'Sign out'}).locator('svg.lucide-log-out')).toBeVisible();
     const show = page.getByRole('button', {name:'Show toolbar'});
@@ -193,6 +194,49 @@ test('the duck and toolbar keep essentials visible and persist collapse across r
     await expect(menu).toBeHidden();
     await home.click();
     await expect(page).toHaveURL('/');
+});
+
+test('X assets open as files and even existing X note records cannot be edited', async ({ page, request }) => {
+    const path = '/x-reserved-demo';
+    const forbidden = '/x/not-a-notebook-page';
+    expect((await request.put(pageUrl(path), {headers, data:{path,
+        content:'/x/duck-favicon.svg\n\n[Legacy location](' + forbidden + ')', updatedAt:1}})).ok()).toBeTruthy();
+    // Simulate data accidentally written by old releases without exposing it.
+    const old = await request.put(pageUrl(forbidden), {headers, data:{path:forbidden,
+        content:'Orphaned note should not appear', updatedAt:1}});
+    expect(old.ok()).toBeTruthy();
+    await page.goto(path);
+    const token = await signIn(page, OWNER_EMAIL);
+    const asset = page.getByRole('link', {name:'duck-favicon.svg',exact:true});
+    await expect(asset).toHaveAttribute('href','/x/duck-favicon.svg');
+    await expect(asset).toHaveAttribute('data-sveltekit-reload','');
+    const [file] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/x/duck-favicon.svg'), asset.click()
+    ]);
+    expect(file.headers()['content-type']).toContain('image/svg+xml');
+    await expect(page.locator('#staticContentViewer')).toHaveCount(0);
+    await page.goBack();
+    await expect(asset).toBeVisible();
+    const [findFile] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/x/duck-favicon.svg'),
+        (async () => {
+            await page.getByRole('button', {name:'Search',exact:true}).click();
+            await page.getByRole('textbox',{name:'Page name'}).fill('/x/duck-favicon.svg');
+            await page.getByRole('textbox',{name:'Page name'}).press('Enter');
+        })()
+    ]);
+    expect(findFile.headers()['content-type']).toContain('image/svg+xml');
+    await page.goBack();
+    const [missing] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === forbidden),
+        page.getByRole('link',{name:'Legacy location'}).click()
+    ]);
+    expect(missing.status()).toBe(404);
+    await expect(page.getByText('Orphaned note should not appear')).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Edit',exact:true})).toHaveCount(0);
+    const write = await request.put(pageUrl(forbidden) + '&auth=' + token, {data:{path:forbidden,
+        content:'Should remain blocked', updatedAt:1}});
+    expect(write.status()).toBe(401);
 });
 
 test('line comments stay in Edit without appearing in View', async ({ page }) => {

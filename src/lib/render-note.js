@@ -2,7 +2,7 @@ import { attachmentId, attachmentPath } from './attachment.js';
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
-import { readablePath } from './notes.js';
+import { needsDocumentNavigation, readablePath } from './notes.js';
 import { installNoteHtml, noteAudioMarkup } from './note-html.js';
 
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
@@ -122,6 +122,7 @@ function attr(node, name) {
 }
 
 function linkAttributes(href) {
+    if (needsDocumentNavigation(href)) return ' data-sveltekit-reload';
     if (/^https?:\/\//i.test(href)) {
         const external = !/^https?:\/\/qk\.rs(?:[/?#]|$)/i.test(href);
         return external ? ' rel="noreferrer"' : '';
@@ -134,8 +135,9 @@ const linkOpen = markdown.renderer.rules.link_open ?? ((tokens, index, options, 
 
 markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
     const href = tokens[index].attrGet('href') ?? '';
-    const external = linkAttributes(href) !== '';
-    if (external) {
+    if (needsDocumentNavigation(href)) {
+        tokens[index].attrSet('data-sveltekit-reload', '');
+    } else if (linkAttributes(href)) {
         tokens[index].attrSet('rel', 'noreferrer');
     }
     if (attachmentId.test(attachmentPath.exec(href)?.[1] ?? '')) {
