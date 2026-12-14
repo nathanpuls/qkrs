@@ -161,21 +161,33 @@ export async function getTagPages(tag) {
 // Store only browser-decoded raster images, re-encoded without source metadata.
 export async function uploadImage(file) {
     const limit = 5 * 1024 * 1024;
-    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || !file.size || file.size > limit)
-        throw new Error('Paste a PNG, JPEG, WebP or GIF up to 5 MiB.');
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || !file.size || file.size > MAX_ATTACHMENT_BYTES)
+        throw new Error('Use a PNG, JPEG, WebP or GIF up to 20 MiB.');
     if (!await canEditNotes(auth.currentUser)) throw new Error('Sign in as the owner to upload.');
     const bitmap = await createImageBitmap(file);
     const canvas = document.createElement('canvas');
+    const maxEncodedLength = Math.ceil(limit / 3) * 4;
+    let png = '';
     try {
-        if (bitmap.width * bitmap.height > 16000000) throw new Error('Image exceeds 16 megapixels.');
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        const { width, height } = bitmap;
+        if (!width || !height || width * height > 80_000_000)
+            throw new Error('This image is too large to resize here.');
+        let scale = Math.min(1, Math.sqrt(16_000_000 / (width * height)), 8192 / Math.max(width, height));
+        do {
+            canvas.width = Math.max(1, Math.floor(width * scale));
+            canvas.height = Math.max(1, Math.floor(height * scale));
+            const context = canvas.getContext('2d');
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            png = canvas.toDataURL('image/png').split(',')[1];
+            if (!png || png.length <= maxEncodedLength) break;
+            scale *= Math.min(.85, Math.sqrt(maxEncodedLength / png.length) * .95);
+        } while (canvas.width > 1 || canvas.height > 1);
     } finally {
         bitmap.close();
+        canvas.width = canvas.height = 1;
     }
-    const png = canvas.toDataURL('image/png').split(',')[1];
-    if (!png || png.length > Math.ceil(limit / 3) * 4) throw new Error('Converted image exceeds 5 MiB.');
+    if (!png || png.length > maxEncodedLength) throw new Error('Could not resize this image to fit.');
     const id = crypto.randomUUID();
     await set(ref(db, 'qkrsImages/' + id), png);
     return (local ? location.origin : 'https://qk.rs') + '/x/images/' + id + '.png';
