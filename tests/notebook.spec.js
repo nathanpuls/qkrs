@@ -255,6 +255,28 @@ test('the pencil is not drawn before authorization or on signed-out pages', asyn
     await expect(page.locator('.edit-control svg.lucide-check')).toBeVisible();
 });
 
+test('the arrow opens a sized variable and a slash link from the left without leaving Edit', async ({page}) => {
+    await page.goto('/reference-arrow-demo');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button',{name:'Edit',exact:true}).click();
+    const editor = page.getByRole('textbox',{name:'Page source'});
+    await editor.fill('$$domains\n/pic\n$logo:300');
+    const logo = page.getByRole('link',{name:'Open variable /logo'});
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute('href','/logo');
+    expect((await logo.boundingBox()).x).toBeLessThan((await editor.boundingBox()).x - 25);
+    await editor.press('ArrowUp');
+    const pic = page.getByRole('link',{name:'Open page /pic'});
+    await expect(pic).toHaveAttribute('href','/pic');
+    await editor.press('ArrowUp');
+    await expect(page.getByRole('link',{name:'Open variable /domains'})).toBeVisible();
+    await editor.press('ArrowDown');
+    const [tab] = await Promise.all([page.waitForEvent('popup'), pic.click()]);
+    await expect(tab).toHaveURL('/pic');
+    await expect(editor).toHaveValue('$$domains\n/pic\n$logo:300');
+    await tab.close();
+});
+
 test('line comments stay in Edit without appearing in View', async ({ page }) => {
     await page.goto('/line-comments-test');
     await signIn(page, OWNER_EMAIL);
