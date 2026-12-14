@@ -153,6 +153,7 @@ test('the duck and toolbar keep essentials visible and persist collapse across r
     const search = page.getByRole('button', {name:'Search',exact:true});
     await expect(search).toBeVisible();
     await expect(page.getByRole('button', {name:'Copy content'})).toBeVisible();
+    await expect(page.getByRole('button', {name:'Copy link'})).toBeVisible();
     await expect(page.getByRole('button', {name:'Edit',exact:true})).toBeVisible();
     await expect(page.getByRole('button', {name:'QR code',exact:true})).toHaveCount(0);
     await more.click();
@@ -173,6 +174,7 @@ test('the duck and toolbar keep essentials visible and persist collapse across r
     await more.press('Enter');
     await expect(menu.getByRole('button').last()).toHaveText('Search');
     await expect(menu.getByRole('button', {name:'Copy content', exact:true})).toBeVisible();
+    await expect(menu.getByRole('button', {name:'Copy link', exact:true})).toBeVisible();
     await expect(menu.getByRole('button', {name:'Sign out'}).locator('svg.lucide-log-out')).toBeVisible();
     const show = page.getByRole('button', {name:'Show toolbar'});
     await expect(show.locator('svg.lucide-panel-bottom-open')).toBeVisible();
@@ -237,6 +239,20 @@ test('X assets open as files and even existing X note records cannot be edited',
     const write = await request.put(pageUrl(forbidden) + '&auth=' + token, {data:{path:forbidden,
         content:'Should remain blocked', updatedAt:1}});
     expect(write.status()).toBe(401);
+});
+
+test('the pencil is not drawn before authorization or on signed-out pages', async ({page,request}) => {
+    const markup = await (await request.get('/flat')).text();
+    const edit = markup.match(/<button[^>]*class="[^"]*edit-control[^"]*"[^>]*>[\s\S]*?<\/button>/)?.[0];
+    expect(edit).toBeTruthy();
+    expect(edit).not.toContain('<svg');
+    await page.goto('/flat');
+    await expect(page.locator('.edit-control')).toBeDisabled();
+    await expect(page.locator('.edit-control svg')).toHaveCount(0);
+    await signIn(page, OWNER_EMAIL);
+    await expect(page.locator('.edit-control svg.lucide-pencil')).toBeVisible();
+    await page.getByRole('button',{name:'Edit',exact:true}).click();
+    await expect(page.locator('.edit-control svg.lucide-check')).toBeVisible();
 });
 
 test('line comments stay in Edit without appearing in View', async ({ page }) => {
@@ -430,7 +446,6 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
     await page.getByRole('button', { name: 'Copy content' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Child #jobs');
     const copyContent = page.getByRole('button', { name: 'Copy content' });
-    await page.getByRole('button', { name: 'More options' }).click();
     const copyLink = page.getByRole('button', { name: 'Copy link' });
     await expect(copyContent.locator('svg.lucide-check')).toBeVisible();
     await expect(copyLink.locator('svg.lucide-link-2')).toBeVisible();
@@ -533,17 +548,18 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
         '/x/connections', '/x/about', '/x/shortcuts', '/x/mcp']) {
         await page.goto(path);
         const toolbar = page.locator('#bottomBar');
-        for (const label of ['Search', 'Copy content', 'More options']) {
+        for (const label of ['Search', 'Copy content', 'Copy link', 'More options']) {
             await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
         }
         await expect(toolbar.locator('.edit-control')).toHaveCSS('visibility', 'hidden');
         await expect(toolbar.locator('.edit-control')).toBeDisabled();
         await expect(crumbs.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('title', 'Home (H)');
-        await expect(toolbar.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+        await expect(toolbar.getByRole('button', { name: 'Copy link' })).toBeVisible();
         await toolbar.getByRole('button', { name: 'More options' }).click();
-        for (const label of ['Copy link', 'QR code', 'Sign in with Google']) {
+        for (const label of ['QR code', 'Sign in with Google']) {
             await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
         }
+        await expect(toolbar.getByRole('group', {name:'Toolbar options'}).getByRole('button', {name:'Copy link'})).toHaveCount(0);
         await expect(crumbs.locator('h1')).toHaveText(/^[^A-Z]+$/);
         if (path !== '/x') {
             await expect(crumbs.getByRole('link', { name: 'x', exact: true })).toHaveAttribute('href', '/x');

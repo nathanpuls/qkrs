@@ -45,6 +45,7 @@
     const copyTimers = {};
     const copyAttempts = { content: 0, link: 0 };
     let mounted = false;
+    $: editReady = mounted && ready && !editPending && Boolean(edit);
 
     onMount(() => {
         mounted = true;
@@ -240,14 +241,21 @@
         <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content">
             {#if copied.content}<Check aria-hidden="true" />{:else}<Copy aria-hidden="true" />{/if}
         </button>
+        {#if !compact}
+            <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link">
+                {#if copied.link}<Check aria-hidden="true" />{:else}<Link2 aria-hidden="true" />{/if}
+            </button>
+        {/if}
         {#if showHistoryIcon && owner && historyAction}
             <button type="button" on:pointerdown|preventDefault on:click={historyAction} title="Page history" aria-label="Page history"><History aria-hidden="true" /></button>
         {/if}
         {#if !compact}
-            <button class="edit-control" type="button" disabled={!mounted || editPending || !edit}
+            <button class="edit-control" type="button" disabled={!editReady}
                 on:pointerdown|preventDefault on:click={requestEdit}
                 title={edit ? (editing ? 'View (Esc)' : 'Edit (E)') : undefined} aria-label={editing ? 'View' : 'Edit'}>
-                {#if editing}<Check aria-hidden="true" />{:else}<Pencil aria-hidden="true" />{/if}
+                {#if editReady}
+                    {#if editing}<Check aria-hidden="true" />{:else}<Pencil aria-hidden="true" />{/if}
+                {/if}
             </button>
         {/if}
     {/if}
@@ -263,11 +271,11 @@
             </button>
             <OwnerAccess bind:owner bind:ready withIcon {beforeSignOut} />
             <button type="button" on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode size={16} aria-hidden="true" /> QR code</button>
-            <button type="button" on:click={copyLink} title="Copy Link (L)" aria-label="Copy link">
-                {#if copied.link}<Check size={16} aria-hidden="true" />{:else}<Link2 size={16} aria-hidden="true" />{/if}
-                <span>{copied.link ? 'Copied link' : 'Copy link'}</span>
-            </button>
             {#if collapsed}
+                <button type="button" on:click={copyLink} title="Copy Link (L)" aria-label="Copy link">
+                    {#if copied.link}<Check size={16} aria-hidden="true" />{:else}<Link2 size={16} aria-hidden="true" />{/if}
+                    <span>{copied.link ? 'Copied link' : 'Copy link'}</span>
+                </button>
                 {#if edit}
                     <button type="button" disabled={!mounted || editPending} on:pointerdown|preventDefault on:click={requestEdit}>
                         {#if editing}<Check size={16} aria-hidden="true" /> View
