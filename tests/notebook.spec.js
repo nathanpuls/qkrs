@@ -1125,6 +1125,33 @@ test('a hover preview stays open across the gap but closes when the pointer leav
     await expect(preview).toHaveCount(0);
 });
 
+test('a double-dollar width sizes only that preview image', async ({ page, request }) => {
+    const records = {
+        'preview-width-test': '$$preview-logo:100 and $$preview-logo',
+        'preview-logo': 'http://127.0.0.1:5173/preview-logo.svg'
+    };
+    for (const [path, content] of Object.entries(records)) {
+        expect((await request.put(dbUrl('notes/' + path), { headers, data: { content } })).ok()).toBeTruthy();
+    }
+    await page.route('**/preview-logo.svg', route => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200"/></svg>'
+    }));
+    await page.goto('/preview-width-test');
+    const triggers = page.getByRole('button', { name: 'Preview logo', exact: true });
+    await expect(triggers).toHaveCount(2);
+    await expect(page.locator('#staticContentViewer')).not.toContainText(':100');
+    await triggers.first().hover();
+    const image = page.locator('.variable-popover:popover-open img');
+    await expect(image).toBeVisible();
+    expect(await image.boundingBox()).toMatchObject({ width: 100, height: 50 });
+    await page.mouse.move(0, 0);
+    await expect(image).toHaveCount(0);
+    await triggers.last().hover();
+    await expect(image).toBeVisible();
+    expect((await image.boundingBox()).width).toBeGreaterThan(100);
+});
+
 test('a comic preview shows the entire image without a scrollbar', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/comic-demo'), { headers,
         data: { content: '# Comic previews\n\n$$bad-rudolph-test' } })).ok()).toBeTruthy();

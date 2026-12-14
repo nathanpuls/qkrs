@@ -1018,6 +1018,10 @@
         width: auto; object-fit: contain; margin: 0 auto !important;
     }
 
+    .note-view :global(.variable-popover-body[data-preview-image-width] img[data-note-image]) {
+        width: var(--preview-image-width); height: auto;
+    }
+
     /* Let a single homepage image use the viewport above the fixed toolbar. */
     #editorWrapper:has(> :global(.fit-home-image)) {
         width: 100%; margin: 0 auto;

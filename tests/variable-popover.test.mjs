@@ -13,3 +13,12 @@ test('double dollars make a popover trigger, not an inline expansion', () => {
     assert.deepEqual([...noteReferences(source).variables], ['domains']);
     assert.equal(getCompletion('See $$dom', 9)?.token, '$$dom');
 });
+
+
+test('a valid preview width is consumed while invalid suffixes remain text', () => {
+    const markup = renderNote('See $$logo:100, $$logo:9000 and $$logo:20.5.', '/');
+    assert.match(markup, /data-note-popover="logo" data-preview-image-width="100"[^>]*>Logo<\/button>,/);
+    assert.match(markup, /Logo<\/button>:9000/);
+    assert.match(markup, /Logo<\/button>:20\.5/);
+    assert.doesNotMatch(markup, /data-preview-image-width="(?:9000|20)"/);
+});

@@ -72,6 +72,11 @@ export function setupVariables(container) {
             const body = document.createElement('div');
             body.className = 'variable-popover-body';
             body.dataset.variable = name;
+            const imageWidth = Number(trigger.dataset.previewImageWidth);
+            if (Number.isInteger(imageWidth) && imageWidth > 0 && imageWidth <= 8192) {
+                body.dataset.previewImageWidth = String(imageWidth);
+                body.style.setProperty('--preview-image-width', imageWidth + 'px');
+            }
             body.setAttribute('data-variable-block', '');
             panel.append(header, body);
             trigger.setAttribute('popovertarget', panel.id);
