@@ -1,6 +1,6 @@
 <script>
     import { onMount, tick } from 'svelte';
-    import { Check, Ellipsis, History, Copy, Link2, Pencil, QrCode, Search, X } from '@lucide/svelte';
+    import { Check, Ellipsis, History, Copy, Link2, PanelBottomClose, PanelBottomOpen, Pencil, QrCode, Search, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { getOwnerPages } from '$lib/firebase.js';
     import { pageHref, readablePath } from '$lib/notes.js';
@@ -78,7 +78,8 @@
     }
 
     function dismissPanels(event) {
-        if (searchOpen && !searchForm?.contains(event.target) && !searchButton?.contains(event.target)) closeSearch();
+        if (searchOpen && !searchForm?.contains(event.target) &&
+            !searchButton?.contains(event.target) && !overflow?.contains(event.target)) closeSearch();
         if (overflowOpen && !overflow?.contains(event.target)) overflowOpen = false;
     }
 
@@ -155,6 +156,7 @@
     }
 
     function requestEdit() {
+        overflowOpen = false;
         edit?.();
     }
 
@@ -251,13 +253,29 @@
             <Ellipsis aria-hidden="true" />
         </button>
         <div class="overflow-panel" id="toolbar-overflow-panel" hidden={!overflowOpen} role="group" aria-label="Toolbar options">
+            {#if collapsed}
+                <button type="button" on:click={openSearch}><Search size={16} aria-hidden="true" /> Search</button>
+                <button type="button" on:click={copyContent} aria-label="Copy content">
+                    {#if copied.content}<Check size={16} aria-hidden="true" />{:else}<Copy size={16} aria-hidden="true" />{/if}
+                    {copied.content ? 'Copied content' : 'Copy content'}
+                </button>
+                {#if edit}
+                    <button type="button" disabled={!mounted || editPending} on:pointerdown|preventDefault on:click={requestEdit}>
+                        {#if editing}<Check size={16} aria-hidden="true" /> View
+                        {:else}<Pencil size={16} aria-hidden="true" /> Edit{/if}
+                    </button>
+                {/if}
+            {/if}
             <button type="button" on:click={copyLink} title="Copy Link (L)" aria-label="Copy link">
                 {#if copied.link}<Check size={16} aria-hidden="true" />{:else}<Link2 size={16} aria-hidden="true" />{/if}
                 <span>{copied.link ? 'Copied link' : 'Copy link'}</span>
             </button>
             <button type="button" on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode size={16} aria-hidden="true" /> QR code</button>
-            <OwnerAccess bind:owner bind:ready {beforeSignOut} />
-            <button type="button" on:click={toggleCollapsed}>{collapsed ? 'Show toolbar' : 'Hide toolbar'}</button>
+            <OwnerAccess bind:owner bind:ready withIcon {beforeSignOut} />
+            <button type="button" on:click={toggleCollapsed}>
+                {#if collapsed}<PanelBottomOpen size={16} aria-hidden="true" /> Show toolbar
+                {:else}<PanelBottomClose size={16} aria-hidden="true" /> Hide toolbar{/if}
+            </button>
         </div>
     </div>
     {#if notice}<div class="copy-notice" role="status">{notice}</div>{/if}
@@ -299,6 +317,7 @@
     .overflow-panel {
         position: absolute; right: 0; bottom: calc(100% + 12px);
         display: grid; min-width: 174px; max-width: calc(100vw - 16px);
+        max-height: calc(100dvh - 78px); overflow-y: auto;
         background: var(--bg); border-radius: 10px; padding: 5px;
         box-shadow: 0 3px 14px #0002;
     }
@@ -309,8 +328,8 @@
         font: inherit !important; font-size: .9rem !important; white-space: nowrap;
     }
     #bottomBar .overflow-panel :global(button:hover) { background: #8882 !important; border-radius: 6px; }
-    #bottomBar .overflow-panel :global(button:focus-visible),
-    #bottomBar .toolbar-overflow > button:focus-visible { outline: 2px solid currentColor !important; outline-offset: -2px; }
+    #bottomBar .overflow-panel :global(button:focus-visible) { outline: 2px solid currentColor !important; outline-offset: -2px; }
+    #bottomBar .toolbar-overflow > button:focus-visible { outline: none !important; }
     #bottomBar .overflow-panel :global([role="alert"]) { font-size: .8rem; padding: 6px 12px; max-width: 230px; }
 
     .compact { grid-area: 1 / 2; position: relative; align-self: center; padding-inline-end: 10px; }

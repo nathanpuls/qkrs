@@ -1,12 +1,13 @@
 <script>
     import { onMount } from 'svelte';
-    import { Lock, LogOut } from '@lucide/svelte';
+    import { Lock, LogIn, LogOut } from '@lucide/svelte';
     import { onIdTokenChanged, signOut } from 'firebase/auth';
     import { auth, canEditNotes, signInOwner } from '$lib/firebase.js';
 
     export let owner = false;
     export let ready = false;
     export let icon = false;
+    export let withIcon = false;
     export let beforeSignOut = async () => {};
     let busy = false;
     let problem = '';
@@ -39,7 +40,12 @@
     <button type="button" disabled={!ready || busy} title={label} aria-label={label} on:click={toggle}>
         {#if icon}
             {#if owner}<LogOut aria-hidden="true" />{:else}<Lock aria-hidden="true" />{/if}
-        {:else}{label}{/if}
+        {:else}
+            {#if withIcon}
+                {#if owner}<LogOut size={16} aria-hidden="true" />{:else}<LogIn size={16} aria-hidden="true" />{/if}
+            {/if}
+            {label}
+        {/if}
     </button>
     {#if problem}<span class:toolbar-error={icon} role="alert">{problem}</span>{/if}
 {/if}
