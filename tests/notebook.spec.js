@@ -1574,6 +1574,33 @@ test('owner can create a missing page from the empty search', async ({ page, req
     await expect(editor).toBeFocused();
 });
 
+test('cleared notes stop showing in search and can be reopened with Create', async ({ page, request }) => {
+    const path = '/cleared-search-example';
+    expect((await request.put(dbUrl('notes/cleared-search-example'), {headers, data: {content: 'Old content'}})).ok()).toBeTruthy();
+    await page.goto(path);
+    await signIn(page, OWNER_EMAIL);
+    const search = page.getByRole('button', { name: 'Search', exact: true });
+    const input = page.getByRole('textbox', { name: 'Page name' });
+    const result = page.getByRole('navigation', { name: 'Search results' });
+    await search.click();
+    await input.fill('cleared-search-example');
+    await expect(result.getByRole('link', { name: 'cleared-search-example' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close search' }).click();
+    await edit(page, ' \n\t');
+    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(' \n\t');
+    await page.goto('/flat');
+    await search.click();
+    await input.fill('cleared-search-example');
+    const create = result.getByRole('button', { name: 'Create', exact: true });
+    await expect(create).toBeVisible();
+    await expect(result.getByRole('link')).toHaveCount(0);
+    await create.click();
+    await expect(page).toHaveURL(path);
+    const source = page.getByRole('textbox', { name: 'Page source' });
+    await expect(source).toBeFocused();
+    await expect(source).toHaveValue(' \n\t');
+});
+
 test('live search and readable title', async ({ page }) => {
     await page.goto('/💡ideas');
     await expect(page).toHaveTitle('💡ideas');

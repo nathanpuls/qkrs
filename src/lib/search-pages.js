@@ -1,5 +1,8 @@
 const separator = /[\s/_-]+/u;
 
+// A cleared note may still have a saved record and history.
+export const searchableNotes = pages => pages.filter(page => Boolean(page.content?.trim()));
+
 export function searchQueryFor(input) {
     const query = input.trim().normalize('NFC').toLowerCase();
     return query === '/' ? query : query.replace(/^\/+|\/+$/gu, '').replace(/\s+/gu, ' ');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findPages, searchQueryFor } from '../src/lib/search-pages.js';
+import { findPages, searchableNotes, searchQueryFor } from '../src/lib/search-pages.js';
 
 const notes = [
     { path: '/', content: 'https://example.org/catalog' },
@@ -24,4 +24,12 @@ test('supports root, nested paths, multiword names, emoji and no matches', () =>
     assert.deepEqual(search('course options'), ['/ce/course-options']);
     assert.deepEqual(search('💡'), ['/💡ideas']);
     assert.deepEqual(search('zzzz'), []);
+});
+
+
+test('the saved-note index ignores empty and whitespace-only pages', () => {
+    const indexed = searchableNotes([...notes, { path: '/tabs', content: ' \t\n' }]);
+    assert.deepEqual(findPages(indexed, 'log').map(page => page.path), ['/ce']);
+    assert.deepEqual(findPages(indexed, 'tabs'), []);
+    assert.equal(indexed.some(page => page.path === '/log'), false);
 });
