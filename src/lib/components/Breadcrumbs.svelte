@@ -24,7 +24,10 @@
 </nav>
 
 <style>
-    .breadcrumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5em; padding: 0 10px; }
+    .breadcrumbs { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0; padding: 0 10px; }
     .breadcrumbs { font-size: 1rem; font-weight: 400; line-height: normal; }
     h1 { font: inherit; margin: 0; overflow-wrap: anywhere; }
+    @media (pointer: coarse) {
+        .breadcrumbs a { padding-block: .25rem; }
+    }
 </style>
