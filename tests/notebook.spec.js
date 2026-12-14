@@ -1125,7 +1125,7 @@ test('only edit mode supports hover drag and keyboard moves, selection and histo
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const field = page.locator('#editor');
-    const grip = page.getByRole('button', {name:'Drag list item'});
+    const grip = page.getByRole('button', {name:'Drag line'});
     const source = 'Prose\n- Parent\n  - [ ] Child\n- [x] Other';
     const wrapped = 'wide '.repeat(120);
     await field.fill(wrapped + '\nnext');
@@ -1155,7 +1155,7 @@ test('only edit mode supports hover drag and keyboard moves, selection and histo
     const height = await field.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
     const y = box.y + 10 + height / 2;
     await page.mouse.move(box.x + 50, y);
-    await expect(grip).toHaveCount(0);
+    await expect(grip).toBeVisible();
     await page.mouse.move(box.x + 50, y + height);
     await grip.hover();
     await page.mouse.down();
@@ -1165,6 +1165,30 @@ test('only edit mode supports hover drag and keyboard moves, selection and histo
     await field.press('Escape');
     await expect(page.locator('.task-checkbox')).toHaveCount(2);
     await expect(page.locator('.task-grip')).toHaveCount(0);
+});
+
+test('drag reorders plain domain lines without bullets', async ({ page }) => {
+    await page.goto('/plain-domain-order');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    const grip = page.getByRole('button', { name: 'Drag line', exact: true });
+    const source = 'nathanpuls.com\nbuilt.at\nqk.rs';
+    await editor.fill(source);
+    const box = await editor.boundingBox();
+    const height = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+    const y = box.y + 10 + height / 2;
+    await page.mouse.move(box.x + 46, y + 2 * height);
+    await expect(grip).toBeVisible();
+    await grip.hover();
+    await page.mouse.down();
+    await page.mouse.move(box.x + 46, y + height, { steps: 4 });
+    await page.mouse.up();
+    await expect(editor).toHaveValue('nathanpuls.com\nqk.rs\nbuilt.at');
+    await editor.press('Control+z');
+    await expect(editor).toHaveValue(source);
+    await editor.press('Escape');
+    await expect(grip).toHaveCount(0);
 });
 
 test('live search and readable title', async ({ page }) => {

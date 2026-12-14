@@ -36,12 +36,16 @@ function measure(textarea, read) {
     }
 }
 
-// Measure every list marker in a single layout pass, including wrapped source lines.
-export function listPositions(textarea, rows) {
+// A wrapped source line has one handle but can be hovered on any of its screen rows.
+export function sourceLinePositions(textarea, rows) {
     if (!rows.length) return [];
+    const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight);
     return measure(textarea, (range, text) => rows.map(row => {
         range.setStart(text, row.start);
-        range.setEnd(text, row.start + 1);
-        return { ...row, top: range.getBoundingClientRect().top + window.scrollY };
+        range.setEnd(text, row.start + row.value.length);
+        const boxes = range.getClientRects();
+        const first = boxes[0];
+        const last = boxes[boxes.length - 1];
+        return { ...row, top: first.top + window.scrollY, height: last.top - first.top + lineHeight };
     }));
 }
