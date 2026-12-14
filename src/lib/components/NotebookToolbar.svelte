@@ -50,6 +50,7 @@
     onMount(() => {
         mounted = true;
         try { collapsed = localStorage.getItem(collapseKey) === '1'; } catch { /* Storage is optional. */ }
+        document.documentElement.classList.toggle('qk-toolbar-collapsed', collapsed);
         return () => {
             mounted = false;
             clearTimeout(noticeTimer);
@@ -91,6 +92,7 @@
 
     function toggleCollapsed() {
         collapsed = !collapsed;
+        document.documentElement.classList.toggle('qk-toolbar-collapsed', collapsed);
         overflowOpen = false;
         try { localStorage.setItem(collapseKey, collapsed ? '1' : '0'); } catch { /* Applies for this visit. */ }
         overflowTrigger?.focus();
@@ -234,6 +236,7 @@
 
 <div id={compact ? 'htmlTools' : 'bottomBar'} class:compact class:collapsed={!compact && collapsed}>
     {#if compact || !collapsed}
+      <div class="toolbar-main">
         {#if !compact}
             <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch}
                 title="Search (S)" aria-label="Search"><Search aria-hidden="true" /></button>
@@ -258,6 +261,7 @@
                 {/if}
             </button>
         {/if}
+      </div>
     {/if}
     <div class="toolbar-overflow" bind:this={overflow} hidden={compact}>
         <button type="button" bind:this={overflowTrigger} disabled={!mounted} on:click={toggleOverflow}
@@ -318,12 +322,15 @@
         #bottomBar:has([aria-label="Page history"]) :global(button) { width: min(12vw, 44px); min-width: 0; }
     }
     #bottomBar .edit-control:disabled { visibility: hidden; }
-    #bottomBar.collapsed {
+    .toolbar-main { display: contents; }
+    :global(html.qk-toolbar-collapsed) #bottomBar .toolbar-main { display: none; }
+    #bottomBar.collapsed, :global(html.qk-toolbar-collapsed) #bottomBar {
         left: 50% !important; right: auto !important; transform: translateX(-50%);
         width: 44px !important; height: 44px !important; bottom: 6px !important;
         border-radius: 50%; background: var(--bg) !important;
     }
-    #bottomBar.collapsed .toolbar-overflow > button { margin: 0 !important; width: 44px; height: 44px; }
+    #bottomBar.collapsed .toolbar-overflow > button,
+    :global(html.qk-toolbar-collapsed) #bottomBar .toolbar-overflow > button { margin: 0 !important; width: 44px; height: 44px; }
     .toolbar-overflow { position: relative; }
     .toolbar-overflow[hidden], .overflow-panel[hidden] { display: none; }
     .overflow-panel {
