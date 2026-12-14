@@ -19,7 +19,8 @@ export function droppedImage(data, document) {
     if (html && html.length < 8 * 1024 * 1024) template.innerHTML = html;
     const download = /^image\/[^:]+:[^:]*:(.+)$/i.exec(data.getData('DownloadURL'));
     const sources = [
-        template.content.querySelector('img[src]')?.getAttribute('src'),
+        ...[...template.content.querySelectorAll('img[src]')].map(node => node.getAttribute('src')),
+        ...[...template.content.querySelectorAll('a[href]')].map(node => node.getAttribute('href')),
         ...data.getData('text/uri-list').split(/\r?\n/).filter(line => !line.startsWith('#')),
         download?.[1],
         data.getData('text/plain')

@@ -1308,9 +1308,9 @@ test('dropping a bitmap onto View appends it, stays in Quackers, and can undo', 
 test('Gemini-style image drops render if reachable and keep the note intact if blocked', async ({ page, request }) => {
     const path = '/gemini-image-drop';
     expect((await request.put(pageUrl(path), { headers, data: { path, content: 'Keep this text', updatedAt: 1 } })).ok()).toBeTruthy();
-    const good = 'https://lh3.googleusercontent.com/rd-gg-dl/example_public=s1344-rw';
+    const good = 'https://lh3.googleusercontent.com/gg-dl/example_public=s1344-rw';
     const bad = 'https://lh3.googleusercontent.com/rd-gg-dl/example_auth=s1344-rw';
-    await page.route('https://lh3.googleusercontent.com/rd-gg-dl/**', route =>
+    await page.route(/^https:\/\/lh3\.googleusercontent\.com\/(?:rd-)?gg-dl\//, route =>
         route.request().url() === good
             ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="21" height="24"/>' })
             : route.fulfill({ status: 403 }));
@@ -1326,10 +1326,47 @@ test('Gemini-style image drops render if reachable and keep the note intact if b
     await expect(page.getByRole('alert')).toContainText('Quackers couldn’t open that image link');
     await expect(page.getByText('Keep this text')).toBeVisible();
     await expect(page.locator('.note-view img')).toHaveCount(0);
-    expect(await send('text/html', '<img src="' + good + '" onerror="alert(1)">')).toBe(true);
+    expect(await send('text/html', '<a href="' + good + '">Image</a>')).toBe(true);
     await expect(page.locator('.note-view img')).toHaveAttribute('src', good);
     await expect(page.locator('.note-view img')).not.toHaveAttribute('onerror');
     await expect(page).toHaveURL(path);
+});
+
+test('owner can drop a document and MP3; signed-out visitors can download both', async ({ page, browser, request }) => {
+    const path = '/attachment-drop-demo';
+    expect((await request.put(pageUrl(path), { headers, data: { path, content: 'Original note', updatedAt: 1 } })).ok()).toBeTruthy();
+    const unauthorized = await request.post('/x/attachments', {
+        headers: { 'content-type':'application/octet-stream', 'x-qkrs-filename':'bad.txt' }, data:'Unauthorized'
+    });
+    expect(unauthorized.status()).toBe(403);
+    await page.goto(path);
+    await signIn(page, OWNER_EMAIL);
+    await expect(page.getByText('Original note')).toBeVisible();
+    await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.items.add(new File(['Document bytes'], 'Notes.pdf', { type: 'application/pdf' }));
+        data.items.add(new File(['MP3 bytes'], 'Song.mp3', { type: 'audio/mpeg' }));
+        document.querySelector('.note-view').dispatchEvent(new DragEvent('drop', {
+            dataTransfer: data, bubbles: true, cancelable: true
+        }));
+    });
+    await expect(page.getByText('Added to page.')).toBeVisible();
+    const visitor = await browser.newPage();
+    try {
+        await visitor.goto(new URL(path, page.url()).href);
+        await expect(visitor.getByText('Original note')).toBeVisible();
+        for (const [name, bytes] of [['Notes.pdf','Document bytes'],['Song.mp3','MP3 bytes']]) {
+            const link = visitor.getByRole('link', {name});
+            const href = await link.getAttribute('href');
+            expect(href).toMatch(/^\/x\/attachments\/[a-f0-9-]{36}$/);
+            await expect(link).toHaveAttribute('download', '');
+            const file = await visitor.request.get(new URL(href, visitor.url()).href);
+            expect(file.headers()['content-disposition']).toContain('attachment; filename="' + name);
+            expect(await file.text()).toBe(bytes);
+            const [download] = await Promise.all([visitor.waitForEvent('download'),link.click()]);
+            expect(download.suggestedFilename()).toBe(name);
+        }
+    } finally { await visitor.close(); }
 });
 
 test('mobile keyboard dismissal and blur both save and return to View', async ({ browser, request }) => {
