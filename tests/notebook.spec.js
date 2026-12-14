@@ -784,6 +784,31 @@ test('history restores both positions after delayed variable content expands', a
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(secondPosition);
 });
 
+test('double-dollar note preview opens on click and closes on Escape or outside click', async ({ page, request }) => {
+    expect((await request.put(dbUrl('notes/popover-demo'), { headers,
+        data: { content: 'Heading\n\n$$popover-source\n\nOutside text' } })).ok()).toBeTruthy();
+    expect((await request.put(dbUrl('notes/popover-source'), { headers,
+        data: { content: '- [Example domain](https://example.com/)\n- Another domain' } })).ok()).toBeTruthy();
+    await page.goto('/popover-demo');
+    const toggle = page.getByRole('button', { name: 'Popover source' });
+    const preview = page.getByRole('region', { name: 'Popover source' });
+    const outside = page.getByText('Outside text', { exact: true });
+    await expect(toggle).toBeVisible();
+    await expect(preview).toHaveCount(0);
+    const before = await outside.boundingBox();
+    await toggle.click();
+    await expect(preview.getByRole('link', { name: 'Example domain' })).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page).toHaveURL('/popover-demo');
+    expect((await outside.boundingBox()).y).toBe(before.y);
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await toggle.click();
+    await expect(preview.getByText('Another domain')).toBeVisible();
+    await page.locator('#editorWrapper h1').click();
+    await expect(preview).toHaveCount(0);
+});
+
 test('variable shortcut opens the whole name in a new tab without moving the editor', async ({ page }) => {
     await page.goto('/arrow-test');
     await signIn(page, OWNER_EMAIL);
