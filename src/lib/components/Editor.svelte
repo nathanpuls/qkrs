@@ -607,12 +607,14 @@
         drag = null;
     }
 
+    const markerAt = y => markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3);
+
     function trackPointer(event) {
         const y = event.pageY;
         if (!drag) {
             if (event.pointerType === 'touch' || event.target.closest('.edit-grip')) return;
             hovered = event.target.closest('.edit-gutter')
-                ? markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3)
+                ? markerAt(y)
                 : null;
             return;
         }
@@ -622,9 +624,13 @@
     }
 
     function startDrag(event) {
-        if (!hovered || event.button !== 0) return;
+        if (event.pointerType === 'touch' || event.button !== 0) return;
+        const from = event.currentTarget.matches('.edit-grip') ? hovered : markerAt(event.pageY);
+        if (!from) return;
+        event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        drag = { from: hovered, to: hovered };
+        hovered = from;
+        drag = { from, to: from };
     }
 
     function finishDrag() {
@@ -854,12 +860,14 @@
                 on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
                 on:blur={finishEditorFocus}></textarea>
             {#if markers.length}
-                <div class="edit-gutter" aria-hidden="true" style:top={(markers[0].top - 3) + 'px'}
-                    style:height={(markers.at(-1).top + markers.at(-1).height - markers[0].top) + 'px'}></div>
+                <div class="edit-gutter" class:grabbable={hovered || drag} aria-hidden="true"
+                    style:top={(markers[0].top - 3) + 'px'}
+                    style:height={(markers.at(-1).top + markers.at(-1).height - markers[0].top) + 'px'}
+                    on:pointerdown={startDrag} on:pointerup={finishDrag} on:lostpointercapture={() => drag = null}></div>
             {/if}
             {#if hovered}
                 <button class="edit-grip" aria-label="Drag line" type="button"
-                    style:top={(hovered.top + 3) + 'px'} on:pointerdown|preventDefault={startDrag}
+                    style:top={(hovered.top + 3) + 'px'} on:pointerdown={startDrag}
                     on:pointerup={finishDrag} on:lostpointercapture={() => drag = null}>
                     <GripVertical size={16} />
                 </button>
@@ -1009,8 +1017,12 @@
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
-    .edit-gutter, .edit-grip { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 18px); }
-    .edit-gutter { width: 24px; }
+    .edit-gutter {
+        position: absolute; left: max(0px, calc((100% - var(--notebook-width)) / 2 - 36px));
+        width: min(42px, calc((100% - var(--notebook-width)) / 2 + 6px));
+    }
+    .edit-gutter.grabbable { cursor: grab; }
+    .edit-grip { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 18px); }
     .drop-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 13px); }
     .edit-grip { display: grid; place-items: center; width: 24px; height: 1.3em; font-size: var(--font-size);
         border: 0; padding: 0; background: transparent; color: #777; cursor: grab; touch-action: none; }
