@@ -15,3 +15,21 @@ test('breadcrumb slashes have breathing room and parent links still work', async
     await parent.click();
     await expect(page).toHaveURL('/x');
 });
+
+
+test('the breadcrumb duck is nudged up without moving its click target', async ({ page }) => {
+    for (const [width, nudge] of [[1280, 2], [390, 5]]) {
+        await page.setViewportSize({ width, height: 740 });
+        await page.goto('/x/shortcuts');
+        const home = page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Home' });
+        await expect(home.locator('svg')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, -' + nudge + ')');
+        const boxes = await home.evaluate(link => {
+            const icon = link.querySelector('svg').getBoundingClientRect();
+            const target = link.getBoundingClientRect();
+            return [icon.top + icon.height / 2, target.top + target.height / 2];
+        });
+        expect(boxes[1] - boxes[0]).toBeCloseTo(nudge);
+        await home.click();
+        await expect(page).toHaveURL('/');
+    }
+});
