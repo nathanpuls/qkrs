@@ -739,7 +739,7 @@
             srcdoc={isolatedDocument(content)}></iframe>
     {:else}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
+        <div id="staticContentViewer" class="note-view" class:image-home={path === '/'} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
     {/if}
 
     {#if owner && preview}
@@ -797,6 +797,19 @@
     .draft-recovery textarea { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; min-height: 6rem; }
     .draft-recovery button + button { margin-left: .5rem; }
     .note-view { display: block; overflow-wrap: anywhere; }
+    /* Let a single homepage image use the viewport above the fixed toolbar. */
+    #editorWrapper:has(> .image-home > :global(img[data-note-image]:only-child)) {
+        width: 100%; margin: 0 auto;
+    }
+    #staticContentViewer.image-home:has(> :global(img[data-note-image]:only-child)) {
+        display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+        height: calc(100dvh - 65px - env(safe-area-inset-bottom));
+        min-height: 0; margin: 0; padding: 4px 10px;
+    }
+    .image-home > :global(img[data-note-image]:only-child) {
+        width: 100%; height: 100% !important; margin: 0 !important;
+        object-fit: contain; object-position: center top;
+    }
     .note-view :global(.note-variable[data-note-loading]) { visibility: hidden; }
     .note-view > :global(p) { margin: 0; }
     .note-view > :global(p + p) { margin-top: 1.5em; }

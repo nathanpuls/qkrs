@@ -54,7 +54,7 @@ markdown.block.ruler.before('paragraph', 'standalone_media', (state, start, _end
 markdown.renderer.rules.standalone_media = (tokens, index) => {
     const media = tokens[index].meta;
     if (media.kind === 'image') {
-        return '<img src="' + escape(media.src) + '" alt="Embedded image" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="display:block;max-width:100%;height:auto;margin:0.75em 0">\n';
+        return '<img data-note-image src="' + escape(media.src) + '" alt="Embedded image" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="display:block;max-width:100%;height:auto;margin:0.75em 0">\n';
     }
     if (media.kind === 'audio') return noteAudioMarkup(media.src) + '\n';
     return '<iframe title="YouTube video" src="https://www.youtube-nocookie.com/embed/' + media.id +
