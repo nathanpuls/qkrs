@@ -4,6 +4,7 @@
     import { goto } from '$app/navigation';
     import { getOwnerPages } from '$lib/firebase.js';
     import { pageHref, readablePath } from '$lib/notes.js';
+    import { findPages, searchQueryFor } from '$lib/search-pages.js';
     import OwnerAccess from './OwnerAccess.svelte';
     import HomeIcon from './HomeIcon.svelte';
 
@@ -25,9 +26,8 @@
     let visiblePaths = [];
     let loading = false;
     $: candidates = owner ? pages : visiblePaths;
-    $: query = searchQuery.trim().toLowerCase().replace(/^\/+/, '');
-    $: matches = query ? candidates.filter(page => page.path.includes(query) ||
-        page.content.toLowerCase().includes(query)).slice(0, 50) : [];
+    $: query = searchQueryFor(searchQuery);
+    $: matches = findPages(candidates, query);
     $: if (!owner) pages = [];
     let searchForm;
     let searchButton;
@@ -53,7 +53,7 @@
         await tick();
         search?.focus();
         // Signed-out readers may search links already visible on this page.
-        const links = [...document.querySelectorAll('main a[href^="/"]')];
+        const links = [...document.querySelectorAll('main a[href^="/"], .notebook-heading + .container a[href^="/"]')];
         visiblePaths = [...new Set(links.map(link => link.pathname))]
             .map(path => ({ path: readablePath(path), content: '' }));
         if (!owner) return;
@@ -73,7 +73,7 @@
 
     function submitSearch() {
         if (!searchQuery.trim()) return;
-        const target = '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
+        const target = matches[0]?.path ?? '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
         if (target.startsWith('//') || /[\\?#]/.test(target)) return;
         closeSearch();
         goto(pageHref(target));
@@ -154,12 +154,12 @@
         <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={closeSearch}>
             <X size="1em" aria-hidden="true" />
         </button>
-        {#if query && (owner || visiblePaths.length)}
+        {#if query}
             <nav aria-label="Search results" class="matches">
                 {#each matches as result}
                     <a href={pageHref(result.path)} on:click={closeSearch}>{result.path}</a>
                 {:else}
-                    <p role="status">{loading ? 'Searching…' : 'No matches. Press Enter to open by name.'}</p>
+                    <p role="status">{loading ? 'Searching…' : 'No matches'}</p>
                 {/each}
             </nav>
         {/if}
@@ -208,6 +208,7 @@
     .matches { position: absolute; top: 100%; left: 0; width: 100%; max-height: 55vh; overflow: auto;
         background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 8px; }
     .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; }
+    .matches p { margin: 0; padding: .6rem 1rem; }
     .matches a:hover, .matches a:focus { background: #8882; }
     @media (max-width: 440px) {
         #bottomBar:has([aria-label="Page history"]) { gap: 0; }
