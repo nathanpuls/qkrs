@@ -22,12 +22,15 @@
 
     let searchQuery = '';
     let search;
+    let searchResults;
+    let activeResult = -1;
     let pages = [];
     let visiblePaths = [];
     let loading = false;
     $: candidates = owner ? pages : visiblePaths;
     $: query = searchQueryFor(searchQuery);
     $: matches = findPages(candidates, query);
+    $: if (activeResult >= matches.length) activeResult = -1;
     $: if (!owner) pages = [];
     let searchForm;
     let searchButton;
@@ -65,6 +68,7 @@
     function closeSearch() {
         searchOpen = false;
         searchQuery = '';
+        activeResult = -1;
     }
 
     function dismissSearch(event) {
@@ -73,10 +77,21 @@
 
     function submitSearch() {
         if (!searchQuery.trim()) return;
-        const target = matches[0]?.path ?? '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
+        const target = (matches[activeResult] ?? matches[0])?.path ?? '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
         if (target.startsWith('//') || /[\\?#]/.test(target)) return;
         closeSearch();
         goto(pageHref(target));
+    }
+
+    async function searchKey(event) {
+        if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey ||
+            !matches.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        activeResult = activeResult === -1 ? (delta > 0 ? 0 : matches.length - 1)
+            : (activeResult + delta + matches.length) % matches.length;
+        await tick();
+        searchResults?.querySelector('a.keyboard-active')?.scrollIntoView({ block: 'nearest' });
     }
 
     async function copy(value, target) {
@@ -150,18 +165,21 @@
 {#if searchOpen}
     <form id="topSearchContainer" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
         <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
-            placeholder="Find a page" aria-label="Page name" autocomplete="off" />
+            placeholder="Find a page" aria-label="Page name" autocomplete="off"
+            on:keydown={searchKey} on:input={() => activeResult = -1} />
         <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={closeSearch}>
             <X size="1em" aria-hidden="true" />
         </button>
         {#if query}
-            <nav aria-label="Search results" class="matches">
-                {#each matches as result}
-                    <a href={pageHref(result.path)} on:click={closeSearch}>{result.path}</a>
+            <nav aria-label="Search results" class="matches" bind:this={searchResults}>
+                {#each matches as result, index (result.path)}
+                    <a href={pageHref(result.path)} class:keyboard-active={index === activeResult}
+                        on:click={closeSearch}>{result.path}</a>
                 {:else}
                     <p role="status">{loading ? 'Searching…' : 'No matches'}</p>
                 {/each}
             </nav>
+            <span class="search-announcement" aria-live="polite">{matches[activeResult]?.path ?? ''}</span>
         {/if}
     </form>
 {/if}
@@ -209,7 +227,9 @@
         background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 8px; }
     .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; }
     .matches p { margin: 0; padding: .6rem 1rem; }
-    .matches a:hover, .matches a:focus { background: #8882; }
+    .matches a:hover, .matches a:focus, .matches a.keyboard-active { background: #8882; }
+    .search-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden;
+        clip-path: inset(50%); white-space: nowrap; }
     @media (max-width: 440px) {
         #bottomBar:has([aria-label="Page history"]) { gap: 0; }
         #bottomBar:has([aria-label="Page history"]) :global(button) { width: min(12vw, 44px); min-width: 0; }
