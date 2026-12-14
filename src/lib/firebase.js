@@ -9,7 +9,11 @@ import { noteReferences } from './render-note.js';
 import { noteChanges } from './note-write.js';
 
 const local = env.PUBLIC_QKRS_EMULATORS === '1';
-const app = initializeApp(local ? emulatorConfig : firebaseConfig);
+// Only the production apex serves the same-origin Google sign-in callback.
+const config = browser && window.location.origin === 'https://qk.rs'
+    ? { ...firebaseConfig, authDomain: 'qk.rs' }
+    : firebaseConfig;
+const app = initializeApp(local ? emulatorConfig : config);
 export const db = getDatabase(app);
 export const auth = browser ? initializeAuth(app, {
     persistence: [indexedDBLocalPersistence, browserLocalPersistence],
