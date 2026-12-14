@@ -10,9 +10,15 @@ assert.match(render('`<details>sample</details>`'), /<code>&lt;details&gt;sample
 assert.match(render('```html\n<div>Show source</div>\n```'), /&lt;div&gt;Show source&lt;\/div&gt;/);
 assert.match(render('<div>Incomplete'), /&lt;div&gt;Incomplete/);
 assert.match(render('<div><strong>Missing end tag</div>'), /&lt;div&gt;/);
-assert.match(render('<strong style="display:none" class="note-variable" onclick="noop">Visible</strong>'), /<strong>Visible<\/strong>/);
+const styledInlineTag = render('<strong style="display:none" class="note-variable" onclick="noop">Visible</strong>');
+assert.match(styledInlineTag, /<iframe title="Embedded HTML snippet" sandbox="allow-scripts"/);
+assert.doesNotMatch(styledInlineTag, /<strong style=/);
+assert.match(styledInlineTag, /&lt;strong style=/);
 assert.doesNotMatch(render('<div><script>ignored</script></div>'), /<script>/);
-assert.doesNotMatch(render('<div><iframe title="no"></iframe></div>'), /<iframe/);
+const nestedFrame = render('<div><iframe title="no"></iframe></div>');
+assert.match(nestedFrame, /<iframe title="Embedded HTML snippet" sandbox="allow-scripts"/);
+assert.match(nestedFrame, /default-src 'none'/);
+assert.doesNotMatch(nestedFrame, /<iframe title="no"/);
 assert.doesNotMatch(render('<strong>ok <a href="ftp://example.org">link</a></strong>'), /href=/);
 assert.match(render('<a href="https://example.org/?x=1&amp;y=2">link</a>'), /href="https:\/\/example.org\/\?x=1&amp;y=2"/);
 assert.equal(render('// <details>hidden</details>'), '');
