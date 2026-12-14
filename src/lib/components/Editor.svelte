@@ -701,8 +701,17 @@
             problem = 'File drops work on regular notes, not standalone HTML pages.';
             return;
         }
-        if (files.length > 5 || files.some(file => !file.size || file.size > MAX_ATTACHMENT_BYTES)) {
-            problem = 'Drop up to five files at a time, each no more than 20 MiB.';
+        if (files.length > 5) {
+            problem = 'Drop up to five files at a time.';
+            return;
+        }
+        const tooLarge = files.find(file => file.size > MAX_ATTACHMENT_BYTES);
+        if (tooLarge) {
+            problem = 'That file is ' + (tooLarge.size / 1024 ** 2).toFixed(1) + ' MiB. The limit is 20 MiB per file.';
+            return;
+        }
+        if (files.some(file => !file.size)) {
+            problem = 'The drag didn’t contain the file data. Download the file first, then drag it from Finder.';
             return;
         }
         const previous = content;
@@ -720,7 +729,7 @@
                 for (const file of files) {
                     if (!active || !owner) return;
                     try {
-                        if (/^image\/(png|jpeg|webp|gif)$/.test(file.type) && file.size <= 5 * 1024 * 1024) {
+                        if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
                             lines.push(await uploadImage(file));
                         } else {
                             const result = await uploadAttachment(file);

@@ -1309,6 +1309,67 @@ test('dropping a bitmap onto View appends it, stays in Quackers, and can undo', 
     await expect(page.getByText('Keep this text')).toBeVisible();
 });
 
+test('resizes a large photo and a PNG that would exceed storage limits', async ({ page, request }) => {
+    const path = '/photo-resize-demo';
+    expect((await request.put(pageUrl(path), { headers, data: { path, content: 'Photos', updatedAt: 1 } })).ok()).toBeTruthy();
+    await page.goto(path);
+    await signIn(page, OWNER_EMAIL);
+    const result = await page.evaluate(async () => {
+        const data = new DataTransfer();
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        const add = async (w, h, noisy, name) => {
+            canvas.width = w;
+            canvas.height = h;
+            if (noisy) {
+                const pixels = context.createImageData(w,h);
+                let seed = 12543;
+                for (let i = 0; i < pixels.data.length; i += 4) {
+                    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+                    pixels.data[i] = seed; pixels.data[i+1] = seed >>> 8;
+                    pixels.data[i+2] = seed >>> 16; pixels.data[i+3] = 255;
+                }
+                context.putImageData(pixels,0,0);
+            } else {
+                context.fillStyle = 'coral';
+                context.fillRect(0,0,w,h);
+            }
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .8));
+            data.items.add(new File([blob], name, { type: 'image/jpeg' }));
+        };
+        await add(5000, 4000, false, '20mp.jpg');
+        await add(2400, 2000, true, '4.8mp.jpg');
+        return !document.querySelector('.note-view').dispatchEvent(
+            new DragEvent('drop', { dataTransfer:data, bubbles:true, cancelable:true }));
+    });
+    expect(result).toBeTruthy();
+    const images = page.locator('.note-view img');
+    await expect(images).toHaveCount(2, { timeout: 20000 });
+    await expect.poll(() => images.evaluateAll(el => el.every(img => img.naturalWidth > 0))).toBeTruthy();
+    const dimensions = await images.evaluateAll(el => el.map(img => [img.naturalWidth, img.naturalHeight]));
+    expect(dimensions[0][0] * dimensions[0][1]).toBeLessThanOrEqual(16_000_000);
+    expect(dimensions[0][0] / dimensions[0][1]).toBeCloseTo(1.25);
+    expect(dimensions[1][0]).toBeLessThan(2400);
+    expect(dimensions[1][0] / dimensions[1][1]).toBeCloseTo(1.2);
+});
+
+test('empty and oversized audio drops have distinct explanations', async ({ page, request }) => {
+    const path = '/audio-size-demo';
+    expect((await request.put(pageUrl(path), { headers, data: { path, content: 'Keep the note', updatedAt: 1 } })).ok()).toBeTruthy();
+    await page.goto(path);
+    await signIn(page, OWNER_EMAIL);
+    const drop = size => page.evaluate(size => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(size)], 'Audio.mp3', { type:'audio/mpeg' }));
+        document.querySelector('.note-view').dispatchEvent(new DragEvent('drop', { dataTransfer:data, bubbles:true, cancelable:true }));
+    }, size);
+    await drop(0);
+    await expect(page.getByRole('alert')).toContainText('didn’t contain the file data');
+    await drop(21 * 1024 * 1024);
+    await expect(page.getByRole('alert')).toContainText('21.0 MiB');
+    await expect(page.getByText('Keep the note')).toBeVisible();
+});
+
 test('Gemini-style image drops render if reachable and keep the note intact if blocked', async ({ page, request }) => {
     const path = '/gemini-image-drop';
     expect((await request.put(pageUrl(path), { headers, data: { path, content: 'Keep this text', updatedAt: 1 } })).ok()).toBeTruthy();
