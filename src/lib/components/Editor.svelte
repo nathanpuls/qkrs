@@ -12,6 +12,7 @@
     import NoteAudio from './NoteAudio.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
 
+    import { loadHistory, pageHistory, storeHistory } from '$lib/page-history.js';
     export let path;
 
     let content = '';
@@ -47,6 +48,7 @@
     const storage = () => window.localStorage;
 
     $: if (active && loaded && owner) findRecovery(saved);
+    $: if (active && loaded && owner && editablePath) prepareHistory();
     $: draftConflict = recovery && recovery.base !== saved;
 
 
@@ -79,6 +81,98 @@
             flush().catch(() => {});
         };
     });
+
+    let timeline;
+    let opening;
+    let beforeEdit;
+    let historyDialog;
+    let preview;
+    let memoryOnly = false;
+
+    function prepareHistory() {
+        if (!opening) opening = loadHistory(path).catch(() => {
+            memoryOnly = true;
+        }).then(previous => {
+            timeline = pageHistory(content, previous);
+        });
+        return opening;
+    }
+
+    function persist() {
+        if (timeline && !memoryOnly) {
+            storeHistory(path, timeline.snapshot()).catch(() => { memoryOnly = true; });
+        }
+    }
+
+    function beforeInput(event) {
+        if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+            if (event.cancelable) {
+                event.preventDefault();
+                step(event.inputType === 'historyUndo' ? -1 : 1);
+            }
+            return;
+        }
+        beforeEdit = { start: editor.selectionStart, end: editor.selectionEnd, type: event.inputType };
+    }
+
+    function historyKey(event) {
+        if (!owner || !loaded || !editablePath || searchOpen || event.defaultPrevented ||
+            event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey) ||
+            event.key.toLowerCase() !== 'z' || document.querySelector('dialog[open], [role="dialog"]')) return;
+        if (event.target !== editor && event.target?.closest?.('input,textarea,select,[contenteditable],[role="textbox"]')) return;
+        event.preventDefault();
+        step(event.shiftKey ? 1 : -1);
+    }
+
+    async function step(delta) {
+        if (!editing) {
+            if (saving) {
+                try { await writePromise; } catch { return; }
+            }
+            if (saving || recovery || dirty || !active || !owner) return;
+            await prepareHistory();
+            if (!active || !owner || editing || saving || recovery || dirty) return;
+            timeline.record(content);
+            if (!timeline.entries[timeline.index + delta]) return;
+            await openEditor();
+        }
+        if (!editing || !owner || !timeline || saveConflict || !editor) return;
+        const target = timeline.move(delta);
+        if (target) applyEntry(target);
+    }
+
+    function applyEntry(target) {
+        completion = null;
+        beforeEdit = null;
+        content = target.text;
+        editor.value = content;
+        editor.focus({ preventScroll: true });
+        editor.setSelectionRange(target.caret, target.caret);
+        onInput(null, true);
+        completion = null;
+    }
+
+    async function showHistory() {
+        if (recovery || saveConflict || (!editing && saving)) return;
+        await prepareHistory();
+        if (!active || !owner || recovery || saveConflict) return;
+        timeline.record(content);
+        timeline.endGroup();
+        preview = timeline.snapshot();
+        preview.selected = Math.max(0, preview.index - 1);
+        await tick();
+        historyDialog?.showModal();
+    }
+
+    async function restorePreview() {
+        const target = preview.entries[preview.selected];
+        const base = preview.entries[preview.index].text;
+        historyDialog.close();
+        if (!editing) await openEditor();
+        if (!editing || !owner || !active || content !== base || saveConflict) return;
+        timeline.record(target.text, target.caret);
+        applyEntry(target);
+    }
 
     function findRecovery(current) {
         const draft = getDraft(storage, path);
@@ -126,6 +220,7 @@
         await openEditor();
         if (!editing) return;
         content = draft.content;
+        timeline.record(content);
         dirty = true;
         rememberDraft();
         await tick();
@@ -154,6 +249,11 @@
 
     async function openEditor() {
         if (!owner || !loaded || !editablePath || saving || recovery) return;
+        await prepareHistory();
+        if (!active || !owner || editing || saving || recovery) return;
+        timeline.record(content);
+        timeline.endGroup();
+        beforeEdit = null;
         editingBase = saved;
         editing = true;
         await tick();
@@ -250,7 +350,10 @@
         selected = 0;
     }
 
-    function onInput() {
+    function onInput(event, replay = false) {
+        if (event) content = event.currentTarget.value;
+        if (!replay) timeline.record(content, editor.selectionStart, event ? beforeEdit : null);
+        beforeEdit = null;
         dirty = true;
         problem = '';
         saveConflict = false;
@@ -264,6 +367,7 @@
     function flush() {
         clearTimeout(saveTimer);
         if (!dirty || !owner) return writePromise;
+        persist();
         const draft = content;
         const latest = saving ? pendingDraft : saved;
         if (draft === latest || (latest === null && draft === '')) {
@@ -533,6 +637,8 @@
     async function saveFromView(next, undo, task = false) {
         if (!owner || !loaded || !editablePath || editing || dirty || saving) return;
         const before = content;
+        if (!timeline) await prepareHistory();
+        if (!active || !owner || editing || dirty || saving || content !== before) return;
         if (undo && viewUndo?.after !== before) return;
         saving = true;
         problem = '';
@@ -544,6 +650,10 @@
             if (!active) return;
             content = saved ?? next;
             if (content !== next) return;
+            timeline.record(before);
+            if (undo && timeline.entries[timeline.index - 1]?.text === next) timeline.move(-1);
+            else timeline.record(next);
+            persist();
             viewUndo = undo || task ? null : { before, after: next };
             viewNotice = task ? '' : undo ? 'Previous page restored.' : 'Page replaced.';
         } catch {
@@ -566,7 +676,7 @@
     }
 </script>
 
-<svelte:window on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload} />
+<svelte:window on:keydown={historyKey} on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload} />
 
 <main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
     <div class="page-heading"><Breadcrumbs {path} /></div>
@@ -588,7 +698,7 @@
     {/if}
     {#if editing}
         <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
-            on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
+            on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
             on:blur={finishEditorFocus}></textarea>
         {#if choices.length && completion}
             <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
@@ -609,7 +719,31 @@
             on:pointercancel={taskPointerEnd} on:lostpointercapture={taskPointerEnd} on:keydown={taskKey}></div>
     {/if}
 
-<NotebookToolbar bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage && path !== '/'}
+    {#if owner && preview}
+        <dialog class="versions" bind:this={historyDialog} aria-label="Page history"
+            on:close={() => preview = null}>
+            <div class="version-row">
+                <strong>Page history</strong>
+                <button type="button" on:click={() => historyDialog.close()}>Close</button>
+            </div>
+            <p>{memoryOnly ? 'History is only available until you leave this page.' : 'Up to 20 previous edits in this browser.'}</p>
+            <select aria-label="Version" bind:value={preview.selected}>
+                {#each [...preview.entries].reverse() as entry, offset}
+                    {@const i = preview.entries.length - offset - 1}
+                    <option value={i}>{i === preview.index ? 'Current' : i < preview.index ? 'Earlier' : 'Redo'} · {new Date(entry.time).toLocaleString()} · {entry.text.slice(0, 40) || 'Empty page'}</option>
+                {/each}
+            </select>
+            <pre>{preview.entries[preview.selected].text || 'Empty page'}</pre>
+            <div class="version-row">
+                <button type="button" disabled={preview.selected === 0} on:click={() => preview.selected--}>Older</button>
+                <button type="button" disabled={preview.selected === preview.entries.length - 1} on:click={() => preview.selected++}>Newer</button>
+                <button type="button" disabled={preview.selected === preview.index || content !== preview.entries[preview.index].text || saveConflict}
+                    on:click={restorePreview}>Restore</button>
+            </div>
+        </dialog>
+    {/if}
+
+<NotebookToolbar historyAction={owner && loaded && editablePath ? showHistory : null} bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage && path !== '/'}
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
@@ -625,6 +759,16 @@
 </main>
 
 <style>
+    .versions { width: min(600px, 90vw); box-sizing: border-box; border: 0; border-radius: 14px; padding: 20px; font: inherit; }
+    .versions::backdrop { background: #0005; }
+    .versions p { font-size: 14px; color: #555; margin: 8px 0 14px; }
+    .versions pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; height: 40dvh; font: inherit; }
+    .versions select { width: 100%; }
+    .versions select, .versions button { font: inherit; font-size: 14px; border: 0; background: #f2f2f2; border-radius: 8px; padding: 8px; cursor: pointer; }
+    .version-row { display: flex; align-items: center; gap: 6px; }
+    .version-row :last-child { margin-left: auto; }
+    .version-row button:disabled { opacity: .45; cursor: default; }
+
     .draft-recovery { margin: 0 0 1rem; padding: .75rem; border: 1px solid #ddd; border-radius: .4rem; background: white; color: #171717; }
     .draft-recovery p { margin: 0 0 .5rem; }
     .draft-recovery textarea { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; min-height: 6rem; }

@@ -1,6 +1,6 @@
 <script>
     import { onMount, tick } from 'svelte';
-    import { Check, Copy, Link2, Pencil, QrCode, Search, X } from '@lucide/svelte';
+    import { Check, History, Copy, Link2, Pencil, QrCode, Search, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { pageHref } from '$lib/notes.js';
     import OwnerAccess from './OwnerAccess.svelte';
@@ -11,6 +11,7 @@
     export let ready = false;
     export let searchOpen = false;
     export let compact = false;
+    export let historyAction = null;
     export let edit = null;
     export let editing = false;
     export let editPending = false;
@@ -92,6 +93,7 @@
     const copyLink = () => copy(location.href, 'link');
 
     function onKey(event) {
+        if (event.target?.closest?.("dialog")) return;
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
         if (event.key === 'Escape') {
             if (qrOpen) qrOpen = false;
@@ -140,6 +142,9 @@
     <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><HomeIcon /></button>
     <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
     {/if}
+    {#if owner && historyAction}
+        <button type="button" on:pointerdown|preventDefault on:click={historyAction} title="Page history" aria-label="Page history"><History aria-hidden="true" /></button>
+    {/if}
     <div class:auth-hidden={compact} class="auth-slot">
         <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
     </div>
@@ -166,6 +171,10 @@
 {/if}
 
 <style>
+    @media (max-width: 440px) {
+        #bottomBar:has([aria-label="Page history"]) { gap: 0; }
+        #bottomBar:has([aria-label="Page history"]) :global(button) { width: min(12vw, 44px); min-width: 0; }
+    }
     #bottomBar .edit-control:disabled { visibility: hidden; }
     .auth-slot { display: contents; }
     .auth-hidden { display: none; }
