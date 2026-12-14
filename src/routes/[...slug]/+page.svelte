@@ -15,6 +15,6 @@
     {/key}
 {:else}
     {#key path}
-        <Editor {path} prepaintCinema={path === '/weenie'} createOnOpen={$page.state.createNote === true} />
+        <Editor {path} createOnOpen={$page.state.createNote === true} />
     {/key}
 {/if}
