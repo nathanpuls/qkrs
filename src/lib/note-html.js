@@ -52,6 +52,8 @@ function serialize(node, inline, allowLinks, depth = 0) {
         if (!src) return null;
         add('src', src);
         add('alt', attr('alt') ?? '');
+        const width = attr('width') ?? '';
+        if (/^[1-9]\d{0,3}$/.test(width) && Number(width) <= 8192) add('width', width);
         attrs.push(' loading="lazy" decoding="async" referrerpolicy="no-referrer"');
     } else if (tag === 'details' && attr('open') != null) {
         attrs.push(' open');
