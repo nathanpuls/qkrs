@@ -738,8 +738,13 @@ test('history restores both positions after delayed variable content expands', a
         });
     });
 
+    delayed.add('First');
     await page.goto('/first-history');
+    const expansion = page.locator('.note-variable[data-variable="firstexpansion"]');
+    await expect(expansion).toHaveAttribute('data-note-loading', '');
+    await expect(expansion).toHaveCSS('visibility', 'hidden');
     await expect(page.getByText('First expansion row 130', { exact: false })).toBeVisible();
+    delayed.delete('First');
     const link = page.getByRole('link', { name: 'Open second history note' });
     await link.evaluate(element => element.scrollIntoView({ block: 'center' }));
     const firstPosition = await page.evaluate(() => scrollY);
