@@ -3,6 +3,7 @@
     import { ArrowUpRight, GripVertical } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote, uploadImage } from '$lib/firebase.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
+    import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { getCompletion, newPageLinkChoices, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
@@ -672,6 +673,58 @@
         }
     }
 
+    let localDrag = false;
+    function imageDragOver(event) {
+        if (localDrag || !mayDropImage(event.dataTransfer)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = owner && loaded && editablePath && !uploading ? 'copy' : 'none';
+    }
+
+    async function imageDrop(event) {
+        if (localDrag || !mayDropImage(event.dataTransfer) || event.defaultPrevented) return;
+        const source = droppedImage(event.dataTransfer, document);
+        if (!source && editing && event.target === editor &&
+            ![...event.dataTransfer.types].some(type => type === 'Files' || type === 'text/uri-list' || type.toLowerCase() === 'downloadurl')) return;
+        // Never let an external file or link replace the Quackers tab.
+        event.preventDefault();
+        if (!owner || !loaded || !editablePath || uploading || saving || searchOpen || recovery) return;
+        if (!source) {
+            if ([...event.dataTransfer.types].some(type => type !== 'text/plain'))
+                problem = 'No image came through. Try Copy Image and paste in Edit, or drop a downloaded image file.';
+            return;
+        }
+        if (standaloneHtml(content)) {
+            problem = 'Image drops work on regular notes, not standalone HTML pages.';
+            return;
+        }
+        const previous = content;
+        const field = editing ? editor : null;
+        const start = field?.selectionStart ?? previous.length;
+        const end = field?.selectionEnd ?? start;
+        uploading = true;
+        problem = '';
+        try {
+            const imageFile = source.file ?? (source.data ? await (await fetch(source.data)).blob() : null);
+            const url = imageFile ? await uploadImage(imageFile) : await checkDroppedImage(source.url);
+            if (!active || !owner) return;
+            if (previous !== content || field !== (editing ? editor : null)) {
+                problem = 'The note changed before the image could be added. Drop it again.';
+                return;
+            }
+            const prefix = previous.slice(0, start), suffix = previous.slice(end);
+            const inserted = (prefix && !prefix.endsWith('\n') ? '\n' : '') + url +
+                (suffix && !suffix.startsWith('\n') ? '\n' : '');
+            const next = prefix + inserted + suffix;
+            const caret = start + inserted.length;
+            if (field) applyChange({ text: next, start: caret, end: caret });
+            else await saveFromView(next, false, 'image');
+        } catch (error) {
+            if (active) problem = error.code ? 'Could not upload the image. Check owner access and image storage.' : error.message;
+        } finally {
+            uploading = false;
+        }
+    }
+
     function viewPaste(event) {
         if (!owner || !loaded || !editablePath || editing || searchOpen || dirty || saving || event.defaultPrevented) return;
         if (event.composedPath().some(node => node instanceof Element &&
@@ -702,12 +755,14 @@
             if (undo && timeline.entries[timeline.index - 1]?.text === next) timeline.move(-1);
             else timeline.record(next);
             persist();
-            viewUndo = undo || task ? null : { before, after: next };
-            viewNotice = task ? '' : undo ? 'Previous page restored.' : 'Page replaced.';
+            const image = task === 'image';
+            viewUndo = undo || (task && !image) ? null : { before, after: next };
+            viewNotice = image ? 'Image added.' : task ? '' : undo ? 'Previous page restored.' : 'Page replaced.';
         } catch {
             if (!active) return;
             content = before;
-            problem = task === 'reorder' ? 'Could not reorder this checklist. Your page was not changed.' :
+            problem = task === 'image' ? 'Could not add the image. Your page was not changed.' :
+                task === 'reorder' ? 'Could not reorder this checklist. Your page was not changed.' :
                 task ? 'Could not update this checkbox. Your page was not changed.' :
                 undo ? 'Could not restore the previous page. Your current page was not changed.' :
                 'Could not replace the page. Your previous text was not changed.';
@@ -724,7 +779,9 @@
     }
 </script>
 
-<svelte:window on:keydown={historyKey} on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload} />
+<svelte:window on:keydown={historyKey} on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload}
+    on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
+    on:dragover={imageDragOver} on:drop={imageDrop} />
 
 <main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
     {#if path !== '/'}
@@ -746,8 +803,8 @@
             <button type="button" on:click={discardDraft}>{draftConflict ? 'Use saved version' : 'Discard draft'}</button>
         </aside>
     {/if}
+    {#if uploading && !viewNotice}<span class="paste-notice" role="status">Adding image…</span>{/if}
     {#if editing}
-        {#if uploading}<span class="paste-notice" role="status">Uploading image…</span>{/if}
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div class="edit-area" on:pointermove={trackPointer} on:pointerleave={() => { if (!drag) hovered = null; }}>
             <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}

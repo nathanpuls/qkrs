@@ -1278,6 +1278,60 @@ test('clipboard bitmap survives reload and direct URL splits prose at caret', as
     await expect(field).toHaveValue('A\nhttps://example.test/a.jpg?w=2\nplainB');
 });
 
+test('dropping a bitmap onto View appends it, stays in Quackers, and can undo', async ({ page, request }) => {
+    const path = '/image-drop';
+    expect((await request.put(pageUrl(path), { headers, data: { path, content: 'Keep this text', updatedAt: 1 } })).ok()).toBeTruthy();
+    await page.goto(path);
+    await signIn(page, OWNER_EMAIL);
+    await expect(page.getByText('Keep this text')).toBeVisible();
+    const handled = await page.evaluate(async () => {
+        const data = new DataTransfer();
+        const canvas = document.createElement('canvas');
+        canvas.width = 23;
+        const blob = await new Promise(resolve => canvas.toBlob(resolve));
+        data.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+        const send = type => !document.querySelector('.note-view').dispatchEvent(
+            new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+        return [send('dragover'), send('drop')];
+    });
+    expect(handled).toEqual([true, true]);
+    await expect(page).toHaveURL(path);
+    await expect(page.getByText('Keep this text')).toBeVisible();
+    await expect(page.getByText('Image added.')).toBeVisible();
+    const image = page.locator('.note-view img');
+    await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBe(23);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(image).toHaveCount(0);
+    await expect(page.getByText('Keep this text')).toBeVisible();
+});
+
+test('Gemini-style image drops render if reachable and keep the note intact if blocked', async ({ page, request }) => {
+    const path = '/gemini-image-drop';
+    expect((await request.put(pageUrl(path), { headers, data: { path, content: 'Keep this text', updatedAt: 1 } })).ok()).toBeTruthy();
+    const good = 'https://lh3.googleusercontent.com/rd-gg-dl/example_public=s1344-rw';
+    const bad = 'https://lh3.googleusercontent.com/rd-gg-dl/example_auth=s1344-rw';
+    await page.route('https://lh3.googleusercontent.com/rd-gg-dl/**', route =>
+        route.request().url() === good
+            ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="21" height="24"/>' })
+            : route.fulfill({ status: 403 }));
+    await page.goto(path);
+    await signIn(page, OWNER_EMAIL);
+    const send = (type, value) => page.evaluate(([type, value]) => {
+        const data = new DataTransfer();
+        data.setData(type, value);
+        return !document.querySelector('.note-view').dispatchEvent(
+            new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    }, [type, value]);
+    expect(await send('text/uri-list', bad)).toBe(true);
+    await expect(page.getByRole('alert')).toContainText('Quackers couldn’t open that image link');
+    await expect(page.getByText('Keep this text')).toBeVisible();
+    await expect(page.locator('.note-view img')).toHaveCount(0);
+    expect(await send('text/html', '<img src="' + good + '" onerror="alert(1)">')).toBe(true);
+    await expect(page.locator('.note-view img')).toHaveAttribute('src', good);
+    await expect(page.locator('.note-view img')).not.toHaveAttribute('onerror');
+    await expect(page).toHaveURL(path);
+});
+
 test('mobile keyboard dismissal and blur both save and return to View', async ({ browser, request }) => {
     const path = '/mobile-focus-demo';
     expect((await request.put(pageUrl(path), {
