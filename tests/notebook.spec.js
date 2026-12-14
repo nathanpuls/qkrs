@@ -90,6 +90,30 @@ test('leading blank lines stay visible in View without changing paragraph spacin
     expect(withBlanks.gap).toBe(base.gap);
 });
 
+test('an image width works in a regular Markdown note without stretching', async ({ page, request }) => {
+    const path = '/image-width-demo';
+    const content = 'A regular note\n\n<img src="/width-fixture.svg" width="320" height="70" alt="Wide example">';
+    expect((await request.put(pageUrl(path), {headers, data:{path, content, updatedAt:1}})).ok()).toBeTruthy();
+    await page.route('**/width-fixture.svg', route => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"/>'
+    }));
+    await page.setViewportSize({width:1000,height:700});
+    await page.goto(path);
+    const image = page.getByRole('img', {name:'Wide example'});
+    await expect(image).toHaveAttribute('width','320');
+    await expect(image).not.toHaveAttribute('height');
+    await expect(image).not.toHaveAttribute('onerror');
+    await expect.poll(() => image.evaluate(img => img.naturalWidth)).toBe(800);
+    const size = await image.boundingBox();
+    expect(size.width).toBe(320);
+    expect(size.height).toBe(160);
+    await page.setViewportSize({width:310,height:650});
+    await expect.poll(async () => (await image.boundingBox()).width).toBeLessThan(310);
+    const narrow = await image.boundingBox();
+    expect(narrow.width / narrow.height).toBeCloseTo(2);
+});
+
 test('line comments stay in Edit without appearing in View', async ({ page }) => {
     await page.goto('/line-comments-test');
     await signIn(page, OWNER_EMAIL);
