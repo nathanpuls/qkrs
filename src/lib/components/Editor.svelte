@@ -477,6 +477,18 @@
 
     function renderViewer(node, markup) {
         let cleanup = () => {};
+        function fitSingleImage() {
+            let part = node;
+            while (part) {
+                const children = Array.from(part.childNodes).filter(child =>
+                    child.nodeType === 1 || (child.nodeType === 3 && child.textContent.trim()));
+                part = children.length === 1 && children[0].nodeType === 1 ? children[0] : null;
+                if (!part?.matches('.note-variable[data-variable-block]')) break;
+            }
+            node.classList.toggle('fit-home-image', Boolean(part?.matches('img[data-note-image]')));
+        }
+        const imageObserver = path === '/' ? new MutationObserver(fitSingleImage) : null;
+        imageObserver?.observe(node, { childList: true, subtree: true });
         function update(markup) {
             cleanup();
             node.innerHTML = markup;
@@ -484,6 +496,7 @@
                 mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
             const stopVariables = setupVariables(node);
+            if (imageObserver) fitSingleImage();
             cleanup = () => { stopVariables(); players.forEach(component => unmount(component)); };
         }
         function pauseOtherTracks(event) {
@@ -509,6 +522,7 @@
         return { update, destroy: () => {
             window.removeEventListener('message', resizeNoteSnippet);
             node.removeEventListener('play', pauseOtherTracks, true);
+            imageObserver?.disconnect();
             cleanup();
             hideVariableSearch();
         } };
@@ -741,7 +755,7 @@
             srcdoc={isolatedDocument(content)}></iframe>
     {:else}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" class="note-view" class:image-home={path === '/'} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
+        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
     {/if}
 
     {#if owner && preview}
@@ -800,15 +814,16 @@
     .draft-recovery button + button { margin-left: .5rem; }
     .note-view { display: block; overflow-wrap: anywhere; }
     /* Let a single homepage image use the viewport above the fixed toolbar. */
-    #editorWrapper:has(> .image-home > :global(img[data-note-image]:only-child)) {
+    #editorWrapper:has(> :global(.fit-home-image)) {
         width: 100%; margin: 0 auto;
     }
-    #staticContentViewer.image-home:has(> :global(img[data-note-image]:only-child)) {
+    #staticContentViewer:global(.fit-home-image) {
         display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
         height: calc(100dvh - 65px - env(safe-area-inset-bottom));
         min-height: 0; margin: 0; padding: 4px 10px;
     }
-    .image-home > :global(img[data-note-image]:only-child) {
+    #staticContentViewer:global(.fit-home-image) :global(.note-variable[data-variable-block]) { display: contents; }
+    #staticContentViewer:global(.fit-home-image) :global(img[data-note-image]) {
         width: 100%; height: 100% !important; margin: 0 !important;
         object-fit: contain; object-position: center top;
     }
