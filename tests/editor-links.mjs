@@ -33,7 +33,8 @@ test('explicit notes win, path and query cannot replace the configured host', as
     const resolve = suffix => subdomainTarget(new URL('https://n.qk.rs' + suffix), 'n', key => pages.get(key) ?? null);
     assert.equal(await resolve('/whatever'), 'https://nathanpuls.com/whatever');
     assert.equal(await resolve('/a/b?x=1&x=%20'), 'https://nathanpuls.com/a/b?x=1&x=%20');
-    for (const path of ['/empty', '/exact', '/']) {
+    assert.equal(await resolve('/exact'), 'https://example.com/');
+    for (const path of ['/empty', '/']) {
         assert.equal(await resolve(path), 'https://qk.rs/n' + (path === '/' ? '' : path));
     }
     for (const path of ['//evil.test/path', '/%2f%2fevil.test', '/https://evil.test/?next=//evil.test', '/%5c%5cevil.test']) {
@@ -43,4 +44,20 @@ test('explicit notes win, path and query cannot replace the configured host', as
     assert.equal(await resolve('/abc'), 'http://example.org/base/abc');
     pages.set('/n', 'example.org/$\nnormal text');
     assert.equal(await resolve('/abc'), 'https://qk.rs/n/abc');
+});
+
+test('edge routing preserves dedicated hosts and sends only missing paths to templates', async () => {
+    const { handle } = await import('../workers/go-qkrs.js');
+    const notes = new Map([['/n', 'nathanpuls.com/$'], ['/n/page', 'A real page'], ['/n/link', 'example.org/go']]);
+    const run = async (host, path, method = 'GET') => {
+        const response = await handle(new Request('https://' + host + '.qk.rs' + path, { method }),
+            key => notes.get(key) ?? null, () => new Response(null));
+        return response.headers.get('location');
+    };
+    for (const host of ['x', 'note', 's', 't', 'other.host']) assert.equal(await run(host, '/a'), null);
+    assert.equal(await run('n', '/a', 'POST'), null);
+    assert.equal(await run('n', '/a/b?ref=x&ref=y'), 'https://nathanpuls.com/a/b?ref=x&ref=y');
+    assert.equal(await run('n', '/page'), 'https://qk.rs/n/page');
+    assert.equal(await run('n', '/link'), 'https://example.org/go');
+    assert.equal(await run('jobs', '/a?b=1'), 'https://qk.rs/jobs/a?b=1');
 });
