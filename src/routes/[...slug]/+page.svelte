@@ -15,6 +15,6 @@
     {/key}
 {:else}
     {#key path}
-        <Editor {path} />
+        <Editor {path} createOnOpen={$page.state.createNote === true} />
     {/key}
 {/if}
