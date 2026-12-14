@@ -330,7 +330,30 @@ export function landingLinks(markup) {
     return markup && readLinks(parseFragment(markup).childNodes) && cards.length >= 2 ? cards : null;
 }
 
-export function renderVariable(source, path) {
+
+const blockVariable = /^(?:\$|%24)([a-z][\w-]*)$/i;
+markdown.block.ruler.before('paragraph', 'note_variable_block', (state, start, _end, silent) => {
+    if (state.sCount[start] - state.blkIndent >= 4) return false;
+    const literal = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trimEnd();
+    const match = literal.match(blockVariable);
+    if (!match) return false;
+    if (!silent) {
+        const token = state.push('note_variable_block', 'div', 0);
+        token.content = literal;
+        token.meta = match[1].toLowerCase();
+        token.map = [start, start + 1];
+        state.line = start + 1;
+    }
+    return true;
+}, { alt: ['paragraph'] });
+markdown.renderer.rules.note_variable_block = (tokens, index) => {
+    const { content, meta } = tokens[index];
+    return '<div class="note-variable" data-variable="' + meta + '" data-variable-block>' +
+        escape(content) + '</div>\n';
+};
+
+export function renderVariable(source, path, block = false) {
+    if (block) return renderNote(source, path);
     return markdown.renderInline(withoutLineComments(source).text, { path });
 }
 
@@ -339,6 +362,7 @@ export function noteReferences(source) {
     const variables = new Set();
     if (!source || standaloneHtml(source)) return { tags, variables };
     for (const block of markdown.parse(withoutLineComments(source).text, {})) {
+        if (block.type === 'note_variable_block') variables.add(block.meta);
         for (const token of block.children ?? []) {
             if (token.type !== 'legacy_links') continue;
             for (const node of token.meta) {
