@@ -6,12 +6,11 @@
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
     import { getCompletion, newPageLinkChoices, normalizePath, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
-    import { cinemaVideo, isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
+    import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
     import { rowsFor, reorder } from '$lib/reorder.js';
     import { tokenPosition, sourceLinePositions } from '$lib/textarea-position.js';
-    import CinemaPlayer from './CinemaPlayer.svelte';
     import Breadcrumbs from './Breadcrumbs.svelte';
     import NoteAudio from './NoteAudio.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
@@ -19,7 +18,6 @@
     import { loadHistory, pageHistory, storeHistory } from '$lib/page-history.js';
     export let path;
     export let createOnOpen = false;
-    export let prepaintCinema = false;
     let createHandled = false;
 
     let content = '';
@@ -66,7 +64,6 @@
 
     $: editablePath = normalizePath(path) !== null;
     $: htmlPage = !editing && standaloneHtml(content);
-    $: cinemaId = !editing && cinemaVideo(content);
     $: rendered = !editing && !htmlPage ? renderNote(content, path, owner) : '';
     // Markdown consumes leading blank lines as syntax. Keep their visual height
     // in View without adding a content node (which would break single-image fit).
@@ -859,7 +856,7 @@
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
-<main id="editorWrapper" class:standalone={htmlPage} class:cinema-page={cinemaId || (prepaintCinema && !loaded && !problem && !editing)} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
+<main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
     {#if path !== '/'}
         <div class="page-heading"><Breadcrumbs {path} /></div>
     {/if}
@@ -920,8 +917,6 @@
                 {/each}
             </div>
         {/if}
-    {:else if cinemaId}
-        {#key cinemaId}<CinemaPlayer id={cinemaId} />{/key}
     {:else if htmlPage}
         <iframe title="Standalone HTML page" sandbox={path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
             srcdoc={isolatedDocument(content)}></iframe>
@@ -976,16 +971,6 @@
     .versions pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; height: 40dvh; font: inherit; }
     .versions select { width: 100%; }
     .versions select, .versions button { font: inherit; font-size: 14px; border: 0; background: #f2f2f2; border-radius: 8px; padding: 8px; cursor: pointer; }
-    :global(html:has(.cinema-page)), :global(body:has(.cinema-page)) { background: #000; }
-    :global(html:has(.cinema-page)) { scrollbar-gutter: auto; }
-    :global(body:has(.cinema-page)) { overflow: hidden; }
-    .cinema-page { height: calc(100dvh - var(--notebook-top)); display: flex; flex-direction: column; }
-    .cinema-page .page-heading { color: #fff; flex: none; }
-    .cinema-page[data-note-loading] :global(#bottomBar) { visibility: hidden; }
-    .cinema-page :global(#bottomBar) { color: #fff; }
-    .cinema-page :global(#bottomBar .overflow-panel) { color: var(--black); }
-    .cinema-page :global(#topSearchContainer) { z-index: 101; }
-
     .version-row { display: flex; align-items: center; gap: 6px; }
     .version-row :last-child { margin-left: auto; }
     .version-row button:disabled { opacity: .45; cursor: default; }
