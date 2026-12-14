@@ -5,7 +5,7 @@
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { getCompletion, newPageLinkChoices, normalizePath, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
+    import { getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
@@ -56,18 +56,19 @@
     $: if (!createOnOpen) createHandled = false;
     $: if (createOnOpen && active && loaded && owner && !createHandled) {
         createHandled = true;
-        if (!saved?.trim() && !recovery) openEditor();
+        if (!noteAppearance(saved ?? '').source.trim() && !recovery) openEditor();
     }
     $: if (active && loaded && owner && editablePath) prepareHistory();
     $: draftConflict = recovery && recovery.base !== saved;
 
 
     $: editablePath = normalizePath(path) !== null;
+    $: appearance = noteAppearance(content);
     $: htmlPage = !editing && standaloneHtml(content);
     $: rendered = !editing && !htmlPage ? renderNote(content, path, owner) : '';
     // Markdown consumes leading blank lines as syntax. Keep their visual height
     // in View without adding a content node (which would break single-image fit).
-    $: leadingLines = rendered.trim() ? (content.match(/^(?:[ \t]*\r?\n)*/)[0].match(/\n/g)?.length ?? 0) : 0;
+    $: leadingLines = rendered.trim() ? (appearance.source.match(/^(?:[ \t]*\r?\n)*/)[0].match(/\n/g)?.length ?? 0) : 0;
     $: if (!owner) editing = false;
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
     $: choices = findChoices(catalog, completion, path);
@@ -856,7 +857,7 @@
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
-<main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
+<main id="editorWrapper" class:standalone={htmlPage} class:dark-note={appearance.dark} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
     {#if path !== '/'}
         <div class="page-heading"><Breadcrumbs {path} /></div>
     {/if}
@@ -965,6 +966,15 @@
 </main>
 
 <style>
+    .dark-note #editor { background: var(--bg); color: var(--black); }
+    .dark-note .versions, .dark-note .draft-recovery, .dark-note .paste-notice,
+    .dark-note .suggestions, .dark-note .suggestions button { background: var(--search); color: var(--black); }
+    .dark-note .versions p, .dark-note :global(.task-done) { color: #bbb; }
+    .dark-note .versions select, .dark-note .versions button,
+    .dark-note .suggestions button.selected, .dark-note .suggestions button:hover { background: #333; color: #fff; }
+    .dark-note :global(.task-checkbox) { background: #111; border-color: #aaa; }
+    .dark-note :global(.variable-popover) { outline: 1px solid #404040; }
+
     .versions { width: min(600px, 90vw); box-sizing: border-box; border: 0; border-radius: 14px; padding: 20px; font: inherit; }
     .versions::backdrop { background: #0005; }
     .versions p { font-size: 14px; color: #555; margin: 8px 0 14px; }

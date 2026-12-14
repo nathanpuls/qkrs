@@ -1,5 +1,5 @@
 #bottomBar {
-  background: #fff !important;
+  background: var(--bottom-bar) !important;
 }
 
 #bottomBar {
@@ -68,6 +68,17 @@
   --bottom-bar: var(--white);
   --underline: var(--black);
 
+}
+
+:root:has(#editorWrapper.dark-note) {
+  color-scheme: dark;
+  background: #000;
+  --bg: #000;
+  --black: #fff;
+  --search: #171717;
+  --bottom-bar: #000;
+  --light-gray: #aaa;
+  --toolbar-more: #fff;
 }
 
 html {

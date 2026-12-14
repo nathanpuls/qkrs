@@ -2,7 +2,7 @@ import { attachmentId, attachmentPath } from './attachment.js';
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
-import { needsDocumentNavigation, readablePath } from './notes.js';
+import { needsDocumentNavigation, noteAppearance, readablePath } from './notes.js';
 import { installNoteHtml, noteAudioMarkup } from './note-html.js';
 
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
@@ -253,7 +253,7 @@ markdown.renderer.rules.legacy_links = (tokens, index, options, { path = '/' }) 
     tokens[index].meta.map(node => renderLegacyNode(node, path)).join('');
 
 export function standaloneHtml(source) {
-    const text = source.trimStart();
+    const text = noteAppearance(source).source.trimStart();
     if (!/^(?:<!doctype\s+html\s*>|<html(?:\s|>))/i.test(text)) return false;
     const document = parse(text, { sourceCodeLocationInfo: true });
     const html = document.childNodes.find(node => node.nodeName === 'html');
@@ -291,14 +291,17 @@ function keepFrameFragmentsLocal(source) {
 export function isolatedDocument(source) {
     // Put the policy before any user markup. The iframe also has an opaque origin.
     const policy = "default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
-    return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
-        keepFrameFragmentsLocal(source.trimStart().replace(/^<!doctype\s+html\s*>/i, ''));
+    const appearance = noteAppearance(source);
+    const theme = appearance.dark ? '<style>html,body{color-scheme:dark;background:#000;color:#fff}a{color:inherit}</style>' : '';
+    return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + theme +
+        keepFrameFragmentsLocal(appearance.source.trimStart().replace(/^<!doctype\s+html\s*>/i, ''));
 }
 
 const commentLine = /^[ \t]*\/\//m;
 
 function withoutLineComments(source) {
-    if (!commentLine.test(source)) return { text: source };
+    const { directiveLines } = noteAppearance(source);
+    if (!directiveLines.length && !commentLine.test(source)) return { text: source };
 
     const normalized = source.replace(/\r\n?/g, '\n');
     const blocks = [];
@@ -313,7 +316,7 @@ function withoutLineComments(source) {
     // Task controls still point to the original editable source lines.
     const sourceLines = [];
     normalized.split('\n').forEach((line, index) => {
-        if (commentLine.test(line) && !codeLines.has(index)) return;
+        if (directiveLines.includes(index) || (commentLine.test(line) && !codeLines.has(index))) return;
         visible.push(line);
         sourceLines.push(index);
     });

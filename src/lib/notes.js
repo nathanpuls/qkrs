@@ -1,3 +1,29 @@
+// A page directive is allowed on the first or last nonblank line, outside fenced code.
+export function noteAppearance(source) {
+    const unchanged = { dark: false, source, directiveLines: [] };
+    if (!/^ {0,3}@dark[ \t]*$/m.test(source)) return unchanged;
+    const lines = source.split(/\r\n|\n|\r/);
+    const first = lines.findIndex(line => line.trim());
+    const last = lines.findLastIndex(line => line.trim());
+    const isDark = line => /^ {0,3}@dark[ \t]*$/.test(line ?? '');
+    const directiveLines = [];
+    if (isDark(lines[first])) directiveLines.push(first);
+    if (last !== first && isDark(lines[last])) {
+        let fence = null;
+        for (let i = first; i < last; i++) {
+            const token = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
+            if (!token) continue;
+            if (fence) {
+                if (token[1][0] === fence[0] && token[1].length >= fence.length && !token[2].trim()) fence = null;
+            } else if (token[1][0] !== '`' || !token[2].includes('`')) fence = token[1];
+        }
+        if (!fence) directiveLines.push(last);
+    }
+    return directiveLines.length ? {
+        dark: true, source: lines.filter((_, i) => !directiveLines.includes(i)).join('\n'), directiveLines
+    } : unchanged;
+}
+
 export const MAX_NOTE_SIZE = 500_000;
 export const isAppPath = path => /^\/x(?:\/|$)/i.test(path);
 const appPages = new Set(['/x', '/x/about', '/x/shortcuts', '/x/home', '/x/pages', '/x/hashtags',
