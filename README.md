@@ -10,9 +10,15 @@ Search filters owner page paths and content as you type. Signed-out readers can 
 
 ## Images and subdomains
 
-A standalone direct image URL, including an Unsplash photo URL, embeds in View. Pasted raster data is decoded and saved as a static PNG (5 MiB input and output, 16 megapixels maximum). This uses the existing Realtime Database. The proposed `qkrsImages` rules require review before enabling uploads in production. The verified owner can create immutable records, and a public reader with the random image URL can read that image. Listing is denied. Removing a link leaves the image available for history. Base64 adds about one third to storage size.
+A standalone direct image URL, including an Unsplash photo URL, embeds in View. Pasted raster data is decoded and saved as a static PNG (5 MiB input and output, 16 megapixels maximum). This uses the existing Realtime Database. The `qkrsImages` rules protect production uploads. The verified owner can create immutable records, and a public reader with the random image URL can read that image. Listing is denied. Removing a link leaves the image available for history. Base64 adds about one third to storage size.
 
-The subdomain handler checks for an exact current or legacy note before applying a single-line template like `nathanpuls.com/$` in `/n`. An empty note counts as an exact match. A template applies only to incoming subdomain paths, leaving apex navigation available for editing. Confirm that the wildcard Worker forwards requests with the original hostname to this handler or uses the same resolver before rollout. A Worker that redirects directly to the apex bypasses the handler.
+The subdomain handler checks for an exact current or legacy note before applying a single-line template like `nathanpuls.com/$` in `/n`. An empty note counts as an exact match. A template applies only to incoming subdomain paths, leaving apex navigation available for editing. The `go-qkrs` Worker and Pages use the same resolver. A single URL in an exact note redirects directly. Prose or an empty note opens the canonical page.
+
+### Wildcard Worker
+
+Cloudflare runs `workers/go-qkrs.js` separately from the Pages deployment. The route `*.qk.rs/*` points to `go-qkrs`. A more specific `*.qk.rs/` route disables Worker execution at bare roots so the original root rule can send requests to the existing trailing-hyphen endpoint. The Worker passes requests for dedicated hosts (`note`, `s`, `t`, `x`) through to their origins. Keep this list in sync when adding dedicated hosts.
+
+Build the classic Worker with `npx esbuild workers/go-qkrs.js --bundle --format=iife --target=es2022 --outfile=build/go-qkrs.js`. Run `node --test tests/editor-links.mjs` before updating the separate Worker. Keep its workers.dev endpoint enabled for the original root rule.
 
 ## Local verification
 
