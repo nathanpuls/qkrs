@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('breadcrumb slashes sit against adjacent labels and parent links still work', async ({ page }) => {
+test('breadcrumb slashes have breathing room and parent links still work', async ({ page }) => {
     await page.goto('/x/shortcuts');
     const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
     const home = crumbs.getByRole('link', { name: 'qk.rs', exact: true });
@@ -11,7 +11,7 @@ test('breadcrumb slashes sit against adjacent labels and parent links still work
         const boxes = [...nav.children].map(child => child.getBoundingClientRect());
         return boxes.slice(1).map((box, i) => box.left - boxes[i].right);
     });
-    expect(gaps).toEqual([0, 0, 0, 0]);
+    expect(gaps).toEqual([8, 8, 8, 8]);
     await parent.click();
     await expect(page).toHaveURL('/x');
 });
