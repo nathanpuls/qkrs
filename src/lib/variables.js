@@ -197,7 +197,6 @@ export function setupVariables(container) {
         const name = element.dataset.variable;
         if (ancestry.has(name) || ancestry.size >= 12) return;
         const nextAncestry = new Set([...ancestry, name]);
-        const literal = element.textContent;
         // Variable expansions can change the note's height after its source arrives.
         element.setAttribute('data-note-loading', '');
         const ready = () => {
@@ -208,8 +207,11 @@ export function setupVariables(container) {
         const unsubscribe = listenToNote('/' + name, content => {
             descendants.forEach(stop => stop?.());
             descendants = [];
-            if (!content?.trim()) {
-                element.textContent = emptyText ?? literal;
+            const blank = !content?.trim();
+            // Keep listening so a previously blank variable appears if it is filled later.
+            element.hidden = blank && emptyText === undefined;
+            if (blank) {
+                element.textContent = emptyText ?? '';
             } else if (standaloneHtml(content)) {
                 element.textContent = content;
             } else {

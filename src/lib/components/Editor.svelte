@@ -498,7 +498,8 @@
             let part = node;
             while (part) {
                 const children = Array.from(part.childNodes).filter(child =>
-                    child.nodeType === 1 || (child.nodeType === 3 && child.textContent.trim()));
+                    (child.nodeType === 1 && !child.matches('.note-variable[hidden]')) ||
+                    (child.nodeType === 3 && child.textContent.trim()));
                 part = children.length === 1 && children[0].nodeType === 1 ? children[0] : null;
                 if (!part?.matches('.note-variable[data-variable-block]')) break;
             }
@@ -1046,7 +1047,7 @@
         height: calc(100dvh - 65px - env(safe-area-inset-bottom));
         min-height: 0; margin: 0; padding: calc(4px + var(--leading-lines, 0) * 1lh) 10px 4px;
     }
-    #staticContentViewer:global(.fit-home-image) :global(.note-variable[data-variable-block]) { display: contents; }
+    #staticContentViewer:global(.fit-home-image) :global(.note-variable[data-variable-block]:not([hidden])) { display: contents; }
     #staticContentViewer:global(.fit-home-image) :global(img[data-note-image]) {
         width: min(100%, var(--variable-image-width, 100%)); height: 100% !important; margin: 0 !important;
         justify-self: center; object-fit: contain; object-position: center top;
