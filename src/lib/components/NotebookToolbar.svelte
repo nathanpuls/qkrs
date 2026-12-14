@@ -207,6 +207,7 @@
         event.preventDefault();
         shortcuts[event.key]();
     }
+    const searchLabel = path => path === '/' ? 'Home' : (path?.replace(/^\//, '') ?? '');
 </script>
 
 <svelte:window on:click={dismissPanels} on:keydown={onKey} />
@@ -224,12 +225,12 @@
                 {#each matches as result, index (result.path)}
                     <a href={pageHref(result.path)} class:keyboard-active={index === activeResult}
                         data-sveltekit-reload={needsDocumentNavigation(pageHref(result.path)) ? '' : undefined}
-                        on:click={closeSearch}>{result.path}</a>
+                        on:click={closeSearch}>{searchLabel(result.path)}</a>
                 {:else}
                     <p role="status">{loading ? 'Searching…' : 'No matches'}</p>
                 {/each}
             </nav>
-            <span class="search-announcement" aria-live="polite">{matches[activeResult]?.path ?? ''}</span>
+            <span class="search-announcement" aria-live="polite">{searchLabel(matches[activeResult]?.path)}</span>
         {/if}
     </form>
 {/if}
@@ -310,8 +311,9 @@
 {/if}
 
 <style>
+    #topSearchContainer:has(.matches) { border-radius: 4px 4px 0 0; }
     .matches { position: absolute; top: 100%; left: 0; width: 100%; max-height: 55vh; overflow: auto;
-        background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 8px; }
+        background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 0 0 4px 4px; }
     .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; }
     .matches p { margin: 0; padding: .6rem 1rem; }
     .matches a:hover, .matches a:focus, .matches a.keyboard-active { background: #8882; }
