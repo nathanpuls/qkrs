@@ -403,14 +403,15 @@
     }
     #bottomBar .overflow-panel :global(button:hover) { background: #8882 !important; border-radius: 6px; }
     #bottomBar .overflow-panel :global(button:focus-visible) { outline: 2px solid currentColor !important; outline-offset: -2px; }
-    #bottomBar .toolbar-overflow > button :global(svg) { color: #8e8e93; }
+    #bottomBar .toolbar-overflow > button :global(svg) { color: var(--toolbar-more, #8e8e93); }
+    :global(.dark-note) .overflow-panel { border: 1px solid #444; }
     #bottomBar .toolbar-overflow > button:focus-visible { outline: none !important; }
     #bottomBar .overflow-panel :global([role="alert"]) { font-size: .8rem; padding: 6px 12px; max-width: 230px; }
 
     .compact { grid-area: 1 / 2; position: relative; align-self: center; padding-inline-end: 10px; }
     .compact button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
     .compact .copy-notice { top: 100%; bottom: auto; right: 0; z-index: 1; white-space: nowrap; }
-    .copy-notice { position: absolute; bottom: 100%; padding: 5px 10px; background: white; }
+    .copy-notice { position: absolute; bottom: 100%; padding: 5px 10px; background: var(--search); }
     .qr-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0008; }
     .qr { display: grid; padding: 16px; border-radius: 8px; background: white; max-width: calc(100vw - 40px); }
     .qr-close {

@@ -439,7 +439,7 @@ test('styled or scripted snippets preview together without affecting the note', 
     await expect(note.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
     const preview = note.frameLocator('iframe');
     await expect(preview.locator('output')).toHaveCSS('color', 'rgb(1, 2, 3)');
-    await preview.getByRole('button', { name: 'Try it' }).click();
+    await preview.getByRole('button', { name: 'Mark task complete' }).click();
     await expect(preview.locator('output')).toHaveText('Clicked');
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
@@ -1968,4 +1968,40 @@ test('page history groups typing, survives reload, previews without writing and 
     await expect(source).toHaveValue('alpha');
     await source.press('Meta+z');
     await expect(source).toHaveValue('gamma');
+});
+
+
+test('a dark note themes the page, toolbar, breadcrumbs and search but not other notes', async ({ page, request }) => {
+    const path = '/dark-fixture';
+    const content = '# After hours\n\n[Back to light](/flat)\n\n- [ ] Try it\n\n@dark';
+    expect((await request.put(pageUrl(path), {headers, data:{path, content, updatedAt:1}})).ok()).toBeTruthy();
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({width, height:720});
+        await page.goto(path);
+        const view = page.locator('#staticContentViewer');
+        await expect(view.getByRole('heading', { name: 'After hours' })).toBeVisible();
+        await expect(view).not.toContainText('@dark');
+        await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+        await expect(view).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(page.getByRole('navigation', {name:'Breadcrumbs'})).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(page.locator('#bottomBar')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+        await expect(page.getByRole('button', {name:'More options'}).locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await page.getByRole('button', {name:'Search',exact:true}).click();
+        await expect(page.getByRole('textbox', {name:'Page name'})).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(page.locator('#topSearchContainer')).toHaveCSS('background-color', 'rgb(23, 23, 23)');
+        await page.getByRole('button', {name:'Close search'}).click();
+        await view.getByRole('link', {name:'Back to light'}).click();
+        await expect(page).toHaveURL('/flat');
+        await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    }
+    await page.goto(path);
+    await signIn(page, OWNER_EMAIL);
+    const task = page.getByRole('checkbox', { name: 'Mark task complete' });
+    await expect(task).toBeVisible();
+    await task.click();
+    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(content.replace('[ ]','[x]'));
+    await page.getByRole('button', {name:'Edit',exact:true}).click();
+    const source = page.getByRole('textbox', {name:'Page source'});
+    await expect(source).toHaveValue(content.replace('[ ]','[x]'));
+    await expect(source).toHaveCSS('color', 'rgb(255, 255, 255)');
 });

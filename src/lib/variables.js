@@ -1,4 +1,4 @@
-import { pageHref, normalizePath } from './notes.js';
+import { pageHref, normalizePath, noteAppearance } from './notes.js';
 import { listenToNote } from './firebase.js';
 import { renderVariable, standaloneHtml } from './render-note.js';
 
@@ -207,7 +207,7 @@ export function setupVariables(container) {
         const unsubscribe = listenToNote('/' + name, content => {
             descendants.forEach(stop => stop?.());
             descendants = [];
-            const blank = !content?.trim();
+            const blank = !noteAppearance(content ?? '').source.trim();
             // Keep listening so a previously blank variable appears if it is filled later.
             element.hidden = blank && emptyText === undefined;
             if (blank) {
