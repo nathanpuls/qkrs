@@ -95,6 +95,13 @@
 
     function onKey(event) {
         if (event.target?.closest?.("dialog")) return;
+        if (!event.defaultPrevented && !event.isComposing && !event.repeat &&
+            event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey &&
+            event.code === 'KeyH' && owner && historyAction) {
+            event.preventDefault();
+            historyAction();
+            return;
+        }
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
         if (event.key === 'Escape') {
             if (qrOpen) qrOpen = false;
@@ -115,7 +122,6 @@
             h: () => goto('/'), q: () => qrOpen = true
         };
         if (edit) shortcuts.e = requestEdit;
-        if (owner && historyAction) shortcuts.H = historyAction;
         if (!Object.hasOwn(shortcuts, event.key)) return;
         event.preventDefault();
         shortcuts[event.key]();
