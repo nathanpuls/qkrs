@@ -611,7 +611,9 @@
         const y = event.pageY;
         if (!drag) {
             if (event.pointerType === 'touch') return;
-            hovered = markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3);
+            hovered = event.target.closest('.edit-gutter, .edit-grip')
+                ? markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3)
+                : null;
             return;
         }
         const peers = markers.filter(row => row.parent === drag.from.parent);
@@ -842,6 +844,10 @@
             <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
                 on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
                 on:blur={finishEditorFocus}></textarea>
+            {#if markers.length}
+                <div class="edit-gutter" aria-hidden="true" style:top={(markers[0].top - 3) + 'px'}
+                    style:height={(markers.at(-1).top + markers.at(-1).height - markers[0].top) + 'px'}></div>
+            {/if}
             {#if hovered}
                 <button class="edit-grip" aria-label="Drag line" type="button"
                     style:top={hovered.top + 'px'} on:pointerdown|preventDefault={startDrag}
@@ -994,7 +1000,9 @@
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
-    .edit-grip, .drop-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 13px); }
+    .edit-gutter, .edit-grip { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 24px); }
+    .edit-gutter { width: 24px; }
+    .drop-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 13px); }
     .edit-grip { display: grid; place-items: center; width: 24px; height: 1.3em; font-size: var(--font-size);
         border: 0; padding: 0; background: transparent; color: #777; cursor: grab; touch-action: none; }
     .drop-line { width: var(--notebook-width); border-top: 2px solid currentColor; pointer-events: none; font-size: var(--font-size); }
