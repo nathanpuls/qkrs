@@ -1187,8 +1187,8 @@ test('only edit mode supports hover drag and keyboard moves, selection and histo
     const height = await field.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
     const y = box.y + 10 + height / 2;
     await page.mouse.move(box.x + 50, y);
-    await expect(grip).toBeVisible();
-    await page.mouse.move(box.x + 50, y + height);
+    await expect(grip).toHaveCount(0);
+    await page.mouse.move(box.x - 12, y + height);
     await grip.hover();
     await page.mouse.down();
     await page.mouse.move(box.x + 50, y + 3 * height, {steps: 5});
@@ -1210,7 +1210,11 @@ test('drag reorders plain domain lines without bullets', async ({ page }) => {
     const box = await editor.boundingBox();
     const height = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
     const y = box.y + 10 + height / 2;
+    await page.mouse.move(box.x - 12, y + 2 * height);
+    await expect(grip).toBeVisible();
     await page.mouse.move(box.x + 46, y + 2 * height);
+    await expect(grip).toHaveCount(0);
+    await page.mouse.move(box.x - 12, y + 2 * height);
     await expect(grip).toBeVisible();
     await grip.hover();
     await page.mouse.down();
