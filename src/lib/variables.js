@@ -61,14 +61,11 @@ export function setupVariables(container) {
             panel.setAttribute('role', 'region');
             const label = trigger.firstChild.textContent.trim();
             panel.setAttribute('aria-label', label);
-            const header = document.createElement('div');
-            header.className = 'variable-popover-header';
             const pageLink = document.createElement('a');
             pageLink.className = 'variable-popover-link';
             pageLink.href = pageHref('/' + name);
             pageLink.setAttribute('aria-label', 'Open ' + label + ' page');
             pageLink.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
-            header.append(pageLink);
             const body = document.createElement('div');
             body.className = 'variable-popover-body';
             body.dataset.variable = name;
@@ -78,7 +75,7 @@ export function setupVariables(container) {
                 body.style.setProperty('--preview-image-width', imageWidth + 'px');
             }
             body.setAttribute('data-variable-block', '');
-            panel.append(header, body);
+            panel.append(pageLink, body);
             trigger.setAttribute('popovertarget', panel.id);
             trigger.setAttribute('aria-controls', panel.id);
             container.append(panel);
@@ -142,12 +139,14 @@ export function setupVariables(container) {
                 const gap = 6;
                 const width = document.documentElement.clientWidth;
                 const height = document.documentElement.clientHeight;
-                const x = Math.max(gap, Math.min(anchor.left, width - panel.offsetWidth - gap));
+                // The page link hangs off the corner, so keep it inside the viewport too.
+                const corner = 12;
+                const x = Math.max(gap, Math.min(anchor.left, width - panel.offsetWidth - gap - corner));
                 const below = height - anchor.bottom;
                 const y = below < panel.offsetHeight + gap && anchor.top > below
                     ? anchor.top - panel.offsetHeight - gap : anchor.bottom + gap;
                 panel.style.left = x + 'px';
-                panel.style.top = Math.max(gap, Math.min(y, height - panel.offsetHeight - gap)) + 'px';
+                panel.style.top = Math.max(gap + corner, Math.min(y, height - panel.offsetHeight - gap)) + 'px';
             };
             const observer = new ResizeObserver(position);
             const stopOpen = () => {

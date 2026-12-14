@@ -989,9 +989,9 @@
     .note-view :global(.variable-popover) {
         --preview-height: min(75dvh, calc(100dvh - 16px));
         position: fixed; inset: auto; margin: 0; box-sizing: border-box;
-        width: max-content; min-width: min(8rem, calc(100vw - 16px));
-        max-width: min(30rem, calc(100vw - 16px));
-        max-height: var(--preview-height); overflow: hidden; overflow-wrap: anywhere;
+        width: max-content; min-width: min(8rem, calc(100vw - 24px));
+        max-width: min(30rem, calc(100vw - 24px));
+        max-height: var(--preview-height); overflow: visible; overflow-wrap: anywhere;
         font: inherit; color: var(--black); background: var(--bg);
         padding: 0; border: 0; border-radius: 10px; box-shadow: 0 3px 12px #0003;
     }
@@ -999,22 +999,20 @@
         display: flex; flex-direction: column;
     }
     .note-view :global(.variable-popover:not([data-preview-ready])) { visibility: hidden; }
-    .note-view :global(.variable-popover-header) {
-        flex: none; height: 38px; display: flex; justify-content: flex-end;
-        align-items: center; padding: 0 8px;
-    }
     .note-view :global(.variable-popover-link) {
-        display: grid; place-items: center; width: 30px; height: 30px;
-        color: inherit; text-decoration: none;
+        position: absolute; top: -12px; right: -12px; z-index: 1;
+        display: grid; place-items: center; width: 24px; height: 24px;
+        color: #111; background: #fff; border-radius: 50%;
+        box-shadow: 0 1px 5px #0002; text-decoration: none;
     }
     .note-view :global(.variable-popover-body) {
         min-height: 0; overflow: auto; overscroll-behavior: contain;
-        padding: 0 12px 12px;
+        padding: 8px 12px 10px; border-radius: inherit;
     }
     .note-view :global(.variable-popover-body > :first-child) { margin-top: 0; }
     .note-view :global(.variable-popover-body > :last-child) { margin-bottom: 0; }
     .note-view :global(.variable-popover-body > img[data-note-image]:only-child) {
-        max-height: max(1px, calc(var(--preview-height) - 52px));
+        max-height: max(1px, calc(var(--preview-height) - 18px));
         width: auto; object-fit: contain; margin: 0 auto !important;
     }
 
