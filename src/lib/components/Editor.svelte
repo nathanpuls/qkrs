@@ -8,7 +8,7 @@
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
     import { rowsFor, reorder } from '$lib/reorder.js';
-    import { tokenPosition, listPositions } from '$lib/textarea-position.js';
+    import { tokenPosition, sourceLinePositions } from '$lib/textarea-position.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
     import NoteAudio from './NoteAudio.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
@@ -597,22 +597,24 @@
     let uploading = false;
 
     function positionMarkers() {
-        markers = editor ? listPositions(editor, rowsFor(editor.value).filter(row => row.list)) : [];
+        // Plain top-level lines can move just like list items. Keep continuation
+        // lines attached to their parent rather than tearing a list item apart.
+        markers = editor ? sourceLinePositions(editor,
+            rowsFor(editor.value).filter(row => row.value.trim() && (row.list || !row.parent))) : [];
         hovered = null;
         drag = null;
     }
 
     function trackPointer(event) {
         const y = event.pageY;
-        const height = parseFloat(getComputedStyle(editor).lineHeight);
         if (!drag) {
             if (event.pointerType === 'touch') return;
-            hovered = markers.find(row => y >= row.top - 3 && y < row.top + height - 3);
+            hovered = markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3);
             return;
         }
         const peers = markers.filter(row => row.parent === drag.from.parent);
-        drag.to = peers.reduce((nearest, row) =>
-            Math.abs(row.top + height / 2 - y) < Math.abs(nearest.top + height / 2 - y) ? row : nearest, drag.from);
+        const distance = row => Math.max(row.top - 3 - y, y - (row.top + row.height - 3), 0);
+        drag.to = peers.reduce((nearest, row) => distance(row) < distance(nearest) ? row : nearest, drag.from);
     }
 
     function startDrag(event) {
@@ -752,14 +754,14 @@
                 on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
                 on:blur={finishEditorFocus}></textarea>
             {#if hovered}
-                <button class="edit-grip" aria-label="Drag list item" type="button"
+                <button class="edit-grip" aria-label="Drag line" type="button"
                     style:top={hovered.top + 'px'} on:pointerdown|preventDefault={startDrag}
                     on:pointerup={finishDrag} on:lostpointercapture={() => drag = null}>
                     <GripVertical size={16} />
                 </button>
             {/if}
             {#if drag && drag.to !== drag.from}
-                <span class="drop-line" style:top={drag.to.top + 'px'} class:after={drag.to.index > drag.from.index}></span>
+                <span class="drop-line" style:top={(drag.to.top + (drag.to.index > drag.from.index ? drag.to.height : 0)) + 'px'}></span>
             {/if}
         </div>
         {#if variableTarget}
@@ -908,7 +910,6 @@
     .edit-grip { display: grid; place-items: center; width: 24px; height: 1.3em; font-size: var(--font-size);
         border: 0; padding: 0; background: transparent; color: #777; cursor: grab; touch-action: none; }
     .drop-line { width: var(--notebook-width); border-top: 2px solid currentColor; pointer-events: none; font-size: var(--font-size); }
-    .drop-line.after { margin-top: 1.4em; }
     .note-view :global(.task-checkbox) {
         appearance: none; position: relative; display: inline-block; box-sizing: border-box;
         width: 1em; height: 1em; margin: 0 .36em 0 0; vertical-align: -.1em;
