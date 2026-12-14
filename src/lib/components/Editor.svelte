@@ -774,6 +774,7 @@
     .draft-recovery textarea { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; min-height: 6rem; }
     .draft-recovery button + button { margin-left: .5rem; }
     .note-view { display: block; overflow-wrap: anywhere; }
+    .note-view :global(.note-variable[data-note-loading]) { visibility: hidden; }
     .note-view > :global(p) { margin: 0; }
     .note-view > :global(p + p) { margin-top: 1.5em; }
     .note-view :global(pre) { white-space: pre-wrap; }
