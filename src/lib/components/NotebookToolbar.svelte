@@ -334,10 +334,16 @@
 {/if}
 
 <style>
-    #topSearchContainer { border: 1px solid #a7a7a7; }
-    #topSearchContainer:has(.matches) { border-radius: 4px 4px 0 0; }
-    .matches { position: absolute; top: calc(100% + 1px); max-height: 55vh; overflow: auto;
-        background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 0 0 4px 4px;
+    #topSearchContainer {
+        --search-radius: 12px;
+        border: 1px solid #a7a7a7; border-radius: var(--search-radius);
+    }
+    #topSearchContainer:has(.matches) {
+        border-radius: var(--search-radius) var(--search-radius) 0 0; border-bottom: 0;
+        box-shadow: none; filter: drop-shadow(0 2px 5px #0002);
+    }
+    .matches { position: absolute; top: 100%; max-height: 55vh; overflow: auto;
+        background: var(--search); border-radius: 0 0 var(--search-radius) var(--search-radius);
         box-sizing: border-box; left: -1px; width: calc(100% + 2px); border: 1px solid #a7a7a7; border-top: 0; }
     .matches { scrollbar-width: thin; scrollbar-color: var(--black, #222) transparent; }
     @supports not (scrollbar-width: thin) {
