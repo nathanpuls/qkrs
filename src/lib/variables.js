@@ -209,7 +209,8 @@ export function setupVariables(container) {
             } else if (standaloneHtml(content)) {
                 element.textContent = content;
             } else {
-                element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'));
+                element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'),
+                    element.hasAttribute('data-variable-width'));
                 descendants = [...element.querySelectorAll('.note-variable')].map(child => hydrate(child, nextAncestry));
             }
             descendants.push(...oldChildren(element), ...attachPopovers(element, nextAncestry));

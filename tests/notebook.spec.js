@@ -114,6 +114,33 @@ test('an image width works in a regular Markdown note without stretching', async
     expect(narrow.width / narrow.height).toBeCloseTo(2);
 });
 
+test('variable image widths only change that instance and leave other media intact', async ({ page, request }) => {
+    const png = 'http://127.0.0.1:5173/var-width.svg';
+    const notes = {
+        '/var-width-demo': '$var-width-pic:200\n\n$var-width-pic:320\n\nInline $var-width-image:110 next.',
+        '/var-width-pic': '<img src="/var-width.svg" width="120" alt="Test image">\n\nhttps://example.test/track.mp3',
+        '/var-width-image': png
+    };
+    for (const [path,content] of Object.entries(notes)) {
+        expect((await request.put(pageUrl(path), {headers, data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    await page.route('**/var-width.svg', route => route.fulfill({contentType:'image/svg+xml',
+        body:'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="450"/>'}));
+    await page.goto('/var-width-demo');
+    for (const width of [200,320,110]) {
+        const image = page.locator('[data-variable-width="' + width + '"] img');
+        await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBe(900);
+        const bounds = await image.boundingBox();
+        expect(bounds.width).toBe(width);
+        expect(bounds.height).toBe(width / 2);
+    }
+    await expect(page.locator('[data-variable-width] audio')).toHaveCount(2);
+    await page.goto('/var-width-pic');
+    const original = page.getByRole('img', {name:'Test image'});
+    await expect(original).toHaveAttribute('width','120');
+    expect((await original.boundingBox()).width).toBe(120);
+});
+
 test('line comments stay in Edit without appearing in View', async ({ page }) => {
     await page.goto('/line-comments-test');
     await signIn(page, OWNER_EMAIL);

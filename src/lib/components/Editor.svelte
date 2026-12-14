@@ -1014,9 +1014,10 @@
     }
     #staticContentViewer:global(.fit-home-image) :global(.note-variable[data-variable-block]) { display: contents; }
     #staticContentViewer:global(.fit-home-image) :global(img[data-note-image]) {
-        width: 100%; height: 100% !important; margin: 0 !important;
-        object-fit: contain; object-position: center top;
+        width: min(100%, var(--variable-image-width, 100%)); height: 100% !important; margin: 0 !important;
+        justify-self: center; object-fit: contain; object-position: center top;
     }
+    .note-view :global(.note-variable[data-variable-width] img) { width: var(--variable-image-width); height: auto; }
     .note-view :global(.note-variable[data-note-loading]) { visibility: hidden; }
     .note-view > :global(p) { margin: 0; }
     .note-view > :global(p + p) { margin-top: 1.5em; }

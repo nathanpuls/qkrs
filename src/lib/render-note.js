@@ -77,11 +77,14 @@ markdown.block.ruler.before('paragraph', 'standalone_media', (state, start, _end
     return true;
 }, { alt: ['paragraph'] });
 
+function noteImageMarkup(src, inline = false) {
+    return '<img data-note-image src="' + escape(src) + '" alt="Embedded image" loading="lazy" decoding="async" referrerpolicy="no-referrer"' +
+        (inline ? '' : ' style="display:block;max-width:100%;height:auto;margin:0.75em 0"') + '>';
+}
+
 markdown.renderer.rules.standalone_media = (tokens, index) => {
     const media = tokens[index].meta;
-    if (media.kind === 'image') {
-        return '<img data-note-image src="' + escape(media.src) + '" alt="Embedded image" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="display:block;max-width:100%;height:auto;margin:0.75em 0">\n';
-    }
+    if (media.kind === 'image') return noteImageMarkup(media.src) + '\n';
     if (media.kind === 'audio') return noteAudioMarkup(media.src) + '\n';
     return '<iframe title="YouTube video" src="https://www.youtube-nocookie.com/embed/' + media.id +
         '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';
@@ -102,7 +105,11 @@ markdown.inline.ruler.before('escape', 'literal_link', (state, silent) => {
 });
 markdown.renderer.rules.literal_link = (tokens, i) => escape(tokens[i].content);
 
-const variablePattern = () => /(?<![\w/$])(\$\$|\$|%24)([A-Za-z][\w-]*)/g;
+const variablePattern = () => /(?<![\w/$])(\$\$|\$|%24)([A-Za-z][\w-]*)(?::([1-9]\d{0,3})(?![\w-]|\.\d))?/g;
+const imageWidth = width => /^[1-9]\d{0,3}$/.test(width ?? '') && Number(width) <= 8192;
+const widthAttributes = width => imageWidth(width)
+    ? ' data-variable-width="' + width + '" style="--variable-image-width:' + width + 'px"'
+    : '';
 const tagHref = /^\/x\/hashtag\/\?tag=([a-z0-9_-]+)$/;
 export const templatePattern = () => /(?:\$|%24)(?![\w-])/gi;
 
@@ -140,14 +147,17 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
 function renderLegacyNode(node, path) {
     if (node.nodeName === '#text') {
         const text = escape(node.value);
-        return text.replace(variablePattern(), (literal, prefix, name) => {
+        return text.replace(variablePattern(), (literal, prefix, name, width) => {
             const key = name.toLowerCase();
+            const suffix = width === undefined ? '' : ':' + width;
             if (prefix === '$$') {
                 const label = name[0].toUpperCase() + name.slice(1).replace(/[-_]/g, ' ');
                 return '<button type="button" class="variable-popover-trigger" data-note-popover="' + key +
-                    '" aria-expanded="false">' + escape(label) + '</button>';
+                    '" aria-expanded="false">' + escape(label) + '</button>' + suffix;
             }
-            return '<span class="note-variable" data-variable="' + key + '">' + literal + '</span>';
+            return '<span class="note-variable" data-variable="' + key + '"' + widthAttributes(width) + '>' +
+                (imageWidth(width) ? literal : literal.slice(0, literal.length - suffix.length)) + '</span>' +
+                (imageWidth(width) ? '' : suffix);
         });
     }
     if (node.nodeName === 'br') return '<br>';
@@ -342,16 +352,16 @@ export function landingLinks(markup) {
 }
 
 
-const blockVariable = /^(?:\$|%24)([a-z][\w-]*)$/i;
+const blockVariable = /^(?:\$|%24)([a-z][\w-]*)(?::([1-9]\d{0,3}))?$/i;
 markdown.block.ruler.before('paragraph', 'note_variable_block', (state, start, _end, silent) => {
     if (state.sCount[start] - state.blkIndent >= 4) return false;
     const literal = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trimEnd();
     const match = literal.match(blockVariable);
-    if (!match) return false;
+    if (!match || (match[2] && !imageWidth(match[2]))) return false;
     if (!silent) {
         const token = state.push('note_variable_block', 'div', 0);
         token.content = literal;
-        token.meta = match[1].toLowerCase();
+        token.meta = { name: match[1].toLowerCase(), width: match[2] };
         token.map = [start, start + 1];
         state.line = start + 1;
     }
@@ -359,13 +369,18 @@ markdown.block.ruler.before('paragraph', 'note_variable_block', (state, start, _
 }, { alt: ['paragraph'] });
 markdown.renderer.rules.note_variable_block = (tokens, index) => {
     const { content, meta } = tokens[index];
-    return '<div class="note-variable" data-variable="' + meta + '" data-variable-block>' +
-        escape(content) + '</div>\n';
+    return '<div class="note-variable" data-variable="' + meta.name + '" data-variable-block' +
+        widthAttributes(meta.width) + '>' + escape(content) + '</div>\n';
 };
 
-export function renderVariable(source, path, block = false) {
+export function renderVariable(source, path, block = false, sized = false) {
     if (block) return renderNote(source, path);
-    return markdown.renderInline(withoutLineComments(source).text, { path });
+    const visible = withoutLineComments(source).text;
+    if (sized) {
+        const media = standaloneMedia(visible.trim());
+        if (media?.kind === 'image') return noteImageMarkup(media.src, true);
+    }
+    return markdown.renderInline(visible, { path });
 }
 
 export function noteReferences(source) {
@@ -373,7 +388,7 @@ export function noteReferences(source) {
     const variables = new Set();
     if (!source || standaloneHtml(source)) return { tags, variables };
     for (const block of markdown.parse(withoutLineComments(source).text, {})) {
-        if (block.type === 'note_variable_block') variables.add(block.meta);
+        if (block.type === 'note_variable_block') variables.add(block.meta.name);
         for (const token of block.children ?? []) {
             if (token.type !== 'legacy_links') continue;
             for (const node of token.meta) {
