@@ -339,6 +339,12 @@
     .matches { position: absolute; top: calc(100% + 1px); max-height: 55vh; overflow: auto;
         background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 0 0 4px 4px;
         box-sizing: border-box; left: -1px; width: calc(100% + 2px); border: 1px solid #a7a7a7; border-top: 0; }
+    .matches { scrollbar-width: thin; scrollbar-color: var(--black, #222) transparent; }
+    @supports not (scrollbar-width: thin) {
+        .matches::-webkit-scrollbar { width: 6px; }
+        .matches::-webkit-scrollbar-track { background: transparent; }
+        .matches::-webkit-scrollbar-thumb { background: var(--black, #222); border-radius: 3px; }
+    }
     .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; }
     .create-result { display: block; width: 100%; padding: .6rem 1rem; border: 0;
         font: inherit; color: inherit; text-align: left; background: none; cursor: pointer; }
