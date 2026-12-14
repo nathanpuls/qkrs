@@ -59,6 +59,9 @@
     $: editablePath = normalizePath(path) !== null;
     $: htmlPage = !editing && standaloneHtml(content);
     $: rendered = !editing && !htmlPage ? renderNote(content, path, owner) : '';
+    // Markdown consumes leading blank lines as syntax. Keep their visual height
+    // in View without adding a content node (which would break single-image fit).
+    $: leadingLines = rendered.trim() ? (content.match(/^(?:[ \t]*\r?\n)*/)[0].match(/\n/g)?.length ?? 0) : 0;
     $: if (!owner) editing = false;
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
     $: choices = findChoices(catalog, completion, path);
@@ -897,7 +900,7 @@
             srcdoc={isolatedDocument(content)}></iframe>
     {:else}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
+        <div id="staticContentViewer" class="note-view" style:--leading-lines={leadingLines} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
     {/if}
 
     {#if owner && preview}
@@ -960,7 +963,10 @@
         border-radius: 4px; text-decoration: none; cursor: pointer;
     }
     .variable-shortcut:hover, .variable-shortcut:focus-visible { background: var(--search); }
-    .note-view { display: block; overflow-wrap: anywhere; }
+    #staticContentViewer {
+        display: block; overflow-wrap: anywhere;
+        padding-top: calc(10px + var(--leading-lines, 0) * 1lh);
+    }
     .note-view :global(.variable-popover-trigger) {
         font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
         text-decoration: underline dotted; text-underline-offset: .16em;
@@ -1004,7 +1010,7 @@
     #staticContentViewer:global(.fit-home-image) {
         display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
         height: calc(100dvh - 65px - env(safe-area-inset-bottom));
-        min-height: 0; margin: 0; padding: 4px 10px;
+        min-height: 0; margin: 0; padding: calc(4px + var(--leading-lines, 0) * 1lh) 10px 4px;
     }
     #staticContentViewer:global(.fit-home-image) :global(.note-variable[data-variable-block]) { display: contents; }
     #staticContentViewer:global(.fit-home-image) :global(img[data-note-image]) {

@@ -68,6 +68,28 @@ async function edit(page, source) {
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
 }
 
+test('leading blank lines stay visible in View without changing paragraph spacing', async ({ page, request }) => {
+    const plain = '/top-spacing-plain';
+    const spaced = '/top-spacing-lines';
+    for (const [path, text] of [[plain, 'First text\n\nSecond text'], [spaced, '\n  \n\t\nFirst text\n\nSecond text']]) {
+        expect((await request.put(pageUrl(path), {headers, data:{path, content:text, updatedAt:1}})).ok()).toBeTruthy();
+    }
+    const measure = async path => {
+        await page.goto(path);
+        const viewer = page.locator('#staticContentViewer');
+        await expect(viewer.getByText('First text', {exact:true})).toBeVisible();
+        return viewer.evaluate(node => {
+            const style = getComputedStyle(node);
+            return { padding:parseFloat(style.paddingTop), line:parseFloat(style.lineHeight),
+                gap:node.children[1].getBoundingClientRect().top - node.children[0].getBoundingClientRect().top };
+        });
+    };
+    const base = await measure(plain);
+    const withBlanks = await measure(spaced);
+    expect(withBlanks.padding - base.padding).toBeCloseTo(3 * base.line);
+    expect(withBlanks.gap).toBe(base.gap);
+});
+
 test('line comments stay in Edit without appearing in View', async ({ page }) => {
     await page.goto('/line-comments-test');
     await signIn(page, OWNER_EMAIL);

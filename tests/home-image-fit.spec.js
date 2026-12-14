@@ -28,6 +28,12 @@ for (const viewport of [{ width: 1280, height: 780 }, { width: 390, height: 620 
         expect(measured.bottom).toBeLessThanOrEqual(measured.footer);
         expect(measured.scrollHeight).toBe(measured.viewport);
         expect(measured.fit).toBe('contain');
+        await viewer.evaluate(node => node.style.setProperty('--leading-lines', '2'));
+        const spaced = await measure();
+        expect(spaced.top).toBeGreaterThan(measured.top);
+        expect(spaced.bottom).toBeLessThanOrEqual(spaced.footer);
+        expect(spaced.scrollHeight).toBe(spaced.viewport);
+        await viewer.evaluate(node => node.style.setProperty('--leading-lines', '0'));
 
         // A variable first renders as a placeholder, then loads the image inside its block.
         await viewer.evaluate(node => {
