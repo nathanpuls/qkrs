@@ -98,7 +98,10 @@ function preview(source, isolate, title, height, fitContent = false) {
 
 // A sandboxed snippet can't be measured by the parent. Send only its content height,
 // rather than the viewport height, so a small widget can shrink again.
-const snippetSizing = `<script>
+const snippetSizing = `<style>
+:where(img) { cursor: default; }
+:where(a[href] img, button img) { cursor: pointer; }
+</style><script>
 (() => {
     function start() {
         const body = document.body;
