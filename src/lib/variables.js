@@ -77,7 +77,18 @@ export function setupVariables(container) {
             trigger.setAttribute('aria-controls', panel.id);
             container.append(panel);
 
+            const hoverOpen = event => {
+                // Use the native trigger so focus order, Escape and nested previews
+                // still work. Touch and keyboard keep the normal click toggle.
+                if (event.pointerType === 'mouse' && !panel.matches(':popover-open')) trigger.click();
+            };
+            trigger.addEventListener('pointerenter', hoverOpen);
+            panel.addEventListener('beforetoggle', event => {
+                if (event.newState === 'open') panel.removeAttribute('data-preview-ready');
+            });
+
             let stop;
+            let openVersion = 0;
             const position = () => {
                 if (!panel.matches(':popover-open')) return;
                 const anchor = trigger.getBoundingClientRect();
@@ -93,6 +104,7 @@ export function setupVariables(container) {
             };
             const observer = new ResizeObserver(position);
             const stopOpen = () => {
+                ++openVersion;
                 stop?.();
                 stop = null;
                 observer.disconnect();
@@ -104,26 +116,47 @@ export function setupVariables(container) {
                 trigger.setAttribute('aria-expanded', String(open));
                 stopOpen();
                 if (!open) return;
-                body.textContent = 'Loading…';
+                body.textContent = 'No content yet';
                 body.scrollTop = 0;
-                stop = hydrate(body, ancestry, 'No content yet');
+                const version = openVersion;
+                const reveal = () => {
+                    if (version !== openVersion || !panel.matches(':popover-open')) return;
+                    position();
+                    panel.setAttribute('data-preview-ready', '');
+                };
+                stop = hydrate(body, ancestry, 'No content yet', () => {
+                    if (panel.hasAttribute('data-preview-ready')) return;
+                    const image = body.querySelector(':scope > img[data-note-image]:only-child');
+                    if (image && !image.complete) {
+                        image.loading = 'eager';
+                        // Do not paint the small placeholder and then jump to the image size.
+                        image.decode().then(reveal, reveal);
+                    } else reveal();
+                });
                 observer.observe(panel);
                 window.addEventListener('resize', position);
                 window.addEventListener('scroll', position, true);
                 position();
             });
-            return () => { stopOpen(); panel.remove(); };
+            return () => {
+                trigger.removeEventListener('pointerenter', hoverOpen);
+                stopOpen();
+                panel.remove();
+            };
         });
     }
 
-    function hydrate(element, ancestry, emptyText) {
+    function hydrate(element, ancestry, emptyText, onReady) {
         const name = element.dataset.variable;
         if (ancestry.has(name) || ancestry.size >= 12) return;
         const nextAncestry = new Set([...ancestry, name]);
         const literal = element.textContent;
         // Variable expansions can change the note's height after its source arrives.
         element.setAttribute('data-note-loading', '');
-        const ready = () => element.removeAttribute('data-note-loading');
+        const ready = () => {
+            element.removeAttribute('data-note-loading');
+            onReady?.();
+        };
         let descendants = [];
         const unsubscribe = listenToNote('/' + name, content => {
             descendants.forEach(stop => stop?.());
