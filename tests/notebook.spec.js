@@ -1077,9 +1077,12 @@ test('double-dollar note preview opens on hover and closes on click, Escape or o
     await toggle.hover();
     const openPage = preview.getByRole('link', { name: 'Open Popover source page' });
     await expect(openPage).toBeVisible();
+    const shadow = await openPage.evaluate(link => getComputedStyle(link).boxShadow);
     await openPage.hover();
-    await expect(openPage).toHaveCSS('box-shadow', 'none');
-    await expect(openPage).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(openPage).toHaveCSS('box-shadow', shadow);
+    await expect(openPage).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const body = preview.locator('.variable-popover-body');
+    expect((await body.boundingBox()).y).toBe((await preview.boundingBox()).y);
     await openPage.click();
     await expect(page).toHaveURL('/popover-source');
     await expect(page.getByText('Another domain')).toBeVisible();
@@ -1197,7 +1200,12 @@ test('a comic preview shows the entire image without a scrollbar', async ({ page
         await expect(arrow).toBeInViewport();
         const arrowPosition = await arrow.boundingBox();
         const panelPosition = await preview.boundingBox();
-        expect(panelPosition.x + panelPosition.width - arrowPosition.x - arrowPosition.width).toBeCloseTo(8);
+        expect(arrowPosition.x + arrowPosition.width / 2).toBeCloseTo(panelPosition.x + panelPosition.width);
+        expect(arrowPosition.y + arrowPosition.height / 2).toBeCloseTo(panelPosition.y);
+        expect(arrowPosition.x + arrowPosition.width).toBeLessThan(viewport.width);
+        expect((await image.boundingBox()).y - panelPosition.y).toBeCloseTo(8);
+        await expect(arrow).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+        await expect(arrow).toHaveCSS('border-radius', '50%');
     }
 });
 
