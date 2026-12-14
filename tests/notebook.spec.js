@@ -1945,3 +1945,28 @@ test('page history groups typing, survives reload, previews without writing and 
     await source.press('Meta+z');
     await expect(source).toHaveValue('gamma');
 });
+
+test('a cinema note launches the embedded video and requests fullscreen on click', async ({ page, request }) => {
+    const path = '/cinema-fixture';
+    const content = '// cinema\nhttps://www.youtube.com/watch?v=Zyb1qHZh3VE';
+    expect((await request.put(pageUrl(path), {headers, data:{path, content, updatedAt:1}})).ok()).toBeTruthy();
+    await page.route('https://www.youtube-nocookie.com/embed/**', route =>
+        route.fulfill({ contentType: 'text/html', body: '<p>Player loaded</p>' }));
+    await page.route('https://i.ytimg.com/**', route => route.abort());
+    await page.goto(path);
+    const stage = page.getByRole('region', { name: 'Cinema player' });
+    const play = stage.getByRole('button', { name: 'Play fullscreen' });
+    await expect(stage).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    const box = await stage.boundingBox();
+    expect(box.width).toBeGreaterThan(page.viewportSize().width - 16);
+    expect(box.height).toBe(page.viewportSize().height);
+    await expect(stage.locator('iframe')).toHaveCount(0);
+    await play.click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('cinema'))).toBe(true);
+    const embed = stage.locator('iframe');
+    await expect(embed).toHaveAttribute('src', /Zyb1qHZh3VE\?autoplay=1&playsinline=0&fs=1/);
+    await expect(embed).toHaveAttribute('allowfullscreen', '');
+    await expect(embed.contentFrame().getByText('Player loaded')).toBeVisible();
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(stage.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /Zyb1qHZh3VE$/);
+});

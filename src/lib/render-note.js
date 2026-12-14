@@ -47,6 +47,14 @@ export function standaloneMedia(line) {
     return null;
 }
 
+// An otherwise standalone YouTube note can opt in to the viewport player.
+export function cinemaVideo(source) {
+    const lines = source.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (lines.length !== 2 || lines[0] !== '// cinema') return null;
+    const media = standaloneMedia(lines[1]);
+    return media?.kind === 'youtube' ? media.id : null;
+}
+
 // Existing uploads already use a one-line Markdown attachment link. Upgrade
 // MP3 links at render time, without changing the note or re-uploading the file.
 const mp3Attachment = /^\[((?:\\.|[^\]\\])*)\]\((\/x\/attachments\/[0-9a-f-]{36})\)$/;
