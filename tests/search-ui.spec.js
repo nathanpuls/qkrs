@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('search shows a padded empty state and Enter opens the leading result', async ({ page }) => {
+test('search shows a padded empty state and Enter opens the typed path', async ({ page }) => {
     await page.goto('/x/about');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     const input = page.getByRole('textbox', { name: 'Page name' });
@@ -15,7 +15,7 @@ test('search shows a padded empty state and Enter opens the leading result', asy
     const first = results.getByRole('link').first();
     await expect(first).toHaveText('/x/shortcuts');
     await input.press('Enter');
-    await expect(page).toHaveURL('/x/shortcuts');
+    await expect(page).toHaveURL('/short');
 });
 
 test('arrow keys highlight a result without taking focus, and Enter opens it', async ({ page }) => {
@@ -48,5 +48,23 @@ test('arrow keys highlight a result without taking focus, and Enter opens it', a
     await input.press('ArrowUp');
     await expect(active).toHaveText('/x/shortcuts');
     await input.press('Enter');
+    await expect(page).toHaveURL('/x/shortcuts');
+});
+
+test('Right Arrow opens the first match only from the end of the search text', async ({ page }) => {
+    await page.goto('/x/about');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Page name' });
+    await input.fill('short');
+    await expect(page.getByRole('navigation', { name: 'Search results' }).getByRole('link').first()).toHaveText('/x/shortcuts');
+    await input.evaluate(el => el.setSelectionRange(1, 1));
+    await input.press('ArrowRight');
+    await expect(page).toHaveURL('/x/about');
+    expect(await input.evaluate(el => el.selectionStart)).toBe(2);
+    await input.evaluate(el => el.setSelectionRange(1, el.value.length));
+    await input.press('ArrowRight');
+    await expect(page).toHaveURL('/x/about');
+    expect(await input.evaluate(el => el.selectionStart)).toBe(5);
+    await input.press('ArrowRight');
     await expect(page).toHaveURL('/x/shortcuts');
 });
