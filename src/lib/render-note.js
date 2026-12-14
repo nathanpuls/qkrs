@@ -158,8 +158,10 @@ function renderLegacyNode(node, path) {
             const suffix = width === undefined ? '' : ':' + width;
             if (prefix === '$$') {
                 const label = name[0].toUpperCase() + name.slice(1).replace(/[-_]/g, ' ');
-                return '<button type="button" class="variable-popover-trigger" data-note-popover="' + key +
-                    '" aria-expanded="false">' + escape(label) + '</button>' + suffix;
+                const sized = imageWidth(width);
+                return '<button type="button" class="variable-popover-trigger" data-note-popover="' + key + '"' +
+                    (sized ? ' data-preview-image-width="' + width + '"' : '') +
+                    ' aria-expanded="false">' + escape(label) + '</button>' + (sized ? '' : suffix);
             }
             return '<span class="note-variable" data-variable="' + key + '"' + widthAttributes(width) + '>' +
                 (imageWidth(width) ? literal : literal.slice(0, literal.length - suffix.length)) + '</span>' +
