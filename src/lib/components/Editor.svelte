@@ -136,8 +136,7 @@
         if (!match) return [];
         const query = match.token.toLowerCase();
         if (query.startsWith('$')) {
-            return pages.filter(value => value.startsWith('$') && value.toLowerCase().includes(query))
-                .slice(0, 7)
+            return pages.filter(value => value.startsWith(query))
                 .map(value => ({ key: value, label: value.slice(1), insertion: value }));
         }
 
@@ -164,6 +163,10 @@
         getOwnerPages().then(pages => {
             const variables = new Set(pages.flatMap(page =>
                 [...noteReferences(page.content).variables].map(name => '$' + name)));
+            // A valid top-level page can be expanded before any note references it.
+            for (const { path } of pages) {
+                if (/^\/[a-z][\w-]*$/.test(path)) variables.add('$' + path.slice(1));
+            }
             catalog = [...pages.map(page => page.path).filter(path => path !== '/'), ...[...variables].sort()];
         }).catch(() => {});
     }
