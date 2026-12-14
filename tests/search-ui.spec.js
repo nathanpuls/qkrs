@@ -72,3 +72,30 @@ test('Right Arrow opens the first match only from the end of the search text', a
     await input.press('ArrowRight');
     await expect(page).toHaveURL('/x/shortcuts');
 });
+
+
+test('long result lists use a thin monochrome scrollbar and still scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 620 });
+    await page.goto('/x/about');
+    const search = page.getByRole('button', { name: 'Search', exact: true });
+    await expect(search).toBeEnabled();
+    await page.locator('.notebook-heading + .container').evaluate(container => {
+        for (let i = 0; i < 32; i++) {
+            const link = document.createElement('a');
+            link.href = '/scrollbar-example-' + i;
+            link.textContent = link.pathname;
+            container.append(link);
+        }
+    });
+    await search.click();
+    const input = page.getByRole('textbox', { name: 'Page name' });
+    const results = page.getByRole('navigation', { name: 'Search results' });
+    await input.fill('scrollbar-example');
+    await expect(results.getByRole('link')).toHaveCount(32);
+    await expect(results).toHaveCSS('scrollbar-width', 'thin');
+    await expect(results).toHaveCSS('scrollbar-color', 'rgb(17, 17, 17) rgba(0, 0, 0, 0)');
+    expect(await results.evaluate(node => node.scrollHeight)).toBeGreaterThan(await results.evaluate(node => node.clientHeight));
+    await input.press('ArrowUp');
+    await expect.poll(() => results.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await expect(input).toBeFocused();
+});
