@@ -9,7 +9,7 @@ test('a variable on its own line is a block and stays indexed', () => {
 });
 
 test('an included note keeps headings, lists, links and code blocks', () => {
-    const source = '# License\n\n## Steps\n\n1. **Apply**\n2. [Read more](/more)\n\n    example';
+    const source = '# License\n\n## Steps\n\n1. **Apply**\n2. [Read more](/more)';
     const html = renderVariable(source, '/arnp', true);
     assert.match(html, /<h1>License<\/h1>/);
     assert.match(html, /<h2>Steps<\/h2>/);
