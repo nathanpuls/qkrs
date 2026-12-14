@@ -17,6 +17,8 @@
 
     import { loadHistory, pageHistory, storeHistory } from '$lib/page-history.js';
     export let path;
+    export let createOnOpen = false;
+    let createHandled = false;
 
     let content = '';
     let saved = null;
@@ -51,6 +53,11 @@
     const storage = () => window.localStorage;
 
     $: if (active && loaded && owner) findRecovery(saved);
+    $: if (!createOnOpen) createHandled = false;
+    $: if (createOnOpen && active && loaded && owner && !createHandled) {
+        createHandled = true;
+        if (saved === null && !recovery) openEditor();
+    }
     $: if (active && loaded && owner && editablePath) prepareHistory();
     $: draftConflict = recovery && recovery.base !== saved;
 

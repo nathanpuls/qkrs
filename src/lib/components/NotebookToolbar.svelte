@@ -1,9 +1,9 @@
 <script>
     import { onMount, tick } from 'svelte';
-    import { Check, Ellipsis, History, Copy, Link2, PanelBottomClose, PanelBottomOpen, Pencil, QrCode, Search, X } from '@lucide/svelte';
+    import { Check, Ellipsis, History, Copy, Link2, PanelBottomClose, Pencil, QrCode, Search, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { getOwnerPages } from '$lib/firebase.js';
-    import { isAppPath, needsDocumentNavigation, pageHref, readablePath } from '$lib/notes.js';
+    import { isAppPath, needsDocumentNavigation, normalizePath, pageHref, readablePath } from '$lib/notes.js';
     import { findPages, searchQueryFor } from '$lib/search-pages.js';
     import OwnerAccess from './OwnerAccess.svelte';
 
@@ -26,6 +26,12 @@
     let pages = [];
     let visiblePaths = [];
     let loading = false;
+    let catalogReady = false;
+    $: typedPath = searchTargetFor(searchQuery);
+    $: normalizedTarget = normalizePath(typedPath);
+    $: createPath = owner && catalogReady && !loading && !matches.length &&
+        normalizedTarget && normalizedTarget !== '/' && !pages.some(page => page.path === normalizedTarget)
+        ? normalizedTarget : null;
     $: candidates = owner ? pages : visiblePaths;
     $: query = searchQueryFor(searchQuery);
     $: matches = findPages(candidates, query);
@@ -61,6 +67,8 @@
     async function openSearch() {
         overflowOpen = false;
         searchOpen = true;
+        catalogReady = false;
+        loading = owner;
         await tick();
         search?.focus();
         // Signed-out readers may search links already visible on this page.
@@ -68,9 +76,14 @@
         visiblePaths = [...new Set(links.map(link => link.pathname))]
             .map(path => ({ path: readablePath(path), content: '' }));
         if (!owner) return;
-        loading = true;
-        pages = await getOwnerPages().catch(() => []);
-        loading = false;
+        try {
+            pages = await getOwnerPages();
+            catalogReady = true;
+        } catch {
+            pages = [];
+        } finally {
+            loading = false;
+        }
     }
 
     function closeSearch() {
@@ -111,11 +124,24 @@
         else goto(href);
     }
 
+    function searchTargetFor(value) {
+        const text = value.trim();
+        if (!text) return null;
+        const raw = '/' + text.replace(/^\/+/, '');
+        return isAppPath(raw) ? raw : raw.toLowerCase().replace(/\s+/g, '-');
+    }
+
+    function startCreate() {
+        const target = createPath;
+        if (!target) return;
+        closeSearch();
+        goto(pageHref(target), { state: { createNote: true } });
+    }
+
     function submitSearch() {
-        if (!searchQuery.trim()) return;
-        const raw = '/' + searchQuery.trim().replace(/^\/+/, '');
-        const typed = isAppPath(raw) ? raw : raw.toLowerCase().replace(/\s+/g, '-');
-        openSearchTarget(matches[activeResult]?.path ?? typed);
+        if (!typedPath) return;
+        if (createPath) startCreate();
+        else openSearchTarget(matches[activeResult]?.path ?? typedPath);
     }
 
     async function searchKey(event) {
@@ -189,6 +215,12 @@
             else if (editing) edit?.();
             return;
         }
+        if (!compact && event.key === 't' && !event.repeat && !searchOpen && !qrOpen && !editing &&
+            !event.target?.closest?.('input, textarea, [contenteditable]')) {
+            event.preventDefault();
+            toggleCollapsed();
+            return;
+        }
         if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
         if (overflowOpen) return;
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -227,7 +259,11 @@
                         data-sveltekit-reload={needsDocumentNavigation(pageHref(result.path)) ? '' : undefined}
                         on:click={closeSearch}>{searchLabel(result.path)}</a>
                 {:else}
-                    <p role="status">{loading ? 'Searching…' : 'No matches'}</p>
+                    {#if createPath}
+                        <button class="create-result" type="button" on:click={startCreate}>Create</button>
+                    {:else}
+                        <p role="status">{loading ? 'Searching…' : 'No matches'}</p>
+                    {/if}
                 {/each}
             </nav>
             <span class="search-announcement" aria-live="polite">{searchLabel(matches[activeResult]?.path)}</span>
@@ -265,37 +301,24 @@
       </div>
     {/if}
     <div class="toolbar-overflow" bind:this={overflow} hidden={compact}>
-        <button type="button" bind:this={overflowTrigger} disabled={!mounted} on:click={toggleOverflow}
-            title="More options" aria-label="More options" aria-expanded={overflowOpen} aria-controls="toolbar-overflow-panel">
+        <button type="button" bind:this={overflowTrigger} disabled={!mounted}
+            on:click={collapsed ? toggleCollapsed : toggleOverflow}
+            title={collapsed ? undefined : 'More options'}
+            aria-label={collapsed ? 'Show toolbar' : 'More options'}
+            aria-keyshortcuts={collapsed ? 'T' : undefined}
+            aria-expanded={collapsed ? undefined : overflowOpen}
+            aria-controls={collapsed ? undefined : 'toolbar-overflow-panel'}>
             <Ellipsis aria-hidden="true" />
         </button>
-        <div class="overflow-panel" id="toolbar-overflow-panel" hidden={!overflowOpen} role="group" aria-label="Toolbar options">
-            <button type="button" on:click={toggleCollapsed}>
-                {#if collapsed}<PanelBottomOpen size={16} aria-hidden="true" /> Show toolbar
-                {:else}<PanelBottomClose size={16} aria-hidden="true" /> Hide toolbar{/if}
+        <div class="overflow-panel" id="toolbar-overflow-panel" hidden={!overflowOpen || collapsed} role="group" aria-label="Toolbar options">
+            <button type="button" on:click={toggleCollapsed} aria-keyshortcuts="T">
+                <PanelBottomClose size={16} aria-hidden="true" /> Hide toolbar
             </button>
             <OwnerAccess bind:owner bind:ready withIcon {beforeSignOut} />
             <button type="button" on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode size={16} aria-hidden="true" /> QR code</button>
-            {#if collapsed}
-                <button type="button" on:click={copyLink} title="Copy Link (L)" aria-label="Copy link">
-                    {#if copied.link}<Check size={16} aria-hidden="true" />{:else}<Link2 size={16} aria-hidden="true" />{/if}
-                    <span>{copied.link ? 'Copied link' : 'Copy link'}</span>
-                </button>
-                {#if edit}
-                    <button type="button" disabled={!mounted || editPending} on:pointerdown|preventDefault on:click={requestEdit}>
-                        {#if editing}<Check size={16} aria-hidden="true" /> View
-                        {:else}<Pencil size={16} aria-hidden="true" /> Edit{/if}
-                    </button>
-                {/if}
-                <button type="button" on:click={copyContent} aria-label="Copy content">
-                    {#if copied.content}<Check size={16} aria-hidden="true" />{:else}<Copy size={16} aria-hidden="true" />{/if}
-                    {copied.content ? 'Copied content' : 'Copy content'}
-                </button>
-                <button type="button" on:click={openSearch}><Search size={16} aria-hidden="true" /> Search</button>
-            {/if}
         </div>
     </div>
-    {#if notice}<div class="copy-notice" role="status">{notice}</div>{/if}
+    {#if notice && (!collapsed || compact)}<div class="copy-notice" role="status">{notice}</div>{/if}
 </div>
 
 {#if qrOpen}
@@ -311,10 +334,15 @@
 {/if}
 
 <style>
+    #topSearchContainer { border: 1px solid #a7a7a7; }
     #topSearchContainer:has(.matches) { border-radius: 4px 4px 0 0; }
-    .matches { position: absolute; top: 100%; left: 0; width: 100%; max-height: 55vh; overflow: auto;
-        background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 0 0 4px 4px; }
+    .matches { position: absolute; top: calc(100% + 1px); max-height: 55vh; overflow: auto;
+        background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 0 0 4px 4px;
+        box-sizing: border-box; left: -1px; width: calc(100% + 2px); border: 1px solid #a7a7a7; border-top: 0; }
     .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; }
+    .create-result { display: block; width: 100%; padding: .6rem 1rem; border: 0;
+        font: inherit; color: inherit; text-align: left; background: none; cursor: pointer; }
+    .create-result:hover, .create-result:focus-visible { background: #8882; }
     .matches p { margin: 0; padding: .6rem 1rem; }
     .matches a:hover, .matches a:focus, .matches a.keyboard-active { background: #8882; }
     .search-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -329,10 +357,12 @@
     #bottomBar.collapsed, :global(html.qk-toolbar-collapsed) #bottomBar {
         left: 50% !important; right: auto !important; transform: translateX(-50%);
         width: 44px !important; height: 44px !important; bottom: 6px !important;
-        border-radius: 50%; background: var(--bg) !important;
+        border-radius: 50%; background: transparent !important;
     }
     #bottomBar.collapsed .toolbar-overflow > button,
     :global(html.qk-toolbar-collapsed) #bottomBar .toolbar-overflow > button { margin: 0 !important; width: 44px; height: 44px; }
+    #bottomBar.collapsed .toolbar-overflow > button :global(svg),
+    :global(html.qk-toolbar-collapsed) #bottomBar .toolbar-overflow > button :global(svg) { display: none; }
     .toolbar-overflow { position: relative; }
     .toolbar-overflow[hidden], .overflow-panel[hidden] { display: none; }
     .overflow-panel {
@@ -342,7 +372,6 @@
         background: var(--bg); border-radius: 10px; padding: 5px;
         box-shadow: 0 3px 14px #0002;
     }
-    .collapsed .overflow-panel { right: 50%; transform: translateX(50%); }
     #bottomBar .overflow-panel :global(button) {
         margin: 0 !important; padding: 0 12px !important; min-height: 42px !important;
         justify-content: flex-start !important; gap: 8px;
