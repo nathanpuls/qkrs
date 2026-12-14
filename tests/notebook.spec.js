@@ -821,6 +821,7 @@ test('double-dollar note preview opens on hover and closes on click, Escape or o
     await expect(openPage).toBeVisible();
     await openPage.hover();
     await expect(openPage).toHaveCSS('box-shadow', 'none');
+    await expect(openPage).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await openPage.click();
     await expect(page).toHaveURL('/popover-source');
     await expect(page.getByText('Another domain')).toBeVisible();

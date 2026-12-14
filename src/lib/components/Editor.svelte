@@ -872,7 +872,6 @@
     }
     .note-view :global(.variable-popover-link) {
         display: grid; place-items: center; width: 30px; height: 30px;
-        border-radius: 50%; background: color-mix(in srgb, currentColor 8%, transparent);
         color: inherit; text-decoration: none;
     }
     .note-view :global(.variable-popover-body) {
