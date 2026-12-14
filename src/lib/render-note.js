@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
-import { shorthandPath } from './notes.js';
+import { readablePath } from './notes.js';
 import { installNoteHtml, noteAudioMarkup } from './note-html.js';
 
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
@@ -22,7 +22,7 @@ function youtubeId(url) {
 const imageExtension = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i;
 const audioExtension = /\.(?:aac|flac|m4a|mp3|oga|ogg|opus|wav|weba)$/i;
 
-function standaloneMedia(line) {
+export function standaloneMedia(line) {
     if (!/^https?:\/\/\S+$/i.test(line)) return null;
     try {
         const url = new URL(line);
@@ -31,7 +31,7 @@ function standaloneMedia(line) {
         if (id) return { kind: 'youtube', id };
         // Identify the file by its path, leaving signed URLs and query parameters intact.
         const path = decodeURIComponent(url.pathname);
-        if (imageExtension.test(path)) return { kind: 'image', src: url.href };
+        if (imageExtension.test(path) || (url.hostname === 'images.unsplash.com' && /^\/(?:premium_)?photo-[\w-]+$/.test(path))) return { kind: 'image', src: url.href };
         if (audioExtension.test(path)) return { kind: 'audio', src: url.href };
     } catch {
         return null;
@@ -65,6 +65,17 @@ markdown.renderer.rules.standalone_media = (tokens, index) => {
 markdown.renderer.rules.html_inline = (tokens, index) => escape(tokens[index].content);
 markdown.renderer.rules.html_block = (tokens, index) =>
     '<p>' + escape(tokens[index].content.trimEnd()).replaceAll('\n', '<br>') + '</p>\n';
+// Consume escaped links before Markdown strips punctuation escapes.
+markdown.inline.ruler.before('escape', 'literal_link', (state, silent) => {
+    if (state.src[state.pos] !== '\\') return false;
+    const word = /^[^\s\x60]+/.exec(state.src.slice(state.pos + 1, state.posMax))?.[0];
+    if (!word || !legacyNodes(word).some(node => node.nodeName === 'a')) return false;
+    if (!silent) state.push('literal_link', '', 0).content = word;
+    state.pos += word.length + 1;
+    return true;
+});
+markdown.renderer.rules.literal_link = (tokens, i) => escape(tokens[i].content);
+
 const variablePattern = () => /(?<![\w/$])(?:\$|%24)([A-Za-z][\w-]*)/g;
 const tagHref = /^\/x\/hashtag\/\?tag=([a-z0-9_-]+)$/;
 export const templatePattern = () => /(?:\$|%24)(?![\w-])/gi;
@@ -108,8 +119,10 @@ function renderLegacyNode(node, path) {
     if (node.nodeName !== 'a') return children;
     const href = attr(node, 'href');
     if (!/^(?:https?:\/\/|mailto:|tel:|\/(?![\\/]))/i.test(href)) return children;
-    const label = (node.childNodes ?? []).map(child => child.nodeName === 'br' ? '<br>' : escape(child.value ?? '')).join('');
-    return '<a href="' + escape(shorthandPath(path, href)) + '"' + linkAttributes(href) + '>' + label + '</a>';
+    const label = (node.childNodes ?? []).map(child => child.nodeName === 'br' ? '<br>' : escape(/^https?:\/\/qk\.rs\//i.test(href) ? readablePath(child.value ?? '') : child.value ?? '')).join('');
+    const prior = path !== '/' && /^\/[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(href)
+        ? ' data-prior-child="' + escape(path + href) + '"' : '';
+    return '<a' + prior + ' href="' + escape(href) + '"' + linkAttributes(href) + '>' + label + '</a>';
 }
 
 function taskMarker(line) {
@@ -125,54 +138,20 @@ export function toggleMarkdownTask(source, line, checked) {
     return lines.join('\n');
 }
 
-// Reorder whole source lines while leaving line endings and other content in place.
-export function moveMarkdownTask(source, group, from, to) {
-    const parts = source.split(/(\r\n|\n|\r)/);
-    if (from === to || !group.includes(from) || !group.includes(to) ||
-        !group.every(line => /^[-+*][ \t]+\[[ xX]\](?=\s|$)/.test(parts[line * 2] ?? ''))) return source;
-    const rows = group.map(line => parts[line * 2]);
-    const [moved] = rows.splice(group.indexOf(from), 1);
-    rows.splice(group.indexOf(to), 0, moved);
-    group.forEach((line, i) => { parts[line * 2] = rows[i]; });
-    return parts.join('');
-}
-
 markdown.core.ruler.after('text_join', 'task_lists', state => {
     const lines = state.src.split('\n');
     const sourceLine = line => state.env.sourceLines?.[line] ?? line;
-    let flatList = null;
     for (const [i, item] of state.tokens.entries()) {
-        if (item.level === 0 && item.type === 'bullet_list_open') {
-            flatList = { tasks: [], valid: true };
-        } else if (item.level === 0 && item.type === 'bullet_list_close') {
-            if (flatList?.valid && flatList.tasks.length > 1) {
-                const group = flatList.tasks[0].meta.line;
-                flatList.tasks.forEach(task => { task.meta.group = group; });
-            }
-            flatList = null;
-        }
-        if (flatList && (item.type === 'bullet_list_open' || item.type === 'ordered_list_open') && item.level > 0) flatList.valid = false;
-        const topItem = flatList && item.level === 1 && item.type === 'list_item_open';
-        if (topItem) {
-            // Only simple, single-line tasks with no child blocks are movable.
-            const line = item.map?.[0];
-            const inline = state.tokens[i + 2];
-            flatList.valid &&= /^[-+*][ \t]+\[[ xX]\](?=\s|$)/.test(lines[line] ?? '') &&
-                inline?.type === 'inline' && inline.map?.[1] === line + 1 &&
-                state.tokens[i + 4]?.type === 'list_item_close';
-        }
         if (item.type !== 'list_item_open' || state.tokens[i + 1]?.type !== 'paragraph_open') continue;
         const line = item.map?.[0];
         const match = taskMarker(lines[line]);
         const inline = state.tokens[i + 2];
         const first = inline?.children?.[0];
         if (!match || inline?.type !== 'inline' || first?.type !== 'text' || !/^\[[ xX]\](?=\s|$)/.test(first.content)) {
-            if (topItem) flatList.valid = false;
             continue;
         }
         const input = new state.Token('task_checkbox', '', 0);
         input.meta = { line: sourceLine(line), checked: match[2].toLowerCase() === 'x' };
-        if (topItem) flatList.tasks.push(input);
         first.content = first.content.replace(/^\[[ xX]\][ \t]*/, '');
         item.attrJoin('class', 'task-list-item');
         const labelOpen = new state.Token('label_open', 'label', 1);
@@ -184,12 +163,8 @@ markdown.core.ruler.after('text_join', 'task_lists', state => {
 });
 
 markdown.renderer.rules.task_checkbox = (tokens, index, _options, { canToggleTasks = false }) => {
-    const { line, checked, group } = tokens[index].meta;
-    const grip = canToggleTasks && group !== undefined
-        ? '<button type="button" class="task-grip" aria-label="Reorder task" aria-description="Drag or use Up and Down arrows" data-task-group="' +
-            group + '" data-task-line="' + line + '"></button>'
-        : '';
-    return grip + '<input class="task-checkbox" type="checkbox" id="note-task-' + line + '" data-task-line="' + line + '" aria-label="' +
+    const { line, checked } = tokens[index].meta;
+    return '<input class="task-checkbox" type="checkbox" id="note-task-' + line + '" data-task-line="' + line + '" aria-label="' +
         (checked ? 'Mark task incomplete' : 'Mark task complete') + '"' +
         (checked ? ' checked' : '') + (canToggleTasks ? '' : ' disabled') + '> ';
 };

@@ -20,7 +20,7 @@ export function formatTextForView(text) {
 
     // Slash-paths (e.g., /xmas or /foo/bar) -> internal links
     // Matches a leading slash and subsequent path segments, stops before whitespace, <br>, end, or punctuation
-    escaped = escaped.replace(/(^|[\s>])(\/[\p{L}\p{N}][\p{L}\p{N}/_-]*)(?=\s|<br>|$|[.,!?:;])/gu, (m, prefix, path) => {
+    escaped = escaped.replace(/(^|[\s>])(\/(?:[a-zA-Z0-9_-]|[^\x00-\x7f\s])(?:[a-zA-Z0-9/_-]|[^\x00-\x7f\s])*)(?=\s|<br>|$|[.,!?:;])/gu, (m, prefix, path) => {
         // Show only the last segment (no slash) as link text
         const display = path.split('/').pop();
         return `${prefix}<a href="${path}" >${display}</a>`;
@@ -54,11 +54,12 @@ export function formatTextForView(text) {
     // Plain domains and Localhost/IPs (Skip existing tags)
     // Matches something.com or localhost:3000 or 127.0.0.1
     escaped = escaped.replace(
-        /(<a\b[^>]*>[\s\S]*?<\/a>)|\b((?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:[\/\w\?\&\#.$%=;-]*)?)(?=\s|<br>|$)/gi,
+        /(<a\b[^>]*>[\s\S]*?<\/a>)|\b((?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?(?:[\/\w\?\&\#.$%=;-]|[^\x00-\x7f\s])*)(?=\s|<br>|$)/gi,
         (match, anchor, domain) => {
             if (anchor) return anchor;
             if (/@/.test(domain)) return domain; // already handled by emails
-            return `<a href="http://${domain}">${domain}</a>`;
+            const scheme = /^qk\.rs(?:\/|$)/i.test(domain) ? "https" : "http";
+            return `<a href="${scheme}://${domain}">${domain}</a>`;
         }
     );
 

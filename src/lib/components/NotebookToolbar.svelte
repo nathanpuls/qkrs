@@ -2,7 +2,8 @@
     import { onMount, tick } from 'svelte';
     import { Check, History, Copy, Link2, Pencil, QrCode, Search, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
-    import { pageHref } from '$lib/notes.js';
+    import { getOwnerPages } from '$lib/firebase.js';
+    import { pageHref, readablePath } from '$lib/notes.js';
     import OwnerAccess from './OwnerAccess.svelte';
     import HomeIcon from './HomeIcon.svelte';
 
@@ -20,6 +21,14 @@
 
     let searchQuery = '';
     let search;
+    let pages = [];
+    let visiblePaths = [];
+    let loading = false;
+    $: candidates = owner ? pages : visiblePaths;
+    $: query = searchQuery.trim().toLowerCase().replace(/^\/+/, '');
+    $: matches = query ? candidates.filter(page => page.path.includes(query) ||
+        page.content.toLowerCase().includes(query)).slice(0, 50) : [];
+    $: if (!owner) pages = [];
     let searchForm;
     let searchButton;
     let qrOpen = false;
@@ -43,6 +52,14 @@
         searchOpen = true;
         await tick();
         search?.focus();
+        // Signed-out readers may search links already visible on this page.
+        const links = [...document.querySelectorAll('main a[href^="/"]')];
+        visiblePaths = [...new Set(links.map(link => link.pathname))]
+            .map(path => ({ path: readablePath(path), content: '' }));
+        if (!owner) return;
+        loading = true;
+        pages = await getOwnerPages().catch(() => []);
+        loading = false;
     }
 
     function closeSearch() {
@@ -133,10 +150,19 @@
 {#if searchOpen}
     <form id="topSearchContainer" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
         <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
-            placeholder="Type page name + Enter ⏎" aria-label="Page name" autocomplete="off" />
+            placeholder="Find a page" aria-label="Page name" autocomplete="off" />
         <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={closeSearch}>
             <X size="1em" aria-hidden="true" />
         </button>
+        {#if query && (owner || visiblePaths.length)}
+            <nav aria-label="Search results" class="matches">
+                {#each matches as result}
+                    <a href={pageHref(result.path)} on:click={closeSearch}>{result.path}</a>
+                {:else}
+                    <p role="status">{loading ? 'Searching…' : 'No matches. Press Enter to open by name.'}</p>
+                {/each}
+            </nav>
+        {/if}
     </form>
 {/if}
 
@@ -179,6 +205,10 @@
 {/if}
 
 <style>
+    .matches { position: absolute; top: 100%; left: 0; width: 100%; max-height: 55vh; overflow: auto;
+        background: var(--search); box-shadow: 0 4px 6px #0002; border-radius: 8px; }
+    .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; }
+    .matches a:hover, .matches a:focus { background: #8882; }
     @media (max-width: 440px) {
         #bottomBar:has([aria-label="Page history"]) { gap: 0; }
         #bottomBar:has([aria-label="Page history"]) :global(button) { width: min(12vw, 44px); min-width: 0; }

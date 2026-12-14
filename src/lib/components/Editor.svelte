@@ -1,13 +1,14 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
     import { GripVertical } from '@lucide/svelte';
-    import { getOwnerPages, listenToNote, saveNote } from '$lib/firebase.js';
+    import { getOwnerPages, listenToNote, saveNote, uploadImage } from '$lib/firebase.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { getCompletion, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
-    import { isolatedDocument, moveMarkdownTask, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
+    import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
-    import { tokenPosition } from '$lib/textarea-position.js';
+    import { rowsFor, reorder } from '$lib/reorder.js';
+    import { tokenPosition, listPositions } from '$lib/textarea-position.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
     import NoteAudio from './NoteAudio.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
@@ -57,7 +58,7 @@
     $: rendered = !editing && !htmlPage ? renderNote(content, path, owner) : '';
     $: if (!owner) editing = false;
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
-    $: choices = findChoices(catalog, completion, path);
+    $: choices = findChoices(catalog, completion);
     $: if (menu && completion && choices.length) placeMenu(completion);
 
     onMount(() => {
@@ -227,7 +228,7 @@
         resizeEditor();
     }
 
-    function findChoices(pages, match, parent) {
+    function findChoices(pages, match) {
         if (!match) return [];
         const query = match.token.toLowerCase();
         if (query.startsWith('$')) {
@@ -236,14 +237,12 @@
         }
 
         const paths = pages.filter(value => value.startsWith('/'));
-        const topLevel = new Set(paths.filter(value => !value.slice(1).includes('/')));
         return paths.map(target => {
-            const shorthand = shorthandForPage(parent, target);
-            const label = shorthand && (target === shorthand || !topLevel.has(shorthand)) ? shorthand : target;
+            const shorthand = shorthandForPage(target);
             const destination = pageHref(target).replaceAll('(', '%28').replaceAll(')', '%29');
             const linkText = target.slice(1).replace(/[\\\[\]*_`]/g, '\\$&');
-            return { key: target, label: label.slice(1), shorthand, insertion: shorthand ?? '[' + linkText + '](' + destination + ')' };
-        }).filter(choice => choice.key.includes(query) || choice.shorthand?.includes(query))
+            return { key: target, label: target.slice(1), insertion: shorthand ?? '[' + linkText + '](' + destination + ')' };
+        }).filter(choice => choice.key.includes(query))
             .sort((a, b) => Number(a.label.includes('/')) - Number(b.label.includes('/')));
     }
 
@@ -260,6 +259,9 @@
         rememberEditorViewport();
         editor?.focus({ preventScroll: true });
         resizeEditor();
+        if (lastSelection?.content === content) {
+            editor?.setSelectionRange(lastSelection.start, lastSelection.end, lastSelection.direction);
+        }
         getOwnerPages().then(pages => {
             const variables = new Set(pages.flatMap(page =>
                 [...noteReferences(page.content).variables].map(name => '$' + name)));
@@ -276,6 +278,7 @@
         const y = window.scrollY;
         editor.style.height = 'auto';
         editor.style.height = editor.scrollHeight + 'px';
+        positionMarkers();
         if (window.scrollY !== y) window.scrollTo(window.scrollX, y);
         scheduleMenu();
     }
@@ -404,6 +407,8 @@
     }
 
     async function closeEditor() {
+        if (uploading) return;
+        if (editor) lastSelection = { content, start: editor.selectionStart, end: editor.selectionEnd, direction: editor.selectionDirection };
         completion = null;
         try {
             await flush();
@@ -426,7 +431,7 @@
     async function choose(choice) {
         if (!completion || !editor) return;
         const { start, end, token } = completion;
-        const suffix = content.slice(end).match(token[0] === '/' ? /^[\p{L}\p{N}_/-]*/u : /^[\w-]*/)?.[0] ?? '';
+        const suffix = content.slice(end).match(token[0] === '/' ? /^[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*/u : /^[\w-]*/)?.[0] ?? '';
         content = content.slice(0, start) + choice.insertion + content.slice(end + suffix.length);
         await tick();
         editor?.focus({ preventScroll: true });
@@ -438,7 +443,16 @@
     function editorKey(event) {
         const key = event.key;
         if (event.isComposing) return;
+        if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ['ArrowUp', 'ArrowDown'].includes(key)) {
+            event.preventDefault();
+            applyChange(reorder(content, editor.selectionStart, editor.selectionEnd, key === 'ArrowUp' ? -1 : 1));
+            return;
+        }
         if (!choices.length || !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(key)) return;
+        if (key === 'Enter' && choices[selected]?.insertion === completion.token) {
+            completion = null;
+            return;
+        }
         event.preventDefault();
         event.stopPropagation();
         if (key === 'Enter') choose(choices[selected] ?? choices[0]);
@@ -463,15 +477,12 @@
         let cleanup = () => {};
         function update(markup) {
             cleanup();
-            cancelTaskDrag();
             node.innerHTML = markup;
-            const icons = Array.from(node.querySelectorAll('.task-grip'), target =>
-                mount(GripVertical, { target, props: { size: 16, 'aria-hidden': 'true' } }));
             const players = Array.from(node.querySelectorAll('.note-audio'), target =>
                 mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
             const stopVariables = setupVariables(node);
-            cleanup = () => { stopVariables(); [...icons, ...players].forEach(component => unmount(component)); };
+            cleanup = () => { stopVariables(); players.forEach(component => unmount(component)); };
         }
         function pauseOtherTracks(event) {
             if (!event.target.matches('.note-audio audio')) return;
@@ -496,7 +507,6 @@
         return { update, destroy: () => {
             window.removeEventListener('message', resizeNoteSnippet);
             node.removeEventListener('play', pauseOtherTracks, true);
-            cancelTaskDrag();
             cleanup();
             hideVariableSearch();
         } };
@@ -544,84 +554,83 @@
         if (next !== content) saveFromView(next, false, true);
     }
 
-    function taskGrips(grip) {
-        return Array.from(grip.closest('ul').querySelectorAll('.task-grip'))
-            .filter(other => other.dataset.taskGroup === grip.dataset.taskGroup);
-    }
+    let lastSelection;
+    let markers = [];
+    let hovered = null;
+    let uploading = false;
 
-    function canMoveTask() {
-        return owner && loaded && editablePath && !editing && !searchOpen && !dirty && !saving;
-    }
-
-    function moveTask(grips, from, to, keepFocus = false) {
-        if (!canMoveTask() || !grips[to]) return;
-        const group = grips.map(grip => Number(grip.dataset.taskLine));
-        const next = moveMarkdownTask(content, group, group[from], group[to]);
-        if (next !== content) {
-            const viewer = grips[from].closest('.note-view');
-            saveFromView(next, false, 'reorder').then(async () => {
-                if (!keepFocus || content !== next) return;
-                await tick();
-                viewer.querySelector('.task-grip[data-task-line="' + group[to] + '"]')?.focus({ preventScroll: true });
-            });
-        }
-    }
-
-    function cancelTaskDrag() {
-        if (!drag) return;
-        const { grip, rows, id } = drag;
+    function positionMarkers() {
+        markers = editor ? listPositions(editor, rowsFor(editor.value).filter(row => row.list)) : [];
+        hovered = null;
         drag = null;
-        rows.forEach(row => row.classList.remove('task-dragging', 'task-drop-before', 'task-drop-after'));
-        if (grip.hasPointerCapture(id)) grip.releasePointerCapture(id);
     }
 
-    function taskPointerDown(event) {
-        const grip = event.target.closest('.task-grip');
-        if (!grip || !canMoveTask() || event.button !== 0 || !event.isPrimary) return;
-        cancelTaskDrag();
-        const grips = taskGrips(grip);
-        const from = grips.indexOf(grip);
-        const rows = grips.map(item => item.closest('li'));
-        drag = { grip, grips, rows, from, to: from, id: event.pointerId, y: event.clientY };
-        grip.setPointerCapture(event.pointerId);
-        rows[from].classList.add('task-dragging');
-    }
-
-    function taskPointerMove(event) {
-        if (!drag || drag.id !== event.pointerId) return;
-        const { rows, from, y } = drag;
-        let to = from;
-        if (Math.abs(y - event.clientY) >= 4) {
-            rows.forEach((row, i) => {
-                const bounds = row.getBoundingClientRect();
-                const center = (bounds.top + bounds.bottom) / 2;
-                if (i < from && event.clientY <= center) to = Math.min(to, i);
-                if (i > from && event.clientY >= center) to = Math.max(to, i);
-            });
+    function trackPointer(event) {
+        const y = event.pageY;
+        const height = parseFloat(getComputedStyle(editor).lineHeight);
+        if (!drag) {
+            if (event.pointerType === 'touch') return;
+            hovered = markers.find(row => y >= row.top - 3 && y < row.top + height - 3);
+            return;
         }
-        if (to === drag.to) return;
-        rows[drag.to].classList.remove('task-drop-before', 'task-drop-after');
-        drag.to = to;
-        if (to !== from) rows[to].classList.add(to < from ? 'task-drop-before' : 'task-drop-after');
+        const peers = markers.filter(row => row.parent === drag.from.parent);
+        drag.to = peers.reduce((nearest, row) =>
+            Math.abs(row.top + height / 2 - y) < Math.abs(nearest.top + height / 2 - y) ? row : nearest, drag.from);
     }
 
-    function taskPointerEnd(event) {
-        if (!drag || drag.id !== event.pointerId) return;
-        if (event.type === 'pointerup') taskPointerMove(event);
-        const { grips, from, to } = drag;
-        cancelTaskDrag();
-        if (event.type === 'pointerup') moveTask(grips, from, to);
+    function startDrag(event) {
+        if (!hovered || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag = { from: hovered, to: hovered };
     }
 
-    function taskKey(event) {
-        const grip = event.target.closest('.task-grip');
-        if (!grip || !['ArrowUp', 'ArrowDown'].includes(event.key) || event.metaKey ||
-            event.altKey || event.ctrlKey || event.shiftKey || event.isComposing) return;
+    function finishDrag() {
+        if (!drag) return;
+        const { from, to } = drag;
+        drag = null;
+        applyChange(reorder(content, from.start, from.start, Math.sign(to.index - from.index), to.index));
+    }
+
+    function applyChange(change) {
+        if (!change || !editing || !owner || !editor) return;
+        timeline.current.caret = editor.selectionStart;
+        content = editor.value = change.text;
+        editor.focus({ preventScroll: true });
+        editor.setSelectionRange(change.start, change.end);
+        onInput();
+        completion = null;
+    }
+
+    async function editorPaste(event) {
+        const data = event.clipboardData;
+        if (!data || !owner || !editing) return;
+        const file = [...data.files].find(file => file.type.startsWith('image/'));
+        const media = standaloneMedia((data.getData('text/plain') || data.getData('text/uri-list')).trim());
+        if (!file && media?.kind !== 'image') return;
         event.preventDefault();
-        event.stopPropagation();
-        const grips = taskGrips(grip);
-        const from = grips.indexOf(grip);
-        moveTask(grips, from, from + (event.key === 'ArrowDown' ? 1 : -1), true);
+        if (uploading) return;
+        const start = editor.selectionStart, end = editor.selectionEnd;
+        const original = content;
+        const field = editor;
+        try {
+            uploading = Boolean(file);
+            const url = file ? await uploadImage(file) : media.src;
+            if (!active || !owner || editor !== field) return;
+            if (original !== content) {
+                problem = 'The note changed during upload. Insert the image URL manually: ' + url;
+                return;
+            }
+            const prefix = original.slice(0, start);
+            const suffix = original.slice(end);
+            const inserted = (prefix && !prefix.endsWith('\n') ? '\n' : '') + url +
+                (suffix && !suffix.startsWith('\n') ? '\n' : '');
+            const caret = start + inserted.length;
+            applyChange({ text: prefix + inserted + suffix, start: caret, end: caret });
+        } catch (error) {
+            problem = error.code ? 'Could not upload the image. Check owner access and image storage.' : error.message;
+        } finally {
+            uploading = false;
+        }
     }
 
     function viewPaste(event) {
@@ -670,7 +679,7 @@
     }
 
     function beforeUnload(event) {
-        if ((!dirty && !saving) || (writtenDraft && getDraft(storage, path)?.content === content)) return;
+        if (!uploading && ((!dirty && !saving) || (writtenDraft && getDraft(storage, path)?.content === content))) return;
         event.preventDefault();
         event.returnValue = true;
     }
@@ -699,9 +708,23 @@
         </aside>
     {/if}
     {#if editing}
-        <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
-            on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
-            on:blur={finishEditorFocus}></textarea>
+        {#if uploading}<span class="paste-notice" role="status">Uploading image…</span>{/if}
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <div class="edit-area" on:pointermove={trackPointer} on:pointerleave={() => { if (!drag) hovered = null; }}>
+            <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
+                on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
+                on:blur={finishEditorFocus}></textarea>
+            {#if hovered}
+                <button class="edit-grip" aria-label="Drag list item" type="button"
+                    style:top={hovered.top + 'px'} on:pointerdown|preventDefault={startDrag}
+                    on:pointerup={finishDrag} on:lostpointercapture={() => drag = null}>
+                    <GripVertical size={16} />
+                </button>
+            {/if}
+            {#if drag && drag.to !== drag.from}
+                <span class="drop-line" style:top={drag.to.top + 'px'} class:after={drag.to.index > drag.from.index}></span>
+            {/if}
+        </div>
         {#if choices.length && completion}
             <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
                 {#each choices as choice, index (choice.key)}
@@ -716,9 +739,7 @@
             srcdoc={isolatedDocument(content)}></iframe>
     {:else}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}
-            on:pointerdown={taskPointerDown} on:pointermove={taskPointerMove} on:pointerup={taskPointerEnd}
-            on:pointercancel={taskPointerEnd} on:lostpointercapture={taskPointerEnd} on:keydown={taskKey}></div>
+        <div id="staticContentViewer" class="note-view" use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
     {/if}
 
     {#if owner && preview}
@@ -782,18 +803,11 @@
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
-    .note-view :global(.task-grip) {
-        display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
-        width: 24px; min-height: 24px; margin-left: -24px; padding: 0;
-        color: #727272; background: transparent; border: 0; border-radius: 4px;
-        cursor: grab; touch-action: none; user-select: none;
-    }
-    .note-view :global(.task-grip:hover) { background: #f2f2f2; }
-    .note-view :global(.task-grip:focus-visible) { outline: 2px solid #888; }
-    .note-view :global(.task-dragging) { opacity: .55; }
-    .note-view :global(.task-dragging .task-grip) { cursor: grabbing; }
-    .note-view :global(.task-drop-before) { box-shadow: 0 -2px #888; }
-    .note-view :global(.task-drop-after) { box-shadow: 0 2px #888; }
+    .edit-grip, .drop-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 13px); }
+    .edit-grip { display: grid; place-items: center; width: 24px; height: 1.3em; font-size: var(--font-size);
+        border: 0; padding: 0; background: transparent; color: #777; cursor: grab; touch-action: none; }
+    .drop-line { width: var(--notebook-width); border-top: 2px solid currentColor; pointer-events: none; font-size: var(--font-size); }
+    .drop-line.after { margin-top: 1.4em; }
     .note-view :global(.task-checkbox) {
         appearance: none; position: relative; display: inline-block; box-sizing: border-box;
         width: 1em; height: 1em; margin: 0 .36em 0 0; vertical-align: -.1em;

@@ -2,7 +2,17 @@
 
 QK.rs is a public notebook with one Google-authenticated editor. The home page is a note at `/`. The owner can edit pages from the toolbar. `/x` links to the Pages, Variables, and Hashtags indexes.
 
-A bare link like `/page` inside `/links` opens `/links/page`. Use a Markdown link such as `[Page](/page)` for a top-level destination, or type a full nested path such as `/links/page`.
+Slash links start at the root. Type `/` in Edit to choose `/page` or `/ideas/page`. When a former shorthand would reach an existing child, View also shows that child beside the root link. An old and a new `/page` have identical source, so both get this hint. To settle a link permanently, use the full child path or an explicit Markdown root link such as `[page](/page)`. No notes are migrated. Use `\/page` to show a literal path.
+
+Use Option/Alt + ↑ or ↓ in Edit to move selected text by one source line at the same column, or move a whole paragraph or list subtree with no selection. Hover on a bullet or task to drag among siblings. Escape closes suggestions first when visible. Reopening an unchanged note restores the selection.
+
+Search filters owner page paths and content as you type. Signed-out readers can filter links on the current page. Enter still opens a path directly.
+
+## Images and subdomains
+
+A standalone direct image URL, including an Unsplash photo URL, embeds in View. Pasted raster data is decoded and saved as a static PNG (5 MiB input and output, 16 megapixels maximum). This uses the existing Realtime Database. The proposed `qkrsImages` rules require review before enabling uploads in production. The verified owner can create immutable records, and a public reader with the random image URL can read that image. Listing is denied. Removing a link leaves the image available for history. Base64 adds about one third to storage size.
+
+The subdomain handler checks for an exact current or legacy note before applying a single-line template like `nathanpuls.com/$` in `/n`. An empty note counts as an exact match. A template applies only to incoming subdomain paths, leaving apex navigation available for editing. Confirm that the wildcard Worker forwards requests with the original hostname to this handler or uses the same resolver before rollout. A Worker that redirects directly to the apex bypasses the handler.
 
 ## Local verification
 
