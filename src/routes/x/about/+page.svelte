@@ -63,7 +63,7 @@
 </div>
 
 <div id="pageFooter">
-    <a href="/"><img src="/x/logo.png" alt="qk.rs home" id="duckLogo" /></a>
+    <a href="/"><img src="/x/duck-app-512.png" alt="qk.rs home" id="duckLogo" /></a>
     <p style="margin: 0; font-size: 15px;"></p>
 </div>
 
