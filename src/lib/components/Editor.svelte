@@ -679,7 +679,9 @@
 <svelte:window on:keydown={historyKey} on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload} />
 
 <main id="editorWrapper" class:standalone={htmlPage} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
-    <div class="page-heading"><Breadcrumbs {path} /></div>
+    {#if path !== '/'}
+        <div class="page-heading"><Breadcrumbs {path} /></div>
+    {/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
     {#if owner && editing && saveConflict && writtenDraft}
         <button type="button" on:click={showSavedPage}>Show saved page</button>
