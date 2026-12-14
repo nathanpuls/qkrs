@@ -863,6 +863,7 @@
     .note-view :global(.variable-popover:popover-open) {
         display: flex; flex-direction: column;
     }
+    .note-view :global(.variable-popover:not([data-preview-ready])) { visibility: hidden; }
     .note-view :global(.variable-popover-header) {
         flex: none; height: 38px; display: flex; justify-content: flex-end;
         align-items: center; padding: 0 8px;
@@ -872,7 +873,6 @@
         border-radius: 50%; background: color-mix(in srgb, currentColor 8%, transparent);
         color: inherit; text-decoration: none;
     }
-    .note-view :global(.variable-popover-link:hover) { box-shadow: inset 0 0 0 1px currentColor; }
     .note-view :global(.variable-popover-body) {
         min-height: 0; overflow: auto; overscroll-behavior: contain;
         padding: 0 12px 12px;
