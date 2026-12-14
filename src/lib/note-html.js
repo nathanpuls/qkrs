@@ -92,7 +92,7 @@ function fragmentAt(source, inline, allowLinks = true) {
 function preview(source, isolate, title, height, fitContent = false) {
     const mode = fitContent ? ' data-note-snippet' : '';
     const document = isolate(fitContent ? snippetSizing + source : source);
-    return '<iframe title="' + title + '" sandbox="allow-scripts" loading="lazy"' + mode + ' style="display:block;width:100%;height:' + height +
+    return '<iframe title="' + title + '" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy"' + mode + ' style="display:block;width:100%;height:' + height +
         ';border:0;margin:0.75em 0" srcdoc="' + escape(document) + '"></iframe>';
 }
 
@@ -124,9 +124,10 @@ const snippetSizing = `<script>
 
 const htmlVoidTags = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
 
-function styledSnippetAt(source, isolate) {
-    // This is only a fast preflight; classification uses real HTML nodes below.
-    if (!/<(?:style|script)(?=[\s/>])/i.test(source)) return null;
+function isolatedSnippetAt(source, isolate) {
+    // Known, unstyled markup can stay inline with the notebook. Everything else
+    // is handed to the browser in the existing opaque-origin preview.
+    if (!/^(?:<!--[\s\S]*?-->\s*)*<[a-z]/i.test(source)) return null;
     const errors = [];
     const fragment = parseFragment(source, {
         sourceCodeLocationInfo: true, onParseError: issue => errors.push(issue.startOffset)
@@ -151,8 +152,12 @@ function styledSnippetAt(source, isolate) {
         const pending = [node];
         while (pending.length) {
             const child = pending.pop();
-            if (child.namespaceURI === htmlNamespace && (child.tagName === 'style' || child.tagName === 'script') &&
-                child.sourceCodeLocation?.endTag) needsPreview = true;
+            const tag = child.tagName;
+            if (tag && (child.namespaceURI !== htmlNamespace ||
+                (!inlineTags.has(tag) && !blockTags.has(tag)) ||
+                child.attrs?.some(({ name }) => /^(?:style$|class$|id$|data-|on)/i.test(name)))) {
+                needsPreview = true;
+            }
             pending.push(...(child.childNodes ?? []));
         }
         length = cursor = position.endOffset;
@@ -181,7 +186,7 @@ export function installNoteHtml(markdown, isolate) {
         const isDocument = /^<(?:!doctype|html[\s>])/i.test(state.src.slice(offset, offset + 10));
         const source = state.src.slice(offset, Math.min(state.eMarks[end - 1], offset + 131_072));
         const result = isDocument ? documentAt(source, isolate) :
-            styledSnippetAt(source, isolate) ?? fragmentAt(source, false);
+            isolatedSnippetAt(source, isolate) ?? fragmentAt(source, false);
         if (!result) return false;
         const next = offset + result.length;
         let line = start;
