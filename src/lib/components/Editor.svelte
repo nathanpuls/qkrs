@@ -529,7 +529,7 @@
 
     function viewClick(event) {
         playAudioCue(event);
-        if (searchOpen || event.target.closest('a, audio, summary, .note-audio, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
+        if (searchOpen || event.target.closest('a, img, audio, summary, .note-audio, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
             window.getSelection()?.toString()) return;
         const item = event.target.closest('li');
         if (item?.classList.contains('task-list-item')) {
@@ -819,6 +819,8 @@
         border: solid white; border-width: 0 0 2px 2px; transform: rotate(-45deg);
     }
     .note-view :global(.task-checkbox:enabled),
+    .note-view :global(img) { cursor: default; }
+    .note-view :global(a[href] img), .note-view :global(button img) { cursor: pointer; }
     .note-view :global(.task-checkbox:enabled + .task-label) { cursor: pointer; }
     .note-view :global(.task-checkbox:focus-visible) { outline: 2px solid #888; outline-offset: 2px; }
     .note-view :global(.task-done) { color: #666; text-decoration: line-through; }
