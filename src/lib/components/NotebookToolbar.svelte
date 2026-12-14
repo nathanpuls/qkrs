@@ -1,12 +1,11 @@
 <script>
     import { onMount, tick } from 'svelte';
-    import { Check, History, Copy, Link2, Pencil, QrCode, Search, X } from '@lucide/svelte';
+    import { Check, Ellipsis, History, Copy, Link2, Pencil, QrCode, Search, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { getOwnerPages } from '$lib/firebase.js';
     import { pageHref, readablePath } from '$lib/notes.js';
     import { findPages, searchQueryFor } from '$lib/search-pages.js';
     import OwnerAccess from './OwnerAccess.svelte';
-    import HomeIcon from './HomeIcon.svelte';
 
     export let copySource = () => '';
     export let owner = false;
@@ -35,6 +34,11 @@
     let searchForm;
     let searchButton;
     let qrOpen = false;
+    let overflowOpen = false;
+    let overflow;
+    let overflowTrigger;
+    let collapsed = false;
+    const collapseKey = 'qkrs:toolbar-collapsed';
     let notice = '';
     let noticeTimer;
     let copied = { content: false, link: false };
@@ -44,6 +48,7 @@
 
     onMount(() => {
         mounted = true;
+        try { collapsed = localStorage.getItem(collapseKey) === '1'; } catch { /* Storage is optional. */ }
         return () => {
             mounted = false;
             clearTimeout(noticeTimer);
@@ -52,6 +57,7 @@
     });
 
     async function openSearch() {
+        overflowOpen = false;
         searchOpen = true;
         await tick();
         search?.focus();
@@ -71,8 +77,26 @@
         activeResult = -1;
     }
 
-    function dismissSearch(event) {
+    function dismissPanels(event) {
         if (searchOpen && !searchForm?.contains(event.target) && !searchButton?.contains(event.target)) closeSearch();
+        if (overflowOpen && !overflow?.contains(event.target)) overflowOpen = false;
+    }
+
+    function toggleOverflow() {
+        overflowOpen = !overflowOpen;
+        if (overflowOpen) closeSearch();
+    }
+
+    function toggleCollapsed() {
+        collapsed = !collapsed;
+        overflowOpen = false;
+        try { localStorage.setItem(collapseKey, collapsed ? '1' : '0'); } catch { /* Applies for this visit. */ }
+        overflowTrigger?.focus();
+    }
+
+    function openQr() {
+        overflowOpen = false;
+        qrOpen = true;
     }
 
     function openSearchTarget(target) {
@@ -149,11 +173,16 @@
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
         if (event.key === 'Escape') {
             if (qrOpen) qrOpen = false;
+            else if (overflowOpen) {
+                overflowOpen = false;
+                overflowTrigger?.focus();
+            }
             else if (searchOpen) closeSearch();
             else if (editing) edit?.();
             return;
         }
         if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
+        if (overflowOpen) return;
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
             if (editing || searchOpen || qrOpen || event.shiftKey || event.repeat || window.getSelection()?.toString()) return;
             event.preventDefault();
@@ -163,7 +192,7 @@
         }
         const shortcuts = {
             s: openSearch, c: copyContent, l: copyLink,
-            h: () => goto('/'), q: () => qrOpen = true
+            h: () => goto('/'), q: openQr
         };
         if (edit) shortcuts.e = requestEdit;
         if (!Object.hasOwn(shortcuts, event.key)) return;
@@ -172,7 +201,7 @@
     }
 </script>
 
-<svelte:window on:click={dismissSearch} on:keydown={onKey} />
+<svelte:window on:click={dismissPanels} on:keydown={onKey} />
 
 {#if searchOpen}
     <form id="topSearchContainer" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
@@ -196,29 +225,41 @@
     </form>
 {/if}
 
-<div id={compact ? 'htmlTools' : 'bottomBar'} class:compact>
-    {#if !compact}
-    <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch} title="Search (S)" aria-label="Search"><Search aria-hidden="true" /></button>
+<div id={compact ? 'htmlTools' : 'bottomBar'} class:compact class:collapsed={!compact && collapsed}>
+    {#if compact || !collapsed}
+        {#if !compact}
+            <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch}
+                title="Search (S)" aria-label="Search"><Search aria-hidden="true" /></button>
+        {/if}
+        <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content">
+            {#if copied.content}<Check aria-hidden="true" />{:else}<Copy aria-hidden="true" />{/if}
+        </button>
+        {#if showHistoryIcon && owner && historyAction}
+            <button type="button" on:pointerdown|preventDefault on:click={historyAction} title="Page history" aria-label="Page history"><History aria-hidden="true" /></button>
+        {/if}
+        {#if !compact}
+            <button class="edit-control" type="button" disabled={!mounted || editPending || !edit}
+                on:pointerdown|preventDefault on:click={requestEdit}
+                title={edit ? (editing ? 'View (Esc)' : 'Edit (E)') : undefined} aria-label={editing ? 'View' : 'Edit'}>
+                {#if editing}<Check aria-hidden="true" />{:else}<Pencil aria-hidden="true" />{/if}
+            </button>
+        {/if}
     {/if}
-    <button type="button" disabled={!mounted} on:click={copyContent} title="Copy Content (C)" aria-label="Copy content">{#if copied.content}<Check aria-hidden="true" />{:else}<Copy aria-hidden="true" />{/if}</button>
-    {#if !compact}
-    <button type="button" disabled={!mounted} on:click={copyLink} title="Copy Link (L)" aria-label="Copy link">{#if copied.link}<Check aria-hidden="true" />{:else}<Link2 aria-hidden="true" />{/if}</button>
-    <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><HomeIcon /></button>
-    <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
-    {/if}
-    {#if showHistoryIcon && owner && historyAction}
-        <button type="button" on:pointerdown|preventDefault on:click={historyAction} title="Page history" aria-label="Page history"><History aria-hidden="true" /></button>
-    {/if}
-    <div class:auth-hidden={compact} class="auth-slot">
-        <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
+    <div class="toolbar-overflow" bind:this={overflow} hidden={compact}>
+        <button type="button" bind:this={overflowTrigger} disabled={!mounted} on:click={toggleOverflow}
+            title="More options" aria-label="More options" aria-expanded={overflowOpen} aria-controls="toolbar-overflow-panel">
+            <Ellipsis aria-hidden="true" />
+        </button>
+        <div class="overflow-panel" id="toolbar-overflow-panel" hidden={!overflowOpen} role="group" aria-label="Toolbar options">
+            <button type="button" on:click={copyLink} title="Copy Link (L)" aria-label="Copy link">
+                {#if copied.link}<Check size={16} aria-hidden="true" />{:else}<Link2 size={16} aria-hidden="true" />{/if}
+                <span>{copied.link ? 'Copied link' : 'Copy link'}</span>
+            </button>
+            <button type="button" on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode size={16} aria-hidden="true" /> QR code</button>
+            <OwnerAccess bind:owner bind:ready {beforeSignOut} />
+            <button type="button" on:click={toggleCollapsed}>{collapsed ? 'Show toolbar' : 'Hide toolbar'}</button>
+        </div>
     </div>
-    {#if !compact}
-    <button class="edit-control" type="button" disabled={!mounted || editPending || !edit}
-        on:pointerdown|preventDefault on:click={requestEdit}
-        title={edit ? (editing ? 'View (Esc)' : 'Edit (E)') : undefined} aria-label={editing ? 'View' : 'Edit'}>
-        {#if editing}<Check aria-hidden="true" />{:else}<Pencil aria-hidden="true" />{/if}
-    </button>
-    {/if}
     {#if notice}<div class="copy-notice" role="status">{notice}</div>{/if}
 </div>
 
@@ -247,8 +288,31 @@
         #bottomBar:has([aria-label="Page history"]) :global(button) { width: min(12vw, 44px); min-width: 0; }
     }
     #bottomBar .edit-control:disabled { visibility: hidden; }
-    .auth-slot { display: contents; }
-    .auth-hidden { display: none; }
+    #bottomBar.collapsed {
+        left: 50% !important; right: auto !important; transform: translateX(-50%);
+        width: 44px !important; height: 44px !important; bottom: 6px !important;
+        border-radius: 50%; background: var(--bg) !important;
+    }
+    #bottomBar.collapsed .toolbar-overflow > button { margin: 0 !important; width: 44px; height: 44px; }
+    .toolbar-overflow { position: relative; }
+    .toolbar-overflow[hidden], .overflow-panel[hidden] { display: none; }
+    .overflow-panel {
+        position: absolute; right: 0; bottom: calc(100% + 12px);
+        display: grid; min-width: 174px; max-width: calc(100vw - 16px);
+        background: var(--bg); border-radius: 10px; padding: 5px;
+        box-shadow: 0 3px 14px #0002;
+    }
+    .collapsed .overflow-panel { right: 50%; transform: translateX(50%); }
+    #bottomBar .overflow-panel :global(button) {
+        margin: 0 !important; padding: 0 12px !important; min-height: 42px !important;
+        justify-content: flex-start !important; gap: 8px;
+        font: inherit !important; font-size: .9rem !important; white-space: nowrap;
+    }
+    #bottomBar .overflow-panel :global(button:hover) { background: #8882 !important; border-radius: 6px; }
+    #bottomBar .overflow-panel :global(button:focus-visible),
+    #bottomBar .toolbar-overflow > button:focus-visible { outline: 2px solid currentColor !important; outline-offset: -2px; }
+    #bottomBar .overflow-panel :global([role="alert"]) { font-size: .8rem; padding: 6px 12px; max-width: 230px; }
+
     .compact { grid-area: 1 / 2; position: relative; align-self: center; padding-inline-end: 10px; }
     .compact button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
     .compact .copy-notice { top: 100%; bottom: auto; right: 0; z-index: 1; white-space: nowrap; }

@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('breadcrumb slashes have breathing room and parent links still work', async ({ page }) => {
     await page.goto('/x/shortcuts');
     const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
-    const home = crumbs.getByRole('link', { name: 'qk.rs', exact: true });
+    const home = crumbs.getByRole('link', { name: 'Home', exact: true });
     const parent = crumbs.getByRole('link', { name: 'x', exact: true });
     await expect(home).toHaveAttribute('href', '/');
     await expect(parent).toHaveAttribute('href', '/x');
