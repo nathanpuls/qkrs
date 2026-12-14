@@ -979,7 +979,9 @@
     :global(html:has(.cinema-page)), :global(body:has(.cinema-page)) { background: #000; }
     :global(html:has(.cinema-page)) { scrollbar-gutter: auto; }
     :global(body:has(.cinema-page)) { overflow: hidden; }
-    .cinema-page .page-heading, .cinema-page[data-note-loading] :global(#bottomBar) { visibility: hidden; }
+    .cinema-page { height: calc(100dvh - var(--notebook-top)); display: flex; flex-direction: column; }
+    .cinema-page .page-heading { color: #fff; flex: none; }
+    .cinema-page[data-note-loading] :global(#bottomBar) { visibility: hidden; }
     .cinema-page :global(#bottomBar) { color: #fff; }
     .cinema-page :global(#bottomBar .overflow-panel) { color: var(--black); }
     .cinema-page :global(#topSearchContainer) { z-index: 101; }
