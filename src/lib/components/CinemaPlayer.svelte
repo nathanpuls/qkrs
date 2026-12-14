@@ -1,10 +1,13 @@
 <script>
+    import { flushSync } from 'svelte';
     export let id;
     let stage;
     let playing = false;
 
     function play() {
-        playing = true;
+        // Mount the autoplay-enabled embed within the gesture, before requesting
+        // fullscreen (which can consume transient user activation).
+        flushSync(() => playing = true);
         // Fullscreen must be requested during the original click, not from
         // an asynchronous YouTube event. The viewport player is the fallback.
         const enterFullscreen = stage.requestFullscreen ?? stage.webkitRequestFullscreen;
@@ -30,7 +33,8 @@
 
 <style>
     .cinema {
-        position: fixed; inset: 0; z-index: 1; background: #000; color: #fff;
+        flex: 1; min-height: 0; width: 100vw; align-self: center;
+        background: #000; color: #fff;
         display: grid; grid-template-rows: minmax(0, 1fr) auto;
         justify-items: stretch; padding-bottom: calc(60px + env(safe-area-inset-bottom));
         box-sizing: border-box;

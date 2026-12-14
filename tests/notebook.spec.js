@@ -1983,15 +1983,22 @@ test('a cinema note launches the embedded video and requests fullscreen on click
     await expect(stage).toHaveCSS('background-color', 'rgb(0, 0, 0)');
     const box = await stage.boundingBox();
     expect(box.width).toBeGreaterThan(page.viewportSize().width - 16);
-    expect(box.height).toBe(page.viewportSize().height);
+    const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
+    const home = breadcrumbs.getByRole('link', {name:'Home'});
+    await expect(home).toBeVisible();
+    const crumbs = await breadcrumbs.boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(crumbs.y + crumbs.height - 1);
+    expect(box.y + box.height).toBeCloseTo(page.viewportSize().height);
     await expect(stage.locator('iframe')).toHaveCount(0);
     await play.click();
     await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains('cinema'))).toBe(true);
+    expect((await stage.boundingBox()).y).toBe(0);
     const embed = stage.locator('iframe');
     await expect(embed).toHaveAttribute('src', /Zyb1qHZh3VE\?autoplay=1&playsinline=0&fs=1/);
     await expect(embed).toHaveAttribute('allowfullscreen', '');
     await expect(embed.contentFrame().getByText('Player loaded')).toBeVisible();
     await page.evaluate(() => document.exitFullscreen());
+    await expect(home).toBeVisible();
     await expect(stage.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /Zyb1qHZh3VE$/);
 });
 
@@ -2016,6 +2023,7 @@ test('the Weenie watch page paints black before its scripts and video load', asy
         await expect(cinema).toBeVisible();
         const box = await cinema.boundingBox();
         expect(box.width).toBe(page.viewportSize().width);
-        expect(box.height).toBe(page.viewportSize().height);
+        expect(box.y + box.height).toBeCloseTo(page.viewportSize().height);
+        await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toBeVisible();
     } finally { release(); }
 });
