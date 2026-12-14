@@ -21,7 +21,7 @@ export function setupVariables(container) {
             } else if (standaloneHtml(content)) {
                 element.textContent = content;
             } else {
-                element.innerHTML = renderVariable(content, '/' + name);
+                element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'));
                 descendants = [...element.querySelectorAll('.note-variable')].map(child => hydrate(child, nextAncestry));
             }
             ready();
