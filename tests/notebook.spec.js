@@ -1994,3 +1994,28 @@ test('a cinema note launches the embedded video and requests fullscreen on click
     await page.evaluate(() => document.exitFullscreen());
     await expect(stage.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', /Zyb1qHZh3VE$/);
 });
+
+
+test('the Weenie watch page paints black before its scripts and video load', async ({ page, request }) => {
+    const path = '/weenie';
+    const content = '// cinema\nhttps://www.youtube.com/watch?v=Zyb1qHZh3VE';
+    expect((await request.put(pageUrl(path), {headers, data:{path, content, updatedAt:1}})).ok()).toBeTruthy();
+    let release;
+    const scripts = new Promise(resolve => { release = resolve; });
+    await page.route('**/*', async route => {
+        if (route.request().resourceType() === 'script') await scripts;
+        await route.continue();
+    });
+    try {
+        await page.goto(path, { waitUntil: 'commit' });
+        await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+        await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+        await expect(page.locator('#bottomBar')).toBeHidden();
+        release();
+        const cinema = page.getByRole('region', { name: 'Cinema player' });
+        await expect(cinema).toBeVisible();
+        const box = await cinema.boundingBox();
+        expect(box.width).toBe(page.viewportSize().width);
+        expect(box.height).toBe(page.viewportSize().height);
+    } finally { release(); }
+});

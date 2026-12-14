@@ -19,6 +19,7 @@
     import { loadHistory, pageHistory, storeHistory } from '$lib/page-history.js';
     export let path;
     export let createOnOpen = false;
+    export let prepaintCinema = false;
     let createHandled = false;
 
     let content = '';
@@ -858,7 +859,7 @@
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
-<main id="editorWrapper" class:standalone={htmlPage} class:cinema-page={cinemaId} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
+<main id="editorWrapper" class:standalone={htmlPage} class:cinema-page={cinemaId || (prepaintCinema && !loaded && !problem && !editing)} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
     {#if path !== '/'}
         <div class="page-heading"><Breadcrumbs {path} /></div>
     {/if}
@@ -976,7 +977,9 @@
     .versions select { width: 100%; }
     .versions select, .versions button { font: inherit; font-size: 14px; border: 0; background: #f2f2f2; border-radius: 8px; padding: 8px; cursor: pointer; }
     :global(html:has(.cinema-page)), :global(body:has(.cinema-page)) { background: #000; }
+    :global(html:has(.cinema-page)) { scrollbar-gutter: auto; }
     :global(body:has(.cinema-page)) { overflow: hidden; }
+    .cinema-page .page-heading, .cinema-page[data-note-loading] :global(#bottomBar) { visibility: hidden; }
     .cinema-page :global(#bottomBar) { color: #fff; }
     .cinema-page :global(#bottomBar .overflow-panel) { color: var(--black); }
     .cinema-page :global(#topSearchContainer) { z-index: 101; }
