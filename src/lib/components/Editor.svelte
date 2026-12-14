@@ -3,7 +3,7 @@
     import { GripVertical } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote, uploadImage } from '$lib/firebase.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
-    import { getCompletion, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
+    import { getCompletion, newPageLinkChoices, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
@@ -58,7 +58,7 @@
     $: rendered = !editing && !htmlPage ? renderNote(content, path, owner) : '';
     $: if (!owner) editing = false;
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
-    $: choices = findChoices(catalog, completion);
+    $: choices = findChoices(catalog, completion, path);
     $: if (menu && completion && choices.length) placeMenu(completion);
 
     onMount(() => {
@@ -228,7 +228,7 @@
         resizeEditor();
     }
 
-    function findChoices(pages, match) {
+    function findChoices(pages, match, parent) {
         if (!match) return [];
         const query = match.token.toLowerCase();
         if (query.startsWith('$')) {
@@ -237,13 +237,15 @@
         }
 
         const paths = pages.filter(value => value.startsWith('/'));
-        return paths.map(target => {
+        const existing = paths.map(target => {
             const shorthand = shorthandForPage(target);
             const destination = pageHref(target).replaceAll('(', '%28').replaceAll(')', '%29');
             const linkText = target.slice(1).replace(/[\\\[\]*_`]/g, '\\$&');
             return { key: target, label: target.slice(1), insertion: shorthand ?? '[' + linkText + '](' + destination + ')' };
         }).filter(choice => choice.key.includes(query))
             .sort((a, b) => Number(a.label.includes('/')) - Number(b.label.includes('/')));
+        const newLinks = newPageLinkChoices(query, parent, paths);
+        return query === '/' ? [...newLinks, ...existing] : [...existing, ...newLinks];
     }
 
     async function openEditor() {
@@ -437,7 +439,7 @@
         editor?.focus({ preventScroll: true });
         editor?.setSelectionRange(start + choice.insertion.length, start + choice.insertion.length);
         onInput();
-        completion = null;
+        if (!choice.keepOpen) completion = null;
     }
 
     function editorKey(event) {

@@ -784,6 +784,24 @@ test('history restores both positions after delayed variable content expands', a
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(secondPosition);
 });
 
+test('slash offers new root and child paths before either exists', async ({ page }) => {
+    await page.goto('/ideas');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    const menu = page.getByRole('group', { name: 'Page and variable suggestions' });
+    await editor.fill('/');
+    await expect(menu.getByRole('button', { name: 'New root page…', exact: true })).toBeVisible();
+    await menu.getByRole('button', { name: 'New child of /ideas…', exact: true }).click();
+    await expect(editor).toHaveValue('/ideas/');
+    await editor.fill('/brand-new-draft');
+    await expect(menu.getByRole('button', { name: 'New root page /brand-new-draft', exact: true })).toBeVisible();
+    await menu.getByRole('button', { name: 'New child page /ideas/brand-new-draft', exact: true }).click();
+    await expect(editor).toHaveValue('/ideas/brand-new-draft');
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'brand-new-draft', exact: true })).toHaveAttribute('href', '/ideas/brand-new-draft');
+});
+
 test('page autocomplete on /a inserts an absolute link to a top-level match', async ({ page }) => {
     await page.goto('/a');
     await signIn(page, OWNER_EMAIL);

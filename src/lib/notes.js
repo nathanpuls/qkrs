@@ -61,3 +61,33 @@ export function getCompletion(text, caret) {
     if (!match) return null;
     return { start: caret - match[1].length, end: caret, token: match[1] };
 }
+
+
+export function newPageLinkChoices(token, currentPath, paths) {
+    if (!token.startsWith('/')) return [];
+    const parent = normalizePath(currentPath);
+    const canNest = parent && parent !== '/';
+    if (token === '/') {
+        return [
+            { key: 'new:root', label: 'New root page…', insertion: '/', keepOpen: true },
+            ...(canNest ? [{ key: 'new:child', label: 'New child of ' + parent + '…',
+                insertion: parent + '/', keepOpen: true }] : [])
+        ];
+    }
+    if (token.endsWith('/')) return [];
+    const target = normalizePath(token);
+    if (!target || !shorthandForPage(target)) return [];
+    const known = new Set(paths);
+    const choices = [];
+    if (!known.has(target)) {
+        choices.push({ key: 'new:' + target, label: (target.slice(1).includes('/') ? 'New page ' : 'New root page ') + target,
+            insertion: target });
+    }
+    if (canNest && !target.slice(1).includes('/')) {
+        const child = normalizePath(parent + target);
+        if (child && shorthandForPage(child) && !known.has(child)) {
+            choices.push({ key: 'new:' + child, label: 'New child page ' + child, insertion: child });
+        }
+    }
+    return choices;
+}
