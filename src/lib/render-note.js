@@ -1,3 +1,4 @@
+import { attachmentId, attachmentPath } from './attachment.js';
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
@@ -32,7 +33,7 @@ export function standaloneMedia(line) {
         // Identify the file by its path, leaving signed URLs and query parameters intact.
         const path = decodeURIComponent(url.pathname);
         const geminiImage = url.origin === 'https://lh3.googleusercontent.com' &&
-            /^\/rd-gg-dl\/[\w-]+(?:=[\w-]+)?$/.test(path);
+            /^\/(?:rd-)?gg-dl\/[\w-]+(?:=[\w-]+)?$/.test(path);
         if (imageExtension.test(path) || geminiImage ||
             (url.hostname === 'images.unsplash.com' && /^\/(?:premium_)?photo-[\w-]+$/.test(path))) return { kind: 'image', src: url.href };
         if (audioExtension.test(path)) return { kind: 'audio', src: url.href };
@@ -107,6 +108,9 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
     const external = linkAttributes(href) !== '';
     if (external) {
         tokens[index].attrSet('rel', 'noreferrer');
+    }
+    if (attachmentId.test(attachmentPath.exec(href)?.[1] ?? '')) {
+        tokens[index].attrSet('download', '');
     }
     return linkOpen(tokens, index, options, env, renderer);
 };

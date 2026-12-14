@@ -7,6 +7,7 @@ import { firebaseConfig, emulatorConfig } from './firebase-config.js';
 import { legacyContent, legacyLocation, legacyPages, MAX_NOTE_SIZE, normalizePath, pageKey } from './notes.js';
 import { noteReferences } from './render-note.js';
 import { noteChanges } from './note-write.js';
+import { attachmentName, attachmentPath, attachmentId, MAX_ATTACHMENT_BYTES } from './attachment.js';
 
 const local = env.PUBLIC_QKRS_EMULATORS === '1';
 // Only the production apex serves the same-origin Google sign-in callback.
@@ -178,4 +179,21 @@ export async function uploadImage(file) {
     const id = crypto.randomUUID();
     await set(ref(db, 'qkrsImages/' + id), png);
     return (local ? location.origin : 'https://qk.rs') + '/x/images/' + id + '.png';
+}
+
+export async function uploadAttachment(file) {
+    if (!file.size || file.size > MAX_ATTACHMENT_BYTES) throw new Error('Files must be between 1 byte and 20 MiB.');
+    const user = auth.currentUser;
+    if (!user) throw new Error('Sign in as the owner to upload.');
+    const response = await fetch('/x/attachments', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + await user.getIdToken(),
+            'Content-Type': 'application/octet-stream',
+            'X-Qkrs-Filename': encodeURIComponent(attachmentName(file.name)) },
+        body: file
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not upload the file.');
+    if (!attachmentId.test(attachmentPath.exec(result.path)?.[1] ?? '')) throw new Error('Could not confirm the upload.');
+    return result;
 }

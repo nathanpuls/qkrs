@@ -1,9 +1,10 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
     import { ArrowUpRight, GripVertical } from '@lucide/svelte';
-    import { getOwnerPages, listenToNote, saveNote, uploadImage } from '$lib/firebase.js';
+    import { getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
+    import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
     import { getCompletion, newPageLinkChoices, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
@@ -682,19 +683,24 @@
 
     async function imageDrop(event) {
         if (localDrag || !mayDropImage(event.dataTransfer) || event.defaultPrevented) return;
-        const source = droppedImage(event.dataTransfer, document);
-        if (!source && editing && event.target === editor &&
+        const files = [...event.dataTransfer.files];
+        const source = files.length ? null : droppedImage(event.dataTransfer, document);
+        if (!source && !files.length && editing && event.target === editor &&
             ![...event.dataTransfer.types].some(type => type === 'Files' || type === 'text/uri-list' || type.toLowerCase() === 'downloadurl')) return;
         // Never let an external file or link replace the Quackers tab.
         event.preventDefault();
         if (!owner || !loaded || !editablePath || uploading || saving || searchOpen || recovery) return;
-        if (!source) {
+        if (!source && !files.length) {
             if ([...event.dataTransfer.types].some(type => type !== 'text/plain'))
                 problem = 'No image came through. Try Copy Image and paste in Edit, or drop a downloaded image file.';
             return;
         }
         if (standaloneHtml(content)) {
-            problem = 'Image drops work on regular notes, not standalone HTML pages.';
+            problem = 'File drops work on regular notes, not standalone HTML pages.';
+            return;
+        }
+        if (files.length > 5 || files.some(file => !file.size || file.size > MAX_ATTACHMENT_BYTES)) {
+            problem = 'Drop up to five files at a time, each no more than 20 MiB.';
             return;
         }
         const previous = content;
@@ -704,20 +710,44 @@
         uploading = true;
         problem = '';
         try {
-            const imageFile = source.file ?? (source.data ? await (await fetch(source.data)).blob() : null);
-            const url = imageFile ? await uploadImage(imageFile) : await checkDroppedImage(source.url);
+            const lines = [];
+            let attachment = false;
+            let skipped = 0;
+            let uploadError;
+            if (files.length) {
+                for (const file of files) {
+                    if (!active || !owner) return;
+                    try {
+                        if (/^image\/(png|jpeg|webp|gif)$/.test(file.type) && file.size <= 5 * 1024 * 1024) {
+                            lines.push(await uploadImage(file));
+                        } else {
+                            const result = await uploadAttachment(file);
+                            lines.push(attachmentLink(result.name, result.path));
+                            attachment = true;
+                        }
+                    } catch (error) {
+                        uploadError = error;
+                        skipped++;
+                    }
+                }
+                if (!lines.length) throw uploadError;
+            } else {
+                const imageFile = source.file ?? (source.data ? await (await fetch(source.data)).blob() : null);
+                lines.push(imageFile ? await uploadImage(imageFile) : await checkDroppedImage(source.url));
+            }
             if (!active || !owner) return;
             if (previous !== content || field !== (editing ? editor : null)) {
-                problem = 'The note changed before the image could be added. Drop it again.';
+                problem = 'The note changed before the drop could be added. Drop it again.';
                 return;
             }
             const prefix = previous.slice(0, start), suffix = previous.slice(end);
-            const inserted = (prefix && !prefix.endsWith('\n') ? '\n' : '') + url +
+            const inserted = (prefix && !prefix.endsWith('\n') ? '\n' : '') + lines.join('\n') +
                 (suffix && !suffix.startsWith('\n') ? '\n' : '');
             const next = prefix + inserted + suffix;
             const caret = start + inserted.length;
             if (field) applyChange({ text: next, start: caret, end: caret });
-            else await saveFromView(next, false, 'image');
+            else await saveFromView(next, false, attachment ? 'attachment' : 'image');
+            if (skipped && !problem) problem = skipped + (skipped === 1 ? ' file could not be uploaded.' : ' files could not be uploaded.');
         } catch (error) {
             if (active) problem = error.code ? 'Could not upload the image. Check owner access and image storage.' : error.message;
         } finally {
@@ -755,13 +785,15 @@
             if (undo && timeline.entries[timeline.index - 1]?.text === next) timeline.move(-1);
             else timeline.record(next);
             persist();
-            const image = task === 'image';
-            viewUndo = undo || (task && !image) ? null : { before, after: next };
-            viewNotice = image ? 'Image added.' : task ? '' : undo ? 'Previous page restored.' : 'Page replaced.';
+            const added = task === 'image' || task === 'attachment';
+            viewUndo = undo || (task && !added) ? null : { before, after: next };
+            viewNotice = added ? (task === 'image' ? 'Image added.' : 'Added to page.') :
+                task ? '' : undo ? 'Previous page restored.' : 'Page replaced.';
         } catch {
             if (!active) return;
             content = before;
-            problem = task === 'image' ? 'Could not add the image. Your page was not changed.' :
+            problem = task === 'attachment' ? 'Could not add the file. Your page was not changed.' :
+                task === 'image' ? 'Could not add the image. Your page was not changed.' :
                 task === 'reorder' ? 'Could not reorder this checklist. Your page was not changed.' :
                 task ? 'Could not update this checkbox. Your page was not changed.' :
                 undo ? 'Could not restore the previous page. Your current page was not changed.' :
@@ -803,7 +835,7 @@
             <button type="button" on:click={discardDraft}>{draftConflict ? 'Use saved version' : 'Discard draft'}</button>
         </aside>
     {/if}
-    {#if uploading && !viewNotice}<span class="paste-notice" role="status">Adding image…</span>{/if}
+    {#if uploading && !viewNotice}<span class="paste-notice" role="status">Adding to page…</span>{/if}
     {#if editing}
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div class="edit-area" on:pointermove={trackPointer} on:pointerleave={() => { if (!drag) hovered = null; }}>
