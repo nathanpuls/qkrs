@@ -809,13 +809,15 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
             .getByText('qk.rs', { exact: true }).boundingBox();
         await page.goto('/');
         await expect(page.getByRole('link', { name: 'Example', exact: true })).toBeVisible();
-        const home = await breadcrumb();
+        await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toHaveCount(0);
+        await page.goto('/flat');
+        const plainNote = await breadcrumb();
         for (const path of ['/html', '/long']) {
             await page.goto(path);
             if (path === '/html') await expect(page.locator('iframe[title="Standalone HTML page"]')).toBeVisible();
             const bounds = await breadcrumb();
-            expect(bounds.x).toBeCloseTo(home.x, 0);
-            expect(bounds.y).toBeCloseTo(home.y, 0);
+            expect(bounds.x).toBeCloseTo(plainNote.x, 0);
+            expect(bounds.y).toBeCloseTo(plainNote.y, 0);
         }
         await signIn(page, OWNER_EMAIL);
         await expect(page.locator('#bottomBar button').nth(5).locator('svg.lucide-log-out')).toBeVisible();
