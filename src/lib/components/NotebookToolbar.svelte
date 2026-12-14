@@ -75,17 +75,29 @@
         if (searchOpen && !searchForm?.contains(event.target) && !searchButton?.contains(event.target)) closeSearch();
     }
 
-    function submitSearch() {
-        if (!searchQuery.trim()) return;
-        const target = (matches[activeResult] ?? matches[0])?.path ?? '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
+    function openSearchTarget(target) {
         if (target.startsWith('//') || /[\\?#]/.test(target)) return;
         closeSearch();
         goto(pageHref(target));
     }
 
+    function submitSearch() {
+        if (!searchQuery.trim()) return;
+        const typed = '/' + searchQuery.trim().toLowerCase().replace(/^\/+/, '').replace(/\s+/g, '-');
+        openSearchTarget(matches[activeResult]?.path ?? typed);
+    }
+
     async function searchKey(event) {
-        if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey ||
-            !matches.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !matches.length) return;
+        if (event.key === 'ArrowRight') {
+            const field = event.currentTarget;
+            if (!event.repeat && field.selectionStart === field.value.length && field.selectionEnd === field.value.length) {
+                event.preventDefault();
+                openSearchTarget(matches[0].path);
+            }
+            return;
+        }
+        if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
         event.preventDefault();
         const delta = event.key === 'ArrowDown' ? 1 : -1;
         activeResult = activeResult === -1 ? (delta > 0 ? 0 : matches.length - 1)
