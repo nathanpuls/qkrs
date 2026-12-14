@@ -7,6 +7,12 @@
 		<link rel="icon" type="image/png" sizes="32x32" href="/x/duck-favicon-32.png">
 		<link rel="icon" type="image/svg+xml" sizes="any" href="/x/duck-favicon.svg">
 		<link rel="manifest" href="/x/duck.webmanifest">
+		<script nonce="%sveltekit.nonce%">
+			try {
+				if (localStorage.getItem('qkrs:toolbar-collapsed') === '1')
+					document.documentElement.classList.add('qk-toolbar-collapsed');
+			} catch {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

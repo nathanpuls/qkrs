@@ -277,6 +277,29 @@ test('the arrow opens a sized variable and a slash link from the left without le
     await tab.close();
 });
 
+test('a collapsed toolbar stays collapsed before the page scripts finish loading', async ({page}) => {
+    await page.addInitScript(() => localStorage.setItem('qkrs:toolbar-collapsed', '1'));
+    let releaseScripts;
+    const scripts = new Promise(resolve => { releaseScripts = resolve; });
+    await page.route('**/*', async route => {
+        if (route.request().resourceType() === 'script') await scripts;
+        await route.continue();
+    });
+    try {
+        await page.goto('/flat', {waitUntil:'commit'});
+        const bar = page.locator('#bottomBar');
+        await expect(page.locator('html')).toHaveClass(/qk-toolbar-collapsed/);
+        await expect(bar.locator('.toolbar-main')).toHaveCSS('display','none');
+        await expect(bar).toHaveCSS('width','44px');
+        await expect(bar.getByRole('button',{name:'More options'})).toBeDisabled();
+        await expect(bar.getByRole('button',{name:'Search',exact:true})).toHaveCount(0);
+        releaseScripts();
+        await expect(bar).toHaveClass(/collapsed/);
+        await expect(bar.getByRole('button',{name:'More options'})).toBeEnabled();
+        await expect(bar.getByRole('button',{name:'Search',exact:true})).toHaveCount(0);
+    } finally { releaseScripts(); }
+});
+
 test('line comments stay in Edit without appearing in View', async ({ page }) => {
     await page.goto('/line-comments-test');
     await signIn(page, OWNER_EMAIL);
