@@ -1,13 +1,31 @@
 export const MAX_NOTE_SIZE = 500_000;
-const appPaths = new Set(['about', 'shortcuts', 'home', 'pages', 'hashtags', 'variables', 'mcp', 'approve', 'connections', 'attachments']);
+export const isAppPath = path => /^\/x(?:\/|$)/i.test(path);
+const appPages = new Set(['/x', '/x/about', '/x/shortcuts', '/x/home', '/x/pages', '/x/hashtags',
+    '/x/variables', '/x/mcp', '/x/approve', '/x/connections', '/x/oauth/authorize']);
+
+export function isVirtualAppPage(path) {
+    return ['/x/pages', '/x/hashtags', '/x/variables'].includes(path) ||
+        /^\/x\/hashtag(?:\/[^/]+)?$/.test(path);
+}
+
+// Static files and server endpoints cannot be opened as client-router notes.
+export function needsDocumentNavigation(href) {
+    try {
+        const url = new URL(href, 'https://qk.rs');
+        if (url.origin !== 'https://qk.rs') return false;
+        const path = readablePath(url.pathname).toLowerCase().replace(/\/$/, '');
+        return isAppPath(path) && !appPages.has(path) && !isVirtualAppPage(path);
+    } catch {
+        return false;
+    }
+}
 
 export function normalizePath(input) {
     if (typeof input !== 'string' || input.length > 500 || input.startsWith('//')) return null;
     const path = '/' + input.replace(/^\/+|\/+$/g, '').toLowerCase();
     if (/[%?#\\\u0000-\u001f\u007f]/.test(path)) return null;
     if (path !== '/' && path.slice(1).split('/').some(part => !part || /^\.{1,2}$/.test(part))) return null;
-    if (path === '/x' || path.startsWith('/x/') && (appPaths.has(path.slice(3)) ||
-        path === '/x/hashtag' || path.startsWith('/x/hashtag/') || path.startsWith('/x/oauth/') || path.startsWith('/x/attachments/') || /^\/x\/images\/[a-f0-9-]{36}\.png$/.test(path))) return null;
+    if (isAppPath(path)) return null;
     try {
         return pageKey(path).length <= 768 ? path : null;
     } catch {

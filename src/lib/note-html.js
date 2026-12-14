@@ -1,3 +1,4 @@
+import { needsDocumentNavigation } from './notes.js';
 import { parse, parseFragment } from 'parse5';
 
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
@@ -45,7 +46,9 @@ function serialize(node, inline, allowLinks, depth = 0) {
     }
     if (tag === 'a') {
         if (!allowLinks) return null;
-        add('href', safeUrl(attr('href') ?? ''));
+        const href = safeUrl(attr('href') ?? '');
+        add('href', href);
+        if (href && needsDocumentNavigation(href)) attrs.push(' data-sveltekit-reload');
         attrs.push(' rel="noreferrer"');
     } else if (tag === 'img') {
         const src = safeUrl(attr('src') ?? '', true);
