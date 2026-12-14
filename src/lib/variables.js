@@ -6,6 +6,29 @@ let nextPopover = 0;
 
 export function setupVariables(container) {
     const subscriptions = new Set();
+    let dismissPointer = null;
+
+    // Native light-dismiss runs before click; remember what the gesture began on
+    // so the same gesture cannot also activate the underlying note or toolbar.
+    const rememberDismissal = event => {
+        dismissPointer = null;
+        if (event.button !== 0 || !event.isPrimary) return;
+        if (event.target.closest?.('.variable-popover, button[data-note-popover]')) return;
+        if (container.querySelector('.variable-popover:popover-open')) dismissPointer = event.pointerId;
+    };
+    const consumeDismissal = event => {
+        if (dismissPointer === null || event.detail === 0 ||
+            (event.pointerId > 0 && event.pointerId !== dismissPointer)) return;
+        dismissPointer = null;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    };
+    const cancelDismissal = event => {
+        if (event.pointerId === dismissPointer) dismissPointer = null;
+    };
+    window.addEventListener('pointerdown', rememberDismissal, true);
+    window.addEventListener('pointercancel', cancelDismissal, true);
+    window.addEventListener('click', consumeDismissal, true);
 
     // Preserve discoverability of former child links without rewriting shared source.
     function oldChildren(root) {
@@ -35,9 +58,21 @@ export function setupVariables(container) {
             panel.className = 'variable-popover';
             panel.setAttribute('popover', 'auto');
             panel.setAttribute('role', 'region');
-            panel.setAttribute('aria-label', trigger.firstChild.textContent.trim());
-            panel.dataset.variable = name;
-            panel.setAttribute('data-variable-block', '');
+            const label = trigger.firstChild.textContent.trim();
+            panel.setAttribute('aria-label', label);
+            const header = document.createElement('div');
+            header.className = 'variable-popover-header';
+            const pageLink = document.createElement('a');
+            pageLink.className = 'variable-popover-link';
+            pageLink.href = pageHref('/' + name);
+            pageLink.setAttribute('aria-label', 'Open ' + label + ' page');
+            pageLink.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
+            header.append(pageLink);
+            const body = document.createElement('div');
+            body.className = 'variable-popover-body';
+            body.dataset.variable = name;
+            body.setAttribute('data-variable-block', '');
+            panel.append(header, body);
             trigger.setAttribute('popovertarget', panel.id);
             trigger.setAttribute('aria-controls', panel.id);
             container.append(panel);
@@ -69,8 +104,9 @@ export function setupVariables(container) {
                 trigger.setAttribute('aria-expanded', String(open));
                 stopOpen();
                 if (!open) return;
-                panel.textContent = 'Loading…';
-                stop = hydrate(panel, ancestry, 'No content yet');
+                body.textContent = 'Loading…';
+                body.scrollTop = 0;
+                stop = hydrate(body, ancestry, 'No content yet');
                 observer.observe(panel);
                 window.addEventListener('resize', position);
                 window.addEventListener('scroll', position, true);
@@ -113,5 +149,10 @@ export function setupVariables(container) {
         subscriptions.add(hydrate(node, new Set()));
     }
     attachPopovers(container, new Set()).forEach(stop => subscriptions.add(stop));
-    return () => subscriptions.forEach(stop => stop?.());
+    return () => {
+        window.removeEventListener('pointerdown', rememberDismissal, true);
+        window.removeEventListener('pointercancel', cancelDismissal, true);
+        window.removeEventListener('click', consumeDismissal, true);
+        subscriptions.forEach(stop => stop?.());
+    };
 }

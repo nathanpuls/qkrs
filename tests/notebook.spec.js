@@ -790,6 +790,7 @@ test('double-dollar note preview opens on click and closes on Escape or outside 
     expect((await request.put(dbUrl('notes/popover-source'), { headers,
         data: { content: '- [Example domain](https://example.com/)\n- Another domain' } })).ok()).toBeTruthy();
     await page.goto('/popover-demo');
+    await signIn(page, OWNER_EMAIL);
     const toggle = page.getByRole('button', { name: 'Popover source' });
     const preview = page.getByRole('region', { name: 'Popover source' });
     const outside = page.getByText('Outside text', { exact: true });
@@ -807,6 +808,61 @@ test('double-dollar note preview opens on click and closes on Escape or outside 
     await expect(preview.getByText('Another domain')).toBeVisible();
     await page.locator('#editorWrapper h1').click();
     await expect(preview).toHaveCount(0);
+    const source = page.getByRole('textbox', { name: 'Page source' });
+    await expect(source).toHaveCount(0);
+    await toggle.click();
+    const openPage = preview.getByRole('link', { name: 'Open Popover source page' });
+    await expect(openPage).toBeVisible();
+    await openPage.click();
+    await expect(page).toHaveURL('/popover-source');
+    await expect(page.getByText('Another domain')).toBeVisible();
+
+    await page.goto('/popover-demo');
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(preview).toBeVisible();
+    const editButton = page.getByRole('button', { name: 'Edit', exact: true });
+    await editButton.click();
+    await expect(preview).toHaveCount(0);
+    await expect(source).toHaveCount(0);
+    await editButton.click();
+    await expect(source).toBeVisible();
+});
+
+test('a comic preview shows the entire image without a scrollbar', async ({ page, request }) => {
+    expect((await request.put(dbUrl('notes/comic-demo'), { headers,
+        data: { content: '# Comic previews\n\n$$bad-rudolph-test' } })).ok()).toBeTruthy();
+    expect((await request.put(dbUrl('notes/bad-rudolph-test'), { headers,
+        data: { content: 'http://127.0.0.1:5173/tall-comic.png' } })).ok()).toBeTruthy();
+    await page.route('**/tall-comic.png', route => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"><rect width="1024" height="1536" fill="pink"/></svg>'
+    }));
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 580 }]) {
+        await page.setViewportSize(viewport);
+        await page.goto('/comic-demo');
+        await page.getByRole('button', { name: 'Bad rudolph test' }).click();
+        const preview = page.getByRole('region', { name: 'Bad rudolph test' });
+        const image = preview.getByRole('img');
+        await expect(image).toBeVisible();
+        await expect.poll(() => image.evaluate(img => img.naturalHeight)).toBe(1536);
+        const metrics = await image.evaluate(img => {
+            const body = img.parentElement;
+            const panel = body.parentElement.getBoundingClientRect();
+            const bounds = img.getBoundingClientRect();
+            return {
+                verticalOverflow: body.scrollHeight - body.clientHeight,
+                horizontalOverflow: body.scrollWidth - body.clientWidth,
+                panelBottom: panel.bottom,
+                imageHeight: bounds.height
+            };
+        });
+        expect(metrics.verticalOverflow).toBeLessThanOrEqual(1);
+        expect(metrics.horizontalOverflow).toBeLessThanOrEqual(1);
+        expect(metrics.panelBottom).toBeLessThan(viewport.height);
+        expect(metrics.imageHeight).toBeGreaterThan(250);
+        await expect(preview.getByRole('link', { name: 'Open Bad rudolph test page' })).toBeInViewport();
+    }
 });
 
 test('variable shortcut opens the whole name in a new tab without moving the editor', async ({ page }) => {
