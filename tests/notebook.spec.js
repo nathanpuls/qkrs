@@ -1078,7 +1078,7 @@ test('page history groups typing, survives reload, previews without writing and 
     await expect(source).toHaveCount(0);
     await edit(page, 'beta');
     await page.reload();
-    await page.keyboard.press('Shift+H');
+    await page.keyboard.press('Alt+Shift+KeyH');
     const dialog = page.getByRole('dialog', { name: 'Page history' });
     await expect(dialog.locator('pre')).toHaveText('alpha');
     await dialog.getByText('Close', { exact: true }).click();
@@ -1095,8 +1095,7 @@ test('page history groups typing, survives reload, previews without writing and 
     await source.fill('gamma');
     await source.press('Control+Shift+z');
     await expect(source).toHaveValue('gamma');
-    await source.press('Escape');
-    await page.keyboard.press('Shift+H');
+    await page.keyboard.press('Alt+Shift+KeyH');
     await dialog.getByText('Restore', { exact: true }).click();
     await expect(source).toHaveValue('alpha');
     await source.press('Meta+z');
