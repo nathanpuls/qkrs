@@ -12,6 +12,7 @@
     export let searchOpen = false;
     export let compact = false;
     export let historyAction = null;
+    export let showHistoryIcon = false;
     export let edit = null;
     export let editing = false;
     export let editPending = false;
@@ -142,7 +143,7 @@
     <button type="button" disabled={!mounted} on:click={() => goto('/')} title="Home (H)" aria-label="Home"><HomeIcon /></button>
     <button type="button" disabled={!mounted} on:click={() => qrOpen = true} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
     {/if}
-    {#if owner && historyAction}
+    {#if showHistoryIcon && owner && historyAction}
         <button type="button" on:pointerdown|preventDefault on:click={historyAction} title="Page history" aria-label="Page history"><History aria-hidden="true" /></button>
     {/if}
     <div class:auth-hidden={compact} class="auth-slot">
