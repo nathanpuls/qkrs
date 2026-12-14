@@ -57,7 +57,7 @@ async function signIn(page, email) {
         const { signInForTest } = await import('/src/lib/test/emulator-browser.js');
         return signInForTest(email);
     }, email);
-    if (email === OWNER_EMAIL) await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeEnabled();
+    if (email === OWNER_EMAIL) await expect(page.locator('button[aria-label="Sign out"]')).toBeEnabled();
     return token;
 }
 
@@ -139,6 +139,42 @@ test('variable image widths only change that instance and leave other media inta
     const original = page.getByRole('img', {name:'Test image'});
     await expect(original).toHaveAttribute('width','120');
     expect((await original.boundingBox()).width).toBe(120);
+});
+
+test('the duck and toolbar keep essentials visible and persist collapse across reload', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/flat');
+    await signIn(page, OWNER_EMAIL);
+    const home = page.getByRole('navigation', { name:'Breadcrumbs' }).getByRole('link', {name:'Home'});
+    await expect(home).toHaveAttribute('href','/');
+    await expect(home.locator('svg')).toBeVisible();
+    await expect(home).toHaveText('');
+    const more = page.getByRole('button', {name:'More options'});
+    const search = page.getByRole('button', {name:'Search',exact:true});
+    await expect(search).toBeVisible();
+    await expect(page.getByRole('button', {name:'Copy content'})).toBeVisible();
+    await expect(page.getByRole('button', {name:'Edit',exact:true})).toBeVisible();
+    await expect(page.getByRole('button', {name:'QR code',exact:true})).toHaveCount(0);
+    await more.click();
+    await expect(page.getByRole('button', {name:'QR code',exact:true})).toBeVisible();
+    const menu = page.getByRole('group', {name:'Toolbar options'});
+    const bounds = await menu.boundingBox();
+    expect(bounds.x).toBeGreaterThan(0);
+    expect(bounds.x + bounds.width).toBeLessThan(390);
+    await page.getByRole('button', {name:'Hide toolbar'}).click();
+    await expect(search).toHaveCount(0);
+    await expect(page.locator('#bottomBar')).toHaveClass(/collapsed/);
+    await page.reload();
+    await expect(page.locator('#bottomBar')).toHaveClass(/collapsed/);
+    await expect(more).toBeVisible();
+    await more.click();
+    await page.getByRole('button', {name:'Show toolbar'}).click();
+    await expect(search).toBeVisible();
+    await more.click();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await home.click();
+    await expect(page).toHaveURL('/');
 });
 
 test('line comments stay in Edit without appearing in View', async ({ page }) => {
@@ -332,6 +368,7 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
     await page.getByRole('button', { name: 'Copy content' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Child #jobs');
     const copyContent = page.getByRole('button', { name: 'Copy content' });
+    await page.getByRole('button', { name: 'More options' }).click();
     const copyLink = page.getByRole('button', { name: 'Copy link' });
     await expect(copyContent.locator('svg.lucide-check')).toBeVisible();
     await expect(copyLink.locator('svg.lucide-link-2')).toBeVisible();
@@ -386,7 +423,7 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await child.click();
     await expect(page).toHaveURL('/links/page');
     const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' });
-    await expect(crumbs.getByRole('link', { name: 'qk.rs', exact: true })).toHaveAttribute('href', '/');
+    await expect(crumbs.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '/');
     const fonts = await crumbs.locator('a, h1').evaluateAll(nodes => nodes.map(node => {
         const style = getComputedStyle(node);
         return [style.fontSize, style.fontWeight];
@@ -414,6 +451,7 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await expect(searchInput).toHaveValue('');
     await searchInput.press('Escape');
 
+    await page.getByRole('button', { name: 'More options' }).click();
     await page.getByRole('button', { name: 'QR code', exact: true }).click();
     const qr = page.getByRole('dialog', { name: 'QR code' });
     const close = qr.getByRole('button', { name: 'Close QR code' });
@@ -433,12 +471,17 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
         '/x/connections', '/x/about', '/x/shortcuts', '/x/mcp']) {
         await page.goto(path);
         const toolbar = page.locator('#bottomBar');
-        for (const label of ['Search', 'Home', 'Copy content', 'Copy link', 'QR code', 'Sign in with Google']) {
+        for (const label of ['Search', 'Copy content', 'More options']) {
             await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
         }
         await expect(toolbar.locator('.edit-control')).toHaveCSS('visibility', 'hidden');
         await expect(toolbar.locator('.edit-control')).toBeDisabled();
-        await expect(toolbar.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('title', 'Home (H)');
+        await expect(crumbs.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('title', 'Home (H)');
+        await expect(toolbar.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+        await toolbar.getByRole('button', { name: 'More options' }).click();
+        for (const label of ['Copy link', 'QR code', 'Sign in with Google']) {
+            await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
+        }
         await expect(crumbs.locator('h1')).toHaveText(/^[^A-Z]+$/);
         if (path !== '/x') {
             await expect(crumbs.getByRole('link', { name: 'x', exact: true })).toHaveAttribute('href', '/x');
@@ -572,6 +615,7 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await reopened.goto('/x/hashtags');
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
     await expect(reopened.getByRole('link', { name: '#hiring' })).toHaveCSS('font-size', noteSize);
+    await reopened.getByRole('button', { name: 'More options' }).click();
     await expect(reopened.locator('#bottomBar').getByRole('button', { name: 'Sign out' })).toBeVisible();
     await expect(reopened.locator('.edit-control')).toBeDisabled();
     await expect(reopened.getByRole('status')).toHaveCount(0);
@@ -1076,7 +1120,7 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
     for (const width of [1366, 390]) {
         await page.setViewportSize({ width, height: 740 });
         const breadcrumb = () => page.getByRole('navigation', { name: 'Breadcrumbs' })
-            .getByText('qk.rs', { exact: true }).boundingBox();
+            .getByRole('link', { name: 'Home', exact: true }).boundingBox();
         await page.goto('/');
         await expect(page.getByRole('link', { name: 'Example', exact: true })).toBeVisible();
         await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toHaveCount(0);
@@ -1090,8 +1134,8 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
             expect(bounds.y).toBeCloseTo(plainNote.y, 0);
         }
         await signIn(page, OWNER_EMAIL);
-        await expect(page.locator('#bottomBar button').nth(5).locator('svg.lucide-log-out')).toBeVisible();
-        await expect(page.locator('#bottomBar button').last()).toHaveAttribute('aria-label', 'Edit');
+        await expect(page.getByRole('button', { name: 'More options' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeEnabled();
         await page.getByRole('button', { name: 'Edit', exact: true }).click();
         const textarea = page.getByRole('textbox', { name: 'Page source' });
         const prefix = longNote.split('\n').slice(0, 45).join('\n') + '\nA note with ';

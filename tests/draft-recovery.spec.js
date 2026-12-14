@@ -16,7 +16,7 @@ async function signIn(page, email) {
         const { signInForTest } = await import('/src/lib/test/emulator-browser.js');
         await signInForTest(email);
     }, email);
-    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeEnabled();
+    await expect(page.locator('button[aria-label="Sign out"]')).toBeEnabled();
 }
 
 test('an unsaved draft survives a reload and resumes without replacing the saved page', async ({ page, request }) => {
