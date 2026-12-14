@@ -76,7 +76,7 @@ markdown.inline.ruler.before('escape', 'literal_link', (state, silent) => {
 });
 markdown.renderer.rules.literal_link = (tokens, i) => escape(tokens[i].content);
 
-const variablePattern = () => /(?<![\w/$])(?:\$|%24)([A-Za-z][\w-]*)/g;
+const variablePattern = () => /(?<![\w/$])(\$\$|\$|%24)([A-Za-z][\w-]*)/g;
 const tagHref = /^\/x\/hashtag\/\?tag=([a-z0-9_-]+)$/;
 export const templatePattern = () => /(?:\$|%24)(?![\w-])/gi;
 
@@ -111,8 +111,15 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
 function renderLegacyNode(node, path) {
     if (node.nodeName === '#text') {
         const text = escape(node.value);
-        return text.replace(variablePattern(), (literal, name) =>
-            '<span class="note-variable" data-variable="' + name.toLowerCase() + '">' + literal + '</span>');
+        return text.replace(variablePattern(), (literal, prefix, name) => {
+            const key = name.toLowerCase();
+            if (prefix === '$$') {
+                const label = name[0].toUpperCase() + name.slice(1).replace(/[-_]/g, ' ');
+                return '<button type="button" class="variable-popover-trigger" data-note-popover="' + key +
+                    '" aria-expanded="false">' + escape(label) + '<span aria-hidden="true"> ▾</span></button>';
+            }
+            return '<span class="note-variable" data-variable="' + key + '">' + literal + '</span>';
+        });
     }
     if (node.nodeName === 'br') return '<br>';
     const children = (node.childNodes ?? []).map(child => renderLegacyNode(child, path)).join('');
@@ -345,7 +352,7 @@ export function noteReferences(source) {
                     const tag = attr(node, 'href').match(tagHref)?.[1];
                     if (tag && tag.length <= 128) tags.add(tag);
                 } else if (node.nodeName === '#text') {
-                    for (const [, name] of node.value.matchAll(variablePattern())) variables.add(name.toLowerCase());
+                    for (const [,, name] of node.value.matchAll(variablePattern())) variables.add(name.toLowerCase());
                 }
             }
         }

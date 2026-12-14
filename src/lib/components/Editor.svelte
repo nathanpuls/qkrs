@@ -62,7 +62,7 @@
     $: choices = findChoices(catalog, completion, path);
     $: if (menu && completion && choices.length) placeMenu(completion);
     $: variableTarget = completion?.token.startsWith('$')
-        ? normalizePath('/' + completion.token.slice(1) + (content.slice(completion.end).match(/^[\w-]*/)?.[0] ?? ''))
+        ? normalizePath('/' + completion.token.replace(/^\$+/, '') + (content.slice(completion.end).match(/^[\w-]*/)?.[0] ?? ''))
         : null;
     $: if (variableShortcut && variableTarget && completion) positionVariableShortcut(completion);
 
@@ -237,8 +237,10 @@
         if (!match) return [];
         const query = match.token.toLowerCase();
         if (query.startsWith('$')) {
-            return pages.filter(value => value.startsWith(query))
-                .map(value => ({ key: value, label: value.slice(1), insertion: value }));
+            const popover = query.startsWith('$$');
+            const lookup = popover ? query.slice(1) : query;
+            return pages.filter(value => value.startsWith(lookup))
+                .map(value => ({ key: value, label: value.slice(1), insertion: popover ? '$' + value : value }));
         }
 
         const paths = pages.filter(value => value.startsWith('/'));
@@ -564,7 +566,7 @@
 
     function viewClick(event) {
         playAudioCue(event);
-        if (searchOpen || event.target.closest('a, img, audio, summary, .note-audio, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
+        if (searchOpen || event.target.closest('a, img, audio, summary, .note-audio, .variable-popover, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
             window.getSelection()?.toString()) return;
         const item = event.target.closest('li');
         if (item?.classList.contains('task-list-item')) {
@@ -845,6 +847,20 @@
     }
     .variable-shortcut:hover, .variable-shortcut:focus-visible { background: var(--search); }
     .note-view { display: block; overflow-wrap: anywhere; }
+    .note-view :global(.variable-popover-trigger) {
+        font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+        text-decoration: underline; text-underline-offset: .12em;
+    }
+    .note-view :global(.variable-popover) {
+        position: fixed; inset: auto; margin: 0; box-sizing: border-box;
+        width: max-content; max-width: min(26rem, calc(100vw - 16px));
+        max-height: min(65dvh, calc(100dvh - 16px)); overflow: auto; overflow-wrap: anywhere;
+        font: inherit; color: var(--black); background: var(--search);
+        padding: .65rem 1rem; border: 0; border-radius: 8px; box-shadow: 0 3px 12px #0003;
+    }
+    .note-view :global(.variable-popover > :first-child) { margin-top: 0; }
+    .note-view :global(.variable-popover > :last-child) { margin-bottom: 0; }
+
     /* Let a single homepage image use the viewport above the fixed toolbar. */
     #editorWrapper:has(> :global(.fit-home-image)) {
         width: 100%; margin: 0 auto;

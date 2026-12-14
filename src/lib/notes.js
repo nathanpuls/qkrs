@@ -57,7 +57,7 @@ export function legacyPages(tree, path = '') {
 }
 
 export function getCompletion(text, caret) {
-    const match = text.slice(0, caret).match(/(?:^|\s)(\/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$[A-Za-z][\w-]*)$/u);
+    const match = text.slice(0, caret).match(/(?:^|\s)(\/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?[A-Za-z][\w-]*)$/u);
     if (!match) return null;
     return { start: caret - match[1].length, end: caret, token: match[1] };
 }
