@@ -20,7 +20,25 @@ import { handleOAuthProtocol } from '../../src/lib/server/mcp-oauth-protocol.js'
 
 export default {
     ...app,
-    fetch(request, env, context) {
+    async fetch(request, env, context) {
+        // Serve Firebase's sign-in helpers on the app origin, before the note catch-all.
+        const url = new URL(request.url);
+        if (url.origin === 'https://qk.rs' && (url.pathname.startsWith('/__/auth/') ||
+            url.pathname === '/__/firebase/init.json')) {
+            const { method } = request;
+            if (!['GET', 'HEAD', 'POST'].includes(method)) return new Response(null, { status: 405 });
+            url.hostname = 'fwdng-1d5f9.firebaseapp.com';
+            // Never pass site cookies or authorization headers to the helper.
+            const headers = new Headers();
+            if (request.headers.has('content-type')) headers.set('content-type', request.headers.get('content-type'));
+            const upstream = await fetch(url, {
+                method, headers, redirect: 'manual', body: method === 'POST' ? request.body : null
+            });
+            const response = new Response(upstream.body, upstream);
+            response.headers.delete('set-cookie');
+            response.headers.set('cache-control', 'no-store');
+            return response;
+        }
         const oauth = request.method === 'POST' && handleOAuthProtocol(request, env, context);
         return oauth || app.fetch(request, env, context);
     }
