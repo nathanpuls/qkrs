@@ -24,19 +24,23 @@ const imageExtension = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i;
 const audioExtension = /\.(?:aac|flac|m4a|mp3|oga|ogg|opus|wav|weba)$/i;
 
 export function standaloneMedia(line) {
-    if (!/^https?:\/\/\S+$/i.test(line)) return null;
+    const explicit = /^https?:\/\/\S+$/i.test(line);
+    // Only a recognizable hostname plus a path implies HTTPS; a leading
+    // slash and ordinary filenames keep their existing Quackers behavior.
+    const bareHost = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]+)(?::\d{1,5})?\/[^\s\\]+$/i;
+    if (!explicit && !bareHost.test(line)) return null;
     try {
-        const url = new URL(line);
+        const url = new URL(explicit ? line : 'https://' + line);
         if (url.username || url.password) return null;
         const id = youtubeId(url);
-        if (id) return { kind: 'youtube', id };
+        if (explicit && id) return { kind: 'youtube', id };
         // Identify the file by its path, leaving signed URLs and query parameters intact.
         const path = decodeURIComponent(url.pathname);
         const geminiImage = url.origin === 'https://lh3.googleusercontent.com' &&
             /^\/(?:rd-)?gg-dl\/[\w-]+(?:=[\w-]+)?$/.test(path);
         if (imageExtension.test(path) || geminiImage ||
             (url.hostname === 'images.unsplash.com' && /^\/(?:premium_)?photo-[\w-]+$/.test(path))) return { kind: 'image', src: url.href };
-        if (audioExtension.test(path)) return { kind: 'audio', src: url.href };
+        if (explicit && audioExtension.test(path)) return { kind: 'audio', src: url.href };
     } catch {
         return null;
     }

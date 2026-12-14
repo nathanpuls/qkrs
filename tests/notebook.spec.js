@@ -90,6 +90,22 @@ test('leading blank lines stay visible in View without changing paragraph spacin
     expect(withBlanks.gap).toBe(base.gap);
 });
 
+test('a bare image hostname embeds while a leading slash stays a link', async ({ page, request }) => {
+    const path = '/bare-image-url-demo';
+    const source = 'qk.rs/x/duck-favicon.svg\n\n/x/duck-favicon.svg';
+    expect((await request.put(pageUrl(path), {headers, data:{path, content:source, updatedAt:1}})).ok()).toBeTruthy();
+    await page.route('https://qk.rs/x/duck-favicon.svg', route => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>'
+    }));
+    await page.goto(path);
+    const embedded = page.getByRole('img', { name: 'Embedded image' });
+    await expect(embedded).toHaveCount(1);
+    await expect(embedded).toHaveAttribute('src', 'https://qk.rs/x/duck-favicon.svg');
+    await expect.poll(() => embedded.evaluate(img => img.naturalWidth)).toBe(32);
+    await expect(page.locator('#staticContentViewer a[href="/x/duck-favicon.svg"]')).toBeVisible();
+});
+
 test('an image width works in a regular Markdown note without stretching', async ({ page, request }) => {
     const path = '/image-width-demo';
     const content = 'A regular note\n\n<img src="/width-fixture.svg" width="320" height="70" alt="Wide example">';
@@ -1175,23 +1191,45 @@ test('touch can still tap a double-dollar variable to open and close', async ({ 
     }
 });
 
-test('variable shortcut opens the whole name in a new tab without moving the editor', async ({ page }) => {
+test('the left gutter shows both controls for the hovered reference line', async ({ page }) => {
     await page.goto('/arrow-test');
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.getByRole('textbox', { name: 'Page source' });
-    await editor.fill('$25');
-    await expect(page.locator('.variable-shortcut')).toHaveCount(0);
-    await editor.fill('$new-variable');
-    await editor.press('ArrowLeft');
-    const arrow = page.getByRole('link', { name: 'Open variable /new-variable' });
-    await expect(arrow).toBeVisible();
-    await expect(arrow).toHaveAttribute('href', '/new-variable');
-    await expect(arrow).not.toHaveAttribute('title', /.+/);
+    const source = '$25\n$logo:300\n/pic\n$$domains\nPlain text';
+    await editor.fill(source);
+    const grip = page.getByRole('button', { name: 'Drag line' });
+    const arrow = page.locator('.variable-shortcut');
+    const box = await editor.boundingBox();
+    const height = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+    const row = n => box.y + 10 + height * (n + 0.5);
+    await page.mouse.move(box.x + 50, row(1));
+    await expect(arrow).toHaveCount(0);
+    await expect(grip).toHaveCount(0);
+    await page.mouse.move(box.x - 30, row(0));
+    await expect(grip).toBeVisible();
+    await expect(arrow).toHaveCount(0);
+    for (const [n, path] of [[1, '/logo'], [2, '/pic'], [3, '/domains']]) {
+        await page.mouse.move(box.x - 30, row(n));
+        await expect(grip).toBeVisible();
+        await expect(arrow).toHaveAttribute('href', path);
+        const a = await arrow.boundingBox();
+        const g = await grip.boundingBox();
+        expect(a.y).toEqual(g.y);
+        await page.mouse.move(g.x + g.width / 2, row(n));
+        await expect(arrow).toHaveAttribute('href', path);
+    }
+    await page.mouse.move(box.x - 30, row(4));
+    await expect(grip).toBeVisible();
+    await expect(arrow).toHaveCount(0);
+    await page.mouse.move(box.x - 30, row(2));
     const [popup] = await Promise.all([page.waitForEvent('popup'), arrow.click()]);
-    await popup.waitForURL('**/new-variable');
-    await expect(editor).toHaveValue('$new-variable');
+    await popup.waitForURL('**/pic');
+    await expect(editor).toHaveValue(source);
     await popup.close();
+    await page.mouse.move(box.x + 40, row(2));
+    await expect(grip).toHaveCount(0);
+    await expect(arrow).toHaveCount(0);
 });
 
 test('slash offers new root and child paths before either exists', async ({ page }) => {
