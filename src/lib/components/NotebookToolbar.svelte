@@ -4,7 +4,7 @@
     import { goto } from '$app/navigation';
     import { getOwnerPages } from '$lib/firebase.js';
     import { isAppPath, needsDocumentNavigation, normalizePath, pageHref, readablePath } from '$lib/notes.js';
-    import { findPages, searchQueryFor } from '$lib/search-pages.js';
+    import { findPages, searchableNotes, searchQueryFor } from '$lib/search-pages.js';
     import OwnerAccess from './OwnerAccess.svelte';
 
     export let copySource = () => '';
@@ -27,12 +27,15 @@
     let visiblePaths = [];
     let loading = false;
     let catalogReady = false;
+    let catalogRequest = 0;
+    $: if (searchOpen && ready) loadSearchCatalog(owner);
     $: typedPath = searchTargetFor(searchQuery);
     $: normalizedTarget = normalizePath(typedPath);
+    $: indexedPages = searchableNotes(pages);
     $: createPath = owner && catalogReady && !loading && !matches.length &&
-        normalizedTarget && normalizedTarget !== '/' && !pages.some(page => page.path === normalizedTarget)
+        normalizedTarget && normalizedTarget !== '/' && !indexedPages.some(page => page.path === normalizedTarget)
         ? normalizedTarget : null;
-    $: candidates = owner ? pages : visiblePaths;
+    $: candidates = owner ? indexedPages : visiblePaths;
     $: query = searchQueryFor(searchQuery);
     $: matches = findPages(candidates, query);
     $: if (activeResult >= matches.length) activeResult = -1;
@@ -68,25 +71,34 @@
         overflowOpen = false;
         searchOpen = true;
         catalogReady = false;
-        loading = owner;
+        loading = !ready || owner;
         await tick();
         search?.focus();
         // Signed-out readers may search links already visible on this page.
         const links = [...document.querySelectorAll('main a[href^="/"], .notebook-heading + .container a[href^="/"]')];
         visiblePaths = [...new Set(links.map(link => link.pathname))]
             .map(path => ({ path: readablePath(path), content: '' }));
-        if (!owner) return;
+    }
+
+    async function loadSearchCatalog(allowed) {
+        const request = ++catalogRequest;
+        catalogReady = false;
+        loading = allowed;
+        if (!allowed) return;
         try {
-            pages = await getOwnerPages();
+            const loaded = await getOwnerPages();
+            if (request !== catalogRequest) return;
+            pages = loaded;
             catalogReady = true;
         } catch {
-            pages = [];
+            if (request === catalogRequest) pages = [];
         } finally {
-            loading = false;
+            if (request === catalogRequest) loading = false;
         }
     }
 
     function closeSearch() {
+        ++catalogRequest;
         searchOpen = false;
         searchQuery = '';
         activeResult = -1;

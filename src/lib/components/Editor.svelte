@@ -56,7 +56,7 @@
     $: if (!createOnOpen) createHandled = false;
     $: if (createOnOpen && active && loaded && owner && !createHandled) {
         createHandled = true;
-        if (saved === null && !recovery) openEditor();
+        if (!saved?.trim() && !recovery) openEditor();
     }
     $: if (active && loaded && owner && editablePath) prepareHistory();
     $: draftConflict = recovery && recovery.base !== saved;
