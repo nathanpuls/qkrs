@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { browserLocalPersistence, connectAuthEmulator, GoogleAuthProvider, initializeAuth, indexedDBLocalPersistence, signInWithPopup, signOut, browserPopupRedirectResolver } from 'firebase/auth';
-import { connectDatabaseEmulator, getDatabase, ref, onValue, get, serverTimestamp, update } from 'firebase/database';
+import { connectDatabaseEmulator, getDatabase, ref, onValue, get, serverTimestamp, set, update } from 'firebase/database';
 import { env } from '$env/dynamic/public';
 import { browser } from '$app/environment';
 import { firebaseConfig, emulatorConfig } from './firebase-config.js';
@@ -155,4 +155,27 @@ export async function getTagPages(tag) {
         return page && noteReferences(page.content).tags.has(tag) ? page : null;
     }));
     return results.filter(Boolean).sort((a, b) => a.path.localeCompare(b.path));
+}
+
+// Store only browser-decoded raster images, re-encoded without source metadata.
+export async function uploadImage(file) {
+    const limit = 5 * 1024 * 1024;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || !file.size || file.size > limit)
+        throw new Error('Paste a PNG, JPEG, WebP or GIF up to 5 MiB.');
+    if (!await canEditNotes(auth.currentUser)) throw new Error('Sign in as the owner to upload.');
+    const bitmap = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    try {
+        if (bitmap.width * bitmap.height > 16000000) throw new Error('Image exceeds 16 megapixels.');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    } finally {
+        bitmap.close();
+    }
+    const png = canvas.toDataURL('image/png').split(',')[1];
+    if (!png || png.length > Math.ceil(limit / 3) * 4) throw new Error('Converted image exceeds 5 MiB.');
+    const id = crypto.randomUUID();
+    await set(ref(db, 'qkrsImages/' + id), png);
+    return (local ? location.origin : 'https://qk.rs') + '/x/images/' + id + '.png';
 }

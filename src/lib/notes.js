@@ -7,7 +7,7 @@ export function normalizePath(input) {
     if (/[%?#\\\u0000-\u001f\u007f]/.test(path)) return null;
     if (path !== '/' && path.slice(1).split('/').some(part => !part || /^\.{1,2}$/.test(part))) return null;
     if (path === '/x' || path.startsWith('/x/') && (appPaths.has(path.slice(3)) ||
-        path === '/x/hashtag' || path.startsWith('/x/hashtag/') || path.startsWith('/x/oauth/'))) return null;
+        path === '/x/hashtag' || path.startsWith('/x/hashtag/') || path.startsWith('/x/oauth/') || /^\/x\/images\/[a-f0-9-]{36}\.png$/.test(path))) return null;
     try {
         return pageKey(path).length <= 768 ? path : null;
     } catch {
@@ -23,16 +23,13 @@ export function pageHref(path) {
     return path.split('/').map(encodeURIComponent).join('/');
 }
 
-export function shorthandPath(path, shorthand) {
-    if (path === '/' || !/^\/[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(shorthand)) return shorthand;
-    return pageHref(path) + pageHref(shorthand);
+export function readablePath(path) {
+    try { return decodeURI(path); } catch { return path; }
 }
 
-export function shorthandForPage(path, target) {
-    const parent = path === '/' ? '' : path;
-    const suffix = target.startsWith(parent + '/') ? target.slice(parent.length) : '';
-    if (/^\/[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(suffix)) return suffix;
-    return /^\/[\p{L}\p{N}][\p{L}\p{N}_-]*(?:\/[\p{L}\p{N}_-]+)+$/u.test(target) ? target : null;
+export function shorthandForPage(target) {
+    return /^\/[a-zA-Z0-9_\u0080-\u{10FFFF}-]+(?:\/[a-zA-Z0-9_\u0080-\u{10FFFF}-]+)*$/u.test(target)
+        && !/\s/.test(target) ? target : null;
 }
 
 export function legacyLocation(path) {
@@ -60,7 +57,7 @@ export function legacyPages(tree, path = '') {
 }
 
 export function getCompletion(text, caret) {
-    const match = text.slice(0, caret).match(/(?:^|\s)(\/[\p{L}][\p{L}\p{N}_/-]*|\$[A-Za-z][\w-]*)$/u);
+    const match = text.slice(0, caret).match(/(?:^|\s)(\/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$[A-Za-z][\w-]*)$/u);
     if (!match) return null;
     return { start: caret - match[1].length, end: caret, token: match[1] };
 }

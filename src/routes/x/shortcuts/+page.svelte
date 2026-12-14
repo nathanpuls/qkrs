@@ -21,7 +21,9 @@
                 <h3>Edit Page <span class="shortcut">E</span></h3>
                 <p>
                     Opens the editor when the notebook owner is signed in.
-                    You can also tap the page to edit. Text saves automatically.
+                    Text saves automatically. Escape and reopen to resume your selection.
+                    Type / for page links, or use a backslash before a link to display plain text.
+                    In Edit mode, use Alt or Option with ↑ or ↓ to move a paragraph, list item with its children, or selected text.
                 </p>
             </div>
         </li>
@@ -33,7 +35,7 @@
             <div class="shortcut-content">
                 <h3>Search Pages <span class="shortcut">S</span></h3>
                 <p>
-                    Opens the search bar at the top for quick page navigation.
+                    Owners can filter pages as they type. Press Enter to open a page by name.
                 </p>
             </div>
         </li>

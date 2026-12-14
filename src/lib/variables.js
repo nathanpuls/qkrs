@@ -1,8 +1,25 @@
+import { pageHref, normalizePath } from './notes.js';
 import { listenToNote } from './firebase.js';
 import { renderVariable, standaloneHtml } from './render-note.js';
 
 export function setupVariables(container) {
     const subscriptions = new Set();
+
+    // Preserve discoverability of former child links without rewriting shared source.
+    function oldChildren(root) {
+        return [...root.querySelectorAll('a[data-prior-child]')].map(anchor => {
+            const path = normalizePath(anchor.dataset.priorChild);
+            if (!path) return;
+            const alternative = document.createElement('a');
+            alternative.href = pageHref(path);
+            alternative.textContent = ' (previously ' + path + ')';
+            return listenToNote(path, value => {
+                if (value === null) alternative.remove();
+                else anchor.after(alternative);
+            }, () => {});
+        });
+    }
+    oldChildren(container).forEach(stop => subscriptions.add(stop));
 
     function hydrate(element, ancestry) {
         const name = element.dataset.variable;
@@ -24,6 +41,7 @@ export function setupVariables(container) {
                 element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'));
                 descendants = [...element.querySelectorAll('.note-variable')].map(child => hydrate(child, nextAncestry));
             }
+            descendants.push(...oldChildren(element));
             ready();
         }, ready);
         return () => {

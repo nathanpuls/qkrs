@@ -1,12 +1,13 @@
 <script>
+	import { readablePath } from "$lib/notes.js";
 	import "../app.css";
 	import "@fontsource-variable/manrope";
 	import { page, updated } from "$app/stores";
 	import { beforeNavigate } from "$app/navigation";
 
 	$: canonicalUrl = new URL("https://qk.rs" + $page.url.pathname);
-	$: previewTitle = canonicalUrl.pathname.slice(1) || canonicalUrl.host;
-	$: tabTitle = canonicalUrl.pathname.split("/").filter(Boolean).at(-1) || canonicalUrl.host;
+	$: previewTitle = readablePath(canonicalUrl.pathname).slice(1) || canonicalUrl.host;
+	$: tabTitle = readablePath(canonicalUrl.pathname).split("/").filter(Boolean).at(-1) || canonicalUrl.host;
 
 	// Handle version updates
 	$: if ($updated) {

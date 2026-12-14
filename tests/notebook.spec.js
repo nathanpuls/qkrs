@@ -17,6 +17,7 @@ test.beforeAll(async ({ request }) => {
         headers,
         data: {
             flat: 'A string note',
+            lookupdemo: { content: 'Parent', leaf: 'Child' },
             a: { content: 'Top-level link test', arnp: 'A different, nested ARNP page', child: 'Direct child' },
             arnp: 'Top-level ARNP page',
             'same-tab': '[Example site](https://example.com/)',
@@ -286,7 +287,8 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
         await page.setViewportSize(viewport);
         const bounds = await page.locator('iframe').boundingBox();
         expect(bounds.x).toBe(0);
-        expect(bounds.width).toBe(viewport.width);
+        // A stable scrollbar gutter can reserve space even on short pages.
+        expect(bounds.width).toBe(await page.evaluate(() => document.body.clientWidth));
         expect(bounds.y).toBeLessThanOrEqual(56);
         expect(bounds.y + bounds.height).toBe(viewport.height);
     }
@@ -303,7 +305,8 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
 
 test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR controls', async ({ page }) => {
     await page.goto('/links');
-    const child = page.getByRole('link', { name: 'page', exact: true });
+    await expect(page.getByRole('link', { name: 'page', exact: true })).toHaveAttribute('href', '/page');
+    const child = page.getByRole('link', { name: '(previously /links/page)', exact: true });
     await expect(child).toHaveAttribute('href', '/links/page');
     await expect(page.getByRole('link', { name: 'Flat note' })).toHaveAttribute('href', '/flat');
     await expect(page.getByRole('link', { name: 'ross' })).toHaveAttribute('href', '/jobs/ross');
@@ -457,7 +460,7 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.getByRole('textbox', { name: 'Page source' });
     await editor.fill('/');
-    await expect(page.getByRole('button', { name: 'jobs/ross', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'jobs/ross', exact: true })).toBeVisible();
     await editor.fill('/jo');
     await expect(page.getByRole('button', { name: 'jobs/ross', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'jobs/ross', exact: true }).click();
@@ -479,9 +482,9 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await page.goto('/links');
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await editor.fill('/pa');
-    await expect(page.getByRole('button', { name: 'page', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'links/page', exact: true })).toBeVisible();
     await editor.press('Enter');
-    await expect(editor).toHaveValue('/page');
+    await expect(editor).toHaveValue('/links/page');
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(page.getByRole('link', { name: 'page', exact: true })).toHaveAttribute('href', '/links/page');
 
@@ -639,14 +642,15 @@ test('the reading column has equal side margins and a left-aligned breadcrumb an
             const noteStyle = getComputedStyle(note);
             return {
                 left: wrapper.left,
-                right: document.documentElement.clientWidth - wrapper.right,
+                available: document.body.clientWidth,
+                right: document.body.clientWidth - wrapper.right,
                 width: wrapper.width,
                 offset: crumb.left - note.getBoundingClientRect().left - parseFloat(noteStyle.paddingLeft),
                 align: noteStyle.textAlign
             };
         });
         expect(metrics.left).toBeCloseTo(metrics.right, 0);
-        expect(metrics.width).toBe(Math.min(width * 0.9, 900));
+        expect(metrics.width).toBe(Math.min(metrics.available * 0.9, 900));
         expect(metrics.offset).toBe(0);
         expect(metrics.align).toBe('left');
     }
@@ -692,7 +696,7 @@ test('the homepage keeps heading-free link lists as editable Markdown', async ({
     expect(await cards.evaluateAll(nodes => nodes.map(a => a.getAttribute('href')))).toEqual([
         'https://nathanpuls.com/', 'https://nathanpuls.com/jobs', 'https://fullpsych.com/', 'https://built.at/'
     ]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.body.clientWidth)).toBe(0);
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
@@ -733,13 +737,18 @@ test('history restores both positions after delayed variable content expands', a
     let holdInitial = true;
     await page.routeWebSocket(/127\.0\.0\.1:9000/, socket => {
         const upstream = socket.connectToServer();
+        // Keep the listen acknowledgement behind its delayed data frame.
+        let queue = Promise.resolve();
         upstream.onMessage(message => {
-            const match = String(message).match(/(First|Second) expansion row 130/);
-            if (match?.[1] === 'First' && holdInitial) {
-                void initialExpansion.then(() => socket.send(message));
-            } else if (match && delayed.has(match[1])) {
-                setTimeout(() => socket.send(message), 650);
-            } else socket.send(message);
+            queue = queue.then(async () => {
+                const match = String(message).match(/(First|Second) expansion row 130/);
+                if (match?.[1] === 'First' && holdInitial) {
+                    await initialExpansion;
+                } else if (match && delayed.has(match[1])) {
+                    await new Promise(resolve => setTimeout(resolve, 650));
+                }
+                socket.send(message);
+            });
         });
     });
 
@@ -784,12 +793,12 @@ test('page autocomplete on /a inserts an absolute link to a top-level match', as
     await editor.fill('/a');
     await expect(menu.getByRole('button', { name: 'a/arnp', exact: true })).toBeVisible();
     await menu.getByRole('button', { name: 'arnp', exact: true }).click();
-    await expect(editor).toHaveValue('[arnp](/arnp)');
+    await expect(editor).toHaveValue('/arnp');
     await editor.press('End');
     await editor.press('Enter');
     await editor.pressSequentially('/ch');
-    await menu.getByRole('button', { name: 'child', exact: true }).click();
-    await expect(editor).toHaveValue('[arnp](/arnp)\n/child');
+    await menu.getByRole('button', { name: 'a/child', exact: true }).click();
+    await expect(editor).toHaveValue('/arnp\n/a/child');
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(page.getByRole('link', { name: 'child', exact: true })).toHaveAttribute('href', '/a/child');
     const arnp = page.getByRole('link', { name: 'arnp', exact: true });
@@ -955,60 +964,106 @@ test('Markdown task boxes are read-only to visitors and editable in owner View',
     await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(content.replace('[ ] First', '[x] First'));
 });
 
-test('owner can reorder a flat checklist by grip without changing its tasks or other text', async ({ page, request }) => {
-    const path = '/flat-checklist-demo';
-    const content = 'Groceries\n\n- [ ] First\n- [x] **Second**\n- [ ] Third\n\nAnother list\n\n- [ ] Parent\n  - [ ] Child\n- [ ] Sibling';
-    const reordered = content.replace('- [ ] First\n- [x] **Second**\n- [ ] Third', '- [x] **Second**\n- [ ] Third\n- [ ] First');
-    expect((await request.put(pageUrl(path), { headers, data: { path, content, updatedAt: Date.now() } })).ok()).toBeTruthy();
-    await page.goto(path);
-    await expect(page.getByText('Groceries')).toBeVisible();
-    const grips = page.getByRole('button', { name: 'Reorder task', exact: true });
-    await expect(grips).toHaveCount(0);
+test('only edit mode supports hover drag and keyboard moves, selection and history', async ({ page }) => {
+    await page.goto('/moves');
     await signIn(page, OWNER_EMAIL);
-    await expect(grips).toHaveCount(3);
-    await expect(grips.first().locator('svg.lucide-grip-vertical')).toBeVisible();
-    const first = await grips.first().boundingBox();
-    const last = await grips.last().boundingBox();
-    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const field = page.locator('#editor');
+    const grip = page.getByRole('button', {name:'Drag list item'});
+    const source = 'Prose\n- Parent\n  - [ ] Child\n- [x] Other';
+    const wrapped = 'wide '.repeat(120);
+    await field.fill(wrapped + '\nnext');
+    await field.evaluate(el => el.setSelectionRange(333,333));
+    await field.press('Alt+ArrowDown');
+    await expect(field).toHaveValue('next\n' + wrapped);
+    await field.fill(source);
+    const select = (a, b = a) => field.evaluate((el,[a,b]) => el.setSelectionRange(a,b),[a,b]);
+    await select(9);
+    await field.press('Alt+ArrowDown');
+    const moved = 'Prose\n- [x] Other\n- Parent\n  - [ ] Child';
+    await expect(field).toHaveValue(moved);
+    await field.press('Control+z');
+    await expect(field).toHaveValue(source);
+    await field.press('Control+Shift+z');
+    await expect(field).toHaveValue(moved);
+    await select(2,4);
+    await field.press('Escape');
+    await expect(field).toHaveCount(0);
+    await expect(grip).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect.poll(() => field.evaluate(el => [el.selectionStart,el.selectionEnd])).toEqual([2,4]);
+    await field.press('Alt+ArrowDown');
+    await expect(field).toHaveValue('Pre\n- os[x] Other\n- Parent\n  - [ ] Child');
+    await field.fill(source);
+    const box = await field.boundingBox();
+    const height = await field.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+    const y = box.y + 10 + height / 2;
+    await page.mouse.move(box.x + 50, y);
+    await expect(grip).toHaveCount(0);
+    await page.mouse.move(box.x + 50, y + height);
+    await grip.hover();
     await page.mouse.down();
-    await page.mouse.move(first.x + first.width / 2, last.y + last.height - 1, { steps: 8 });
-    await expect(page.locator('.task-drop-after')).toHaveCount(1);
+    await page.mouse.move(box.x + 50, y + 3 * height, {steps: 5});
     await page.mouse.up();
-    await expect(page.locator('.task-label').nth(2)).toHaveText('First');
-    await expect(page.getByRole('checkbox').first()).toBeChecked();
-    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
-    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe(reordered);
-    await page.reload();
-    await expect(page.locator('.task-label').nth(2)).toHaveText('First');
-    await grips.nth(2).press('ArrowUp');
-    await expect(page.locator('.task-label').nth(1)).toHaveText('First');
-    await expect(grips.nth(1)).toBeFocused();
+    await expect(field).toHaveValue(moved);
+    await field.press('Escape');
+    await expect(page.locator('.task-checkbox')).toHaveCount(2);
+    await expect(page.locator('.task-grip')).toHaveCount(0);
 });
 
-test('touch can drag by the grip without toggling a checkbox', async ({ browser, request }) => {
-    const path = '/touch-checklist-demo';
-    const content = '- [ ] Apples\n- [x] Pears\n- [ ] Plums';
-    expect((await request.put(pageUrl(path), { headers, data: { path, content, updatedAt: Date.now() } })).ok()).toBeTruthy();
-    const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 852 } });
-    try {
-        const page = await context.newPage();
-        await page.goto(path);
-        await signIn(page, OWNER_EMAIL);
-        const grips = page.getByRole('button', { name: 'Reorder task' });
-        await expect(grips).toHaveCount(3);
-        const first = await grips.first().boundingBox();
-        const last = await grips.last().boundingBox();
-        const cdp = await context.newCDPSession(page);
-        const x = first.x + first.width / 2;
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: first.y + first.height / 2 }] });
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: last.y + last.height - 1 }] });
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await expect(page.locator('.task-label').last()).toHaveText('Apples');
-        await expect(page.getByRole('checkbox').first()).toBeChecked();
-        await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe('- [x] Pears\n- [ ] Plums\n- [ ] Apples');
-    } finally {
-        await context.close();
-    }
+test('live search and readable title', async ({ page }) => {
+    await page.goto('/💡ideas');
+    await expect(page).toHaveTitle('💡ideas');
+    await expect(page.locator('h1')).toHaveText('💡ideas');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', {name:'Search',exact:true}).click();
+    const search = page.getByLabel('Page name');
+    await search.fill('lookupdemo');
+    const results = page.getByRole('navigation', {name:'Search results'});
+    await expect(results.getByRole('link')).toHaveCount(2);
+    await search.fill('lookupdemo/leaf');
+    await expect(results.getByRole('link')).toHaveCount(1);
+    await results.getByRole('link').click();
+    await expect(page).toHaveURL('/lookupdemo/leaf');
+});
+
+test('clipboard bitmap survives reload and direct URL splits prose at caret', async ({page,context,request}) => {
+    await context.grantPermissions(['clipboard-read','clipboard-write']);
+    await page.goto('/image-paste');
+    const token = await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const field = page.locator('#editor');
+    await field.fill('AB');
+    await field.evaluate(el => el.setSelectionRange(1,1));
+    await page.evaluate(async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 17;
+        const blob = await new Promise(resolve => canvas.toBlob(resolve));
+        await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+    });
+    const paste = () => field.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v');
+    await paste();
+    await expect(field).toHaveValue(/^A\nhttp:.*\/x\/images\/[\w-]+\.png\nB$/);
+    expect((await request.put(dbUrl('qkrsImages/' + randomBytes(18).toString('hex')), { data: JSON.stringify('iVBORw0KGgo') })).status()).toBe(401);
+    const id = (await field.inputValue()).match(/([\w-]+)\.png/)[1];
+    const upload = (key, data) => request.put(dbUrl('qkrsImages/' + key) + '&auth=' + token, { data: JSON.stringify(data) });
+    expect((await upload(id, 'iVBORw0KGgo')).status()).toBe(401);
+    expect((await upload(randomBytes(18).toString('hex'), 'invalid')).status()).toBe(401);
+    expect((await request.get(dbUrl('qkrsImages'))).status()).toBe(401);
+    await field.press('Escape');
+    await expect(field).toHaveCount(0);
+    await page.reload();
+    const image = page.locator('.note-view img');
+    await expect.poll(() => image.evaluate(el => el.naturalWidth)).toBe(17);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await field.fill('AB');
+    await field.evaluate(el => el.setSelectionRange(1,1));
+    await page.evaluate(() => navigator.clipboard.writeText('https://example.test/a.jpg?w=2'));
+    await paste();
+    await expect(field).toHaveValue('A\nhttps://example.test/a.jpg?w=2\nB');
+    await page.evaluate(() => navigator.clipboard.writeText('plain'));
+    await paste();
+    await expect(field).toHaveValue('A\nhttps://example.test/a.jpg?w=2\nplainB');
 });
 
 test('mobile keyboard dismissal and blur both save and return to View', async ({ browser, request }) => {
@@ -1095,6 +1150,7 @@ test('page history groups typing, survives reload, previews without writing and 
     await expect(source).toHaveCount(0);
     await edit(page, 'beta');
     await page.reload();
+    await expect(action('Edit')).toBeEnabled();
     await page.keyboard.press('Alt+Shift+KeyH');
     const dialog = page.getByRole('dialog', { name: 'Page history' });
     await expect(dialog.locator('pre')).toHaveText('alpha');
@@ -1105,6 +1161,7 @@ test('page history groups typing, survives reload, previews without writing and 
     await action('View').click();
     await expect(source).toHaveCount(0);
     await page.reload();
+    await expect(action('Edit')).toBeEnabled();
     await expect(action('Page history')).toHaveCount(0);
     await page.keyboard.press('Meta+Shift+z');
     await expect(source).toHaveValue('beta');
