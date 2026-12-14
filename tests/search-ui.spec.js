@@ -17,7 +17,17 @@ test('search shows a padded empty state and Enter opens the typed path', async (
     await expect(first).toHaveAttribute('href', '/x/shortcuts');
     await expect(results).toHaveCSS('border-top-left-radius', '0px');
     await expect(results).toHaveCSS('border-top-right-radius', '0px');
-    await expect(results).toHaveCSS('border-bottom-left-radius', '4px');
+    await expect(results).toHaveCSS('border-bottom-left-radius', '12px');
+    await expect(results).toHaveCSS('border-bottom-right-radius', '12px');
+    const searchBox = page.locator('#topSearchContainer');
+    await expect(searchBox).toHaveCSS('border-top-left-radius', '12px');
+    await expect(searchBox).toHaveCSS('border-top-right-radius', '12px');
+    await expect(searchBox).toHaveCSS('border-bottom-width', '0px');
+    await expect(results).toHaveCSS('border-top-width', '0px');
+    await expect(searchBox).toHaveCSS('border-left-color', 'rgb(167, 167, 167)');
+    await expect(results).toHaveCSS('border-left-color', 'rgb(167, 167, 167)');
+    const formBox = await searchBox.boundingBox();
+    expect((await results.boundingBox()).y).toBeCloseTo(formBox.y + formBox.height);
     await input.press('Enter');
     await expect(page).toHaveURL('/short');
 });
