@@ -43,6 +43,28 @@ export function standaloneMedia(line) {
     return null;
 }
 
+// Existing uploads already use a one-line Markdown attachment link. Upgrade
+// MP3 links at render time, without changing the note or re-uploading the file.
+const mp3Attachment = /^\[((?:\\.|[^\]\\])*)\]\((\/x\/attachments\/[0-9a-f-]{36})\)$/;
+markdown.block.ruler.before('paragraph', 'mp3_attachment', (state, start, _end, silent) => {
+    if (state.sCount[start] - state.blkIndent >= 4) return false;
+    const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();
+    const match = mp3Attachment.exec(line);
+    if (!match || !/\.mp3$/i.test(match[1]) || !attachmentId.test(attachmentPath.exec(match[2])?.[1] ?? '')) return false;
+    if (silent) return true;
+    const token = state.push('mp3_attachment', '', 0);
+    token.meta = { label: match[1].replace(/\\([\\`*_[\]{}<>])/g, '$1'), path: match[2] };
+    token.map = [start, start + 1];
+    state.line = start + 1;
+    return true;
+}, { alt: ['paragraph'] });
+
+markdown.renderer.rules.mp3_attachment = (tokens, index) => {
+    const { label, path } = tokens[index].meta;
+    return noteAudioMarkup(path + '?play=1', label) + '<p><a href="' + path + '" download>Download ' +
+        escape(label) + '</a></p>\n';
+};
+
 markdown.block.ruler.before('paragraph', 'standalone_media', (state, start, _end, silent) => {
     if (state.sCount[start] - state.blkIndent >= 4) return false;
     const media = standaloneMedia(state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim());

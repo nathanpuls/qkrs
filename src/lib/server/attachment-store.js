@@ -28,12 +28,16 @@ export async function createAttachment(request, store, owner) {
     });
 }
 
-export async function downloadAttachment(id, store) {
+export async function downloadAttachment(id, store, { play = false, range } = {}) {
     if (!attachmentId.test(id)) return reply(404, 'File not found.');
     if (!store) return reply(503, 'File storage is unavailable.');
-    const { value, metadata } = await store.getWithMetadata(key(id), { type: 'stream' });
+    const { value, metadata } = await store.getWithMetadata(key(id), { type: play ? 'arrayBuffer' : 'stream' });
     if (!value) return reply(404, 'File not found.');
     const name = attachmentName(metadata?.name);
+    if (play) {
+        if (!/\.mp3$/i.test(name)) return reply(415, 'This attachment is not an MP3.');
+        return playMp3(value, range);
+    }
     const fallback = name.replace(/[^\x20-\x7e]|["%]/g, '_');
     const utf8 = encodeURIComponent(name).replace(/['()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
     return new Response(value, { headers: {
@@ -44,4 +48,33 @@ export async function downloadAttachment(id, store) {
         'X-Robots-Tag': 'noindex',
         'Cache-Control': 'public, max-age=300'
     } });
+}
+
+
+function playMp3(bytes, requestedRange) {
+    const count = bytes.byteLength;
+    const headers = new Headers({
+        'Content-Type': 'audio/mpeg',
+        'Content-Disposition': 'inline',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+        'X-Robots-Tag': 'noindex',
+        'Cache-Control': 'public, max-age=300',
+        'Accept-Ranges': 'bytes'
+    });
+    if (!requestedRange) {
+        headers.set('Content-Length', count);
+        return new Response(bytes, { headers });
+    }
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(requestedRange);
+    const suffix = match?.[1] === '';
+    const start = !match ? NaN : suffix ? Math.max(0, count - Number(match[2])) : Number(match[1]);
+    const end = !match ? NaN : suffix || !match[2] ? count - 1 : Math.min(Number(match[2]), count - 1);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= count) {
+        headers.set('Content-Range', 'bytes */' + count);
+        return new Response(null, { status: 416, headers });
+    }
+    headers.set('Content-Range', 'bytes ' + start + '-' + end + '/' + count);
+    headers.set('Content-Length', end - start + 1);
+    return new Response(bytes.slice(start, end + 1), { status: 206, headers });
 }
