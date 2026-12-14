@@ -837,6 +837,35 @@ test('double-dollar note preview opens on hover and closes on click, Escape or o
     await expect(source).toBeVisible();
 });
 
+test('a hover preview stays open across the gap but closes when the pointer leaves', async ({ page, request }) => {
+    expect((await request.put(dbUrl('notes/leave-demo'), { headers,
+        data: { content: '# Outside heading\n\n$$hover-demo' } })).ok()).toBeTruthy();
+    expect((await request.put(dbUrl('notes/hover-demo'), { headers,
+        data: { content: 'A preview with enough width to check the arrow.' } })).ok()).toBeTruthy();
+    await page.goto('/leave-demo');
+    const trigger = page.getByRole('button', { name: 'Hover demo' });
+    const preview = page.getByRole('region', { name: 'Hover demo' });
+    const arrow = preview.getByRole('link', { name: 'Open Hover demo page' });
+    const outside = page.getByRole('heading', { name: 'Outside heading' });
+    await trigger.hover();
+    await expect(preview).toBeVisible();
+    const grip = await trigger.boundingBox();
+    const panel = await preview.boundingBox();
+    await page.mouse.move(grip.x + 5, (grip.y + grip.height + panel.y) / 2);
+    await arrow.hover();
+    await expect(preview).toBeVisible();
+    await outside.hover();
+    await expect(preview).toHaveCount(0);
+    await trigger.hover();
+    await expect(preview).toBeVisible();
+    await outside.hover();
+    await expect(preview).toHaveCount(0);
+    await trigger.press('Enter');
+    await expect(preview).toBeVisible();
+    await trigger.press('Escape');
+    await expect(preview).toHaveCount(0);
+});
+
 test('a comic preview shows the entire image without a scrollbar', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/comic-demo'), { headers,
         data: { content: '# Comic previews\n\n$$bad-rudolph-test' } })).ok()).toBeTruthy();

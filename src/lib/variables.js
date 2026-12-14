@@ -6,6 +6,7 @@ let nextPopover = 0;
 
 export function setupVariables(container) {
     const subscriptions = new Set();
+    const previewTriggers = new WeakMap();
     let dismissPointer = null;
 
     // Native light-dismiss runs before click; remember what the gesture began on
@@ -76,15 +77,56 @@ export function setupVariables(container) {
             trigger.setAttribute('popovertarget', panel.id);
             trigger.setAttribute('aria-controls', panel.id);
             container.append(panel);
+            previewTriggers.set(panel, trigger);
 
+            let openingOnHover = false;
+            let leaveTimer;
             const hoverOpen = event => {
                 // Use the native trigger so focus order, Escape and nested previews
                 // still work. Touch and keyboard keep the normal click toggle.
-                if (event.pointerType === 'mouse' && !panel.matches(':popover-open')) trigger.click();
+                if (event.pointerType !== 'mouse' || panel.matches(':popover-open')) return;
+                openingOnHover = true;
+                trigger.click();
+                openingOnHover = false;
+            };
+            const containsHover = target => {
+                // Native popovers are siblings in the viewer DOM, even when
+                // one opened from inside another. Follow the invokers as well.
+                while (target instanceof Node) {
+                    if (trigger.contains(target) || panel.contains(target)) return true;
+                    target = previewTriggers.get(target.closest?.('.variable-popover'));
+                }
+                return false;
+            };
+            const trackHover = event => {
+                if (event.pointerType !== 'mouse') return;
+                const target = event.type === 'pointerout' ? event.relatedTarget : event.target;
+                if (containsHover(target)) {
+                    clearTimeout(leaveTimer);
+                    leaveTimer = undefined;
+                } else if (leaveTimer === undefined) {
+                    // Cross the small gap between the trigger and the panel.
+                    leaveTimer = setTimeout(() => {
+                        leaveTimer = undefined;
+                        if (!panel.contains(document.activeElement)) panel.hidePopover();
+                    }, 200);
+                }
+            };
+            const stopHover = () => {
+                clearTimeout(leaveTimer);
+                leaveTimer = undefined;
+                window.removeEventListener('pointerout', trackHover, true);
+                window.removeEventListener('pointerover', trackHover, true);
             };
             trigger.addEventListener('pointerenter', hoverOpen);
             panel.addEventListener('beforetoggle', event => {
-                if (event.newState === 'open') panel.removeAttribute('data-preview-ready');
+                if (event.newState === 'open') {
+                    panel.removeAttribute('data-preview-ready');
+                    if (openingOnHover) {
+                        window.addEventListener('pointerout', trackHover, true);
+                        window.addEventListener('pointerover', trackHover, true);
+                    }
+                } else stopHover();
             });
 
             let stop;
@@ -140,6 +182,7 @@ export function setupVariables(container) {
             });
             return () => {
                 trigger.removeEventListener('pointerenter', hoverOpen);
+                stopHover();
                 stopOpen();
                 panel.remove();
             };
