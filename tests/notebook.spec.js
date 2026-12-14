@@ -728,23 +728,28 @@ test('responsive editor restores scroll after Back and Forward', async ({ page }
 
 test('history restores both positions after delayed variable content expands', async ({ page }) => {
     const delayed = new Set();
+    let releaseInitial;
+    const initialExpansion = new Promise(resolve => { releaseInitial = resolve; });
+    let holdInitial = true;
     await page.routeWebSocket(/127\.0\.0\.1:9000/, socket => {
         const upstream = socket.connectToServer();
         upstream.onMessage(message => {
             const match = String(message).match(/(First|Second) expansion row 130/);
-            if (match && delayed.has(match[1])) {
+            if (match?.[1] === 'First' && holdInitial) {
+                void initialExpansion.then(() => socket.send(message));
+            } else if (match && delayed.has(match[1])) {
                 setTimeout(() => socket.send(message), 650);
             } else socket.send(message);
         });
     });
 
-    delayed.add('First');
     await page.goto('/first-history');
     const expansion = page.locator('.note-variable[data-variable="firstexpansion"]');
     await expect(expansion).toHaveAttribute('data-note-loading', '');
     await expect(expansion).toHaveCSS('visibility', 'hidden');
+    holdInitial = false;
+    releaseInitial();
     await expect(page.getByText('First expansion row 130', { exact: false })).toBeVisible();
-    delayed.delete('First');
     const link = page.getByRole('link', { name: 'Open second history note' });
     await link.evaluate(element => element.scrollIntoView({ block: 'center' }));
     const firstPosition = await page.evaluate(() => scrollY);
