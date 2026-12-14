@@ -26,3 +26,14 @@ test('inline variables, hidden lines and code samples retain their behavior', ()
     assert.match(html, /<pre><code>\$literal/);
     assert.doesNotMatch(renderVariable('# Still inline', '/arnp'), /<h1>/);
 });
+test('an optional colon width keeps the original variable name and hyphenated pages', () => {
+    const source = '$pic:200\n\nInline $pic:320.\n\n$pic-200\n\n$$pic:250';
+    const html = renderNote(source, '/');
+    assert.match(html, /data-variable="pic" data-variable-block data-variable-width="200"/);
+    assert.match(html, /data-variable="pic" data-variable-width="320"/);
+    assert.match(html, /data-variable="pic-200" data-variable-block/);
+    assert.match(html, /data-note-popover="pic"[^>]*>Pic<\/button>:250/);
+    assert.deepEqual([...noteReferences(source).variables], ['pic', 'pic-200']);
+    assert.doesNotMatch(renderNote('$pic:0 $pic:8193 $pic:200.5', '/'), /data-variable-width/);
+    assert.match(renderVariable('https://example.test/pic.jpg', '/pic', false, true), /<img[^>]*pic.jpg/);
+});
