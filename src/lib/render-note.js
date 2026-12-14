@@ -116,7 +116,7 @@ function renderLegacyNode(node, path) {
             if (prefix === '$$') {
                 const label = name[0].toUpperCase() + name.slice(1).replace(/[-_]/g, ' ');
                 return '<button type="button" class="variable-popover-trigger" data-note-popover="' + key +
-                    '" aria-expanded="false">' + escape(label) + '<span aria-hidden="true"> ▾</span></button>';
+                    '" aria-expanded="false">' + escape(label) + '</button>';
             }
             return '<span class="note-variable" data-variable="' + key + '">' + literal + '</span>';
         });
