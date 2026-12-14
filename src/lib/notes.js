@@ -74,6 +74,24 @@ export function legacyPages(tree, path = '') {
     return pages;
 }
 
+// The navigation arrow follows the complete reference at the caret, not
+// the incomplete prefix the editor uses for autocomplete.
+export function pageReferenceAt(text, caret) {
+    const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
+    const nextLine = text.indexOf('\n', caret);
+    const line = text.slice(lineStart, nextLine < 0 ? text.length : nextLine);
+    const pattern = /(^|\s)(\$\$?([A-Za-z][\w-]*)(?::[1-9]\d{0,3})?|\/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+(?:\/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+)*)(?=$|\s|[.,!?;:)])/gu;
+    for (const match of line.matchAll(pattern)) {
+        const start = lineStart + match.index + match[1].length;
+        const end = start + match[2].length;
+        if (caret < start || caret > end) continue;
+        const variable = Boolean(match[3]);
+        const path = normalizePath(variable ? '/' + match[3] : match[2]);
+        if (path) return { start, end, path, variable };
+    }
+    return null;
+}
+
 export function getCompletion(text, caret) {
     const match = text.slice(0, caret).match(/(?:^|\s)(\/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?[A-Za-z][\w-]*)$/u);
     if (!match) return null;

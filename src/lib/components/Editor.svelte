@@ -5,7 +5,7 @@
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { getCompletion, newPageLinkChoices, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
+    import { getCompletion, newPageLinkChoices, normalizePath, pageHref, pageReferenceAt, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { setupVariables } from '$lib/variables.js';
@@ -39,6 +39,7 @@
     let selected = 0;
     let menu;
     let variableShortcut;
+    let pageReference = null;
     let menuFrame;
     let active = false;
     let viewUndo = null;
@@ -66,10 +67,7 @@
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
     $: choices = findChoices(catalog, completion, path);
     $: if (menu && completion && choices.length) placeMenu(completion);
-    $: variableTarget = completion?.token.startsWith('$')
-        ? normalizePath('/' + completion.token.replace(/^\$+/, '') + (content.slice(completion.end).match(/^[\w-]*/)?.[0] ?? ''))
-        : null;
-    $: if (variableShortcut && variableTarget && completion) positionVariableShortcut(completion);
+    $: if (variableShortcut && pageReference) positionVariableShortcut(pageReference);
 
     onMount(() => {
         active = true;
@@ -276,6 +274,7 @@
         if (lastSelection?.content === content) {
             editor?.setSelectionRange(lastSelection.start, lastSelection.end, lastSelection.direction);
         }
+        updatePageReference();
         getOwnerPages().then(pages => {
             const variables = new Set(pages.flatMap(page =>
                 [...noteReferences(page.content).variables].map(name => '$' + name)));
@@ -324,6 +323,7 @@
     function finishEditorFocus(event) {
         if (variableShortcut && event?.relatedTarget === variableShortcut) return;
         completion = null;
+        pageReference = null;
         if (editing && window.matchMedia('(pointer: coarse)').matches) {
             closeEditor();
         } else {
@@ -333,9 +333,9 @@
 
     function scheduleMenu() {
         cancelAnimationFrame(menuFrame);
-        if ((menu || variableShortcut) && completion) menuFrame = requestAnimationFrame(() => {
+        if ((menu && completion) || (variableShortcut && pageReference)) menuFrame = requestAnimationFrame(() => {
             if (menu && completion) placeMenu(completion);
-            if (variableShortcut && completion) positionVariableShortcut(completion);
+            if (variableShortcut && pageReference) positionVariableShortcut(pageReference);
         });
     }
 
@@ -346,7 +346,8 @@
         const left = viewport?.offsetLeft ?? 0;
         const top = viewport?.offsetTop ?? 0;
         const bottom = top + (viewport?.height ?? window.innerHeight);
-        variableShortcut.style.left = Math.max(left, anchor.left - variableShortcut.offsetWidth - 2) + 'px';
+        const margin = window.matchMedia('(pointer: coarse)').matches ? 2 : 39;
+        variableShortcut.style.left = Math.max(left + 1, editor.getBoundingClientRect().left - margin - variableShortcut.offsetWidth) + 'px';
         variableShortcut.style.top = (anchor.top + anchor.bottom - variableShortcut.offsetHeight) / 2 + 'px';
         variableShortcut.style.visibility = anchor.bottom < top || anchor.top > bottom ? 'hidden' : 'visible';
     }
@@ -375,7 +376,13 @@
         menu.style.visibility = 'visible';
     }
 
+    function updatePageReference() {
+        pageReference = editor && editor.selectionStart === editor.selectionEnd
+            ? pageReferenceAt(editor.value, editor.selectionStart) : null;
+    }
+
     function checkCompletion() {
+        updatePageReference();
         completion = editor?.selectionStart === editor?.selectionEnd && editor
             ? getCompletion(editor.value, editor.selectionStart) : null;
         selected = 0;
@@ -499,6 +506,7 @@
 
     function editorKeyUp(event) {
         if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) checkCompletion();
+        else if (['ArrowUp', 'ArrowDown'].includes(event.key)) updatePageReference();
     }
 
     function renderViewer(node, markup) {
@@ -861,7 +869,7 @@
         <div class="edit-area" on:pointermove={trackPointer} on:pointerleave={() => { if (!drag) hovered = null; }}>
             <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
                 on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
-                on:blur={finishEditorFocus}></textarea>
+                on:select={updatePageReference} on:blur={finishEditorFocus}></textarea>
             {#if markers.length}
                 <div class="edit-gutter" class:grabbable={hovered || drag} aria-hidden="true"
                     style:top={(markers[0].top - 3) + 'px'}
@@ -879,9 +887,9 @@
                 <span class="drop-line" style:top={(drag.to.top + (drag.to.index > drag.from.index ? drag.to.height : 0)) + 'px'}></span>
             {/if}
         </div>
-        {#if variableTarget}
-            <a class="variable-shortcut" bind:this={variableShortcut} href={pageHref(variableTarget)}
-                aria-label={'Open variable ' + variableTarget} target="_blank" rel="noopener noreferrer"
+        {#if pageReference}
+            <a class="variable-shortcut" bind:this={variableShortcut} href={pageHref(pageReference.path)}
+                aria-label={(pageReference.variable ? 'Open variable ' : 'Open page ') + pageReference.path} target="_blank" rel="noopener noreferrer"
                 on:pointerdown|preventDefault on:blur={finishEditorFocus}>
                 <ArrowUpRight size={12} aria-hidden="true" />
             </a>
