@@ -747,9 +747,14 @@ test('history restores both positions after delayed variable content expands', a
     const expansion = page.locator('.note-variable[data-variable="firstexpansion"]');
     await expect(expansion).toHaveAttribute('data-note-loading', '');
     await expect(expansion).toHaveCSS('visibility', 'hidden');
+    await expect(page.locator('html')).toHaveCSS('scrollbar-gutter', 'stable');
+    const heading = page.getByRole('navigation', { name: 'Breadcrumbs' });
+    const leftBefore = await heading.evaluate(node => node.getBoundingClientRect().left);
     holdInitial = false;
     releaseInitial();
     await expect(page.getByText('First expansion row 130', { exact: false })).toBeVisible();
+    const leftAfter = await heading.evaluate(node => node.getBoundingClientRect().left);
+    expect(Math.abs(leftAfter - leftBefore)).toBeLessThan(1);
     const link = page.getByRole('link', { name: 'Open second history note' });
     await link.evaluate(element => element.scrollIntoView({ block: 'center' }));
     const firstPosition = await page.evaluate(() => scrollY);
