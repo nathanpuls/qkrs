@@ -784,6 +784,25 @@ test('history restores both positions after delayed variable content expands', a
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(secondPosition);
 });
 
+test('variable shortcut opens the whole name in a new tab without moving the editor', async ({ page }) => {
+    await page.goto('/arrow-test');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    await editor.fill('$25');
+    await expect(page.locator('.variable-shortcut')).toHaveCount(0);
+    await editor.fill('$new-variable');
+    await editor.press('ArrowLeft');
+    const arrow = page.getByRole('link', { name: 'Open variable /new-variable' });
+    await expect(arrow).toBeVisible();
+    await expect(arrow).toHaveAttribute('href', '/new-variable');
+    await expect(arrow).not.toHaveAttribute('title', /.+/);
+    const [popup] = await Promise.all([page.waitForEvent('popup'), arrow.click()]);
+    await popup.waitForURL('**/new-variable');
+    await expect(editor).toHaveValue('$new-variable');
+    await popup.close();
+});
+
 test('slash offers new root and child paths before either exists', async ({ page }) => {
     await page.goto('/ideas');
     await signIn(page, OWNER_EMAIL);

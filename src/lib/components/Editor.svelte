@@ -1,6 +1,6 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
-    import { GripVertical } from '@lucide/svelte';
+    import { ArrowUpRight, GripVertical } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote, uploadImage } from '$lib/firebase.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { getCompletion, newPageLinkChoices, normalizePath, pageHref, shorthandForPage } from '$lib/notes.js';
@@ -36,6 +36,7 @@
     let completion = null;
     let selected = 0;
     let menu;
+    let variableShortcut;
     let menuFrame;
     let active = false;
     let viewUndo = null;
@@ -60,6 +61,10 @@
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
     $: choices = findChoices(catalog, completion, path);
     $: if (menu && completion && choices.length) placeMenu(completion);
+    $: variableTarget = completion?.token.startsWith('$')
+        ? normalizePath('/' + completion.token.slice(1) + (content.slice(completion.end).match(/^[\w-]*/)?.[0] ?? ''))
+        : null;
+    $: if (variableShortcut && variableTarget && completion) positionVariableShortcut(completion);
 
     onMount(() => {
         active = true;
@@ -309,7 +314,8 @@
         scheduleMenu();
     }
 
-    function finishEditorFocus() {
+    function finishEditorFocus(event) {
+        if (variableShortcut && event?.relatedTarget === variableShortcut) return;
         completion = null;
         if (editing && window.matchMedia('(pointer: coarse)').matches) {
             closeEditor();
@@ -320,9 +326,22 @@
 
     function scheduleMenu() {
         cancelAnimationFrame(menuFrame);
-        if (menu && completion) menuFrame = requestAnimationFrame(() => {
+        if ((menu || variableShortcut) && completion) menuFrame = requestAnimationFrame(() => {
             if (menu && completion) placeMenu(completion);
+            if (variableShortcut && completion) positionVariableShortcut(completion);
         });
+    }
+
+    function positionVariableShortcut({ start }) {
+        if (!editor || !variableShortcut) return;
+        const anchor = tokenPosition(editor, { start, end: start + 1 });
+        const viewport = window.visualViewport;
+        const left = viewport?.offsetLeft ?? 0;
+        const top = viewport?.offsetTop ?? 0;
+        const bottom = top + (viewport?.height ?? window.innerHeight);
+        variableShortcut.style.left = Math.max(left, anchor.left - variableShortcut.offsetWidth - 2) + 'px';
+        variableShortcut.style.top = (anchor.top + anchor.bottom - variableShortcut.offsetHeight) / 2 + 'px';
+        variableShortcut.style.visibility = anchor.bottom < top || anchor.top > bottom ? 'hidden' : 'visible';
     }
 
     function placeMenu(match) {
@@ -741,6 +760,13 @@
                 <span class="drop-line" style:top={drag.to.top + 'px'} class:after={drag.to.index > drag.from.index}></span>
             {/if}
         </div>
+        {#if variableTarget}
+            <a class="variable-shortcut" bind:this={variableShortcut} href={pageHref(variableTarget)}
+                aria-label={'Open variable ' + variableTarget} target="_blank" rel="noopener noreferrer"
+                on:pointerdown|preventDefault on:blur={finishEditorFocus}>
+                <ArrowUpRight size={12} aria-hidden="true" />
+            </a>
+        {/if}
         {#if choices.length && completion}
             <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
                 {#each choices as choice, index (choice.key)}
@@ -812,6 +838,12 @@
     .draft-recovery p { margin: 0 0 .5rem; }
     .draft-recovery textarea { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; min-height: 6rem; }
     .draft-recovery button + button { margin-left: .5rem; }
+    .variable-shortcut {
+        position: fixed; z-index: 21; visibility: hidden; width: 18px; height: 20px;
+        display: grid; place-items: center; color: var(--black); background: var(--bg);
+        border-radius: 4px; text-decoration: none; cursor: pointer;
+    }
+    .variable-shortcut:hover, .variable-shortcut:focus-visible { background: var(--search); }
     .note-view { display: block; overflow-wrap: anywhere; }
     /* Let a single homepage image use the viewport above the fixed toolbar. */
     #editorWrapper:has(> :global(.fit-home-image)) {
