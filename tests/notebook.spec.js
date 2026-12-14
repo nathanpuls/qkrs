@@ -23,6 +23,10 @@ test.beforeAll(async ({ request }) => {
             jobs: { content: 'Parent #jobs uses $job', updatedAt: 1, ross: { content: 'Child #jobs', updatedAt: 1 }, sam: 'Sibling' },
             literal: '# Jobs\n\n#jobs $job $25 /jobs/ross\n\n[My link](/flat)\n\n<script>document.body.dataset.executed = 1</script>\n\n\`\`\`html\n<div>Code</div>\n\`\`\`\n\n123 Main St Suite 210,\nAustin, TX 78701\n\nteam@example.com 512-555-0100 example.com\n\nhttps://example.com/?q=$\nBob Smith',
             job: 'Designer',
+            n: 'Short',
+            name: 'Name',
+            named: 'Named',
+            example: 'Existing reference $name',
             spacing: '/flat\n\nexample.com\n\n',
             html: fullHtml,
             long: longNote,
@@ -460,6 +464,11 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await expect(editor).toHaveValue('/jobs/ross');
     await editor.fill('$');
     await expect(page.getByRole('button', { name: 'job', exact: true })).toHaveCount(0);
+    await editor.fill('$n');
+    const suggestions = page.getByRole('group', { name: 'Page and variable suggestions' });
+    await expect(suggestions.getByRole('button')).toHaveText(['n', 'name', 'named']);
+    await suggestions.getByRole('button', { name: 'named', exact: true }).click();
+    await expect(editor).toHaveValue('$named');
     await editor.fill('$j');
     await expect(page.getByRole('button', { name: 'job', exact: true })).toBeVisible();
     await editor.press('Enter');
