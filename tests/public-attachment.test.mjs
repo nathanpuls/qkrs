@@ -39,3 +39,25 @@ test('recognizes both exact Gemini image endpoints without changing download URL
     }
     assert.equal(standaloneMedia('https://other.test/gg-dl/Ab_cd-Ef=s1344-rw'), null);
 });
+
+test('existing MP3 attachment links get a player; playback has byte ranges', async () => {
+    const id = '9e319520-c67d-45ae-b5d7-4d961104eaac';
+    const stored = name => ({
+        getWithMetadata: async () => ({value:new TextEncoder().encode('0123456789').buffer, metadata:{name}})
+    });
+    const html = renderNote('[Song \\[mix\\].MP3](/x/attachments/' + id + ')', '/');
+    assert.match(html, /<audio [^>]*\?play=1[^>]*aria-label="Song \[mix\].MP3"/);
+    assert.match(html, /download>Download Song \[mix\].MP3/);
+    assert.doesNotMatch(renderNote('[Notes.pdf](/x/attachments/' + id + ')', '/'), /<audio/);
+    assert.equal((await downloadAttachment(id, stored('Notes.pdf'), {play:true})).status, 415);
+    const playback = await downloadAttachment(id, stored('Song.mp3'), {play:true, range:'bytes=2-5'});
+    assert.equal(playback.status,206);
+    assert.equal(playback.headers.get('content-type'),'audio/mpeg');
+    assert.equal(playback.headers.get('content-range'),'bytes 2-5/10');
+    assert.equal(await playback.text(),'2345');
+    assert.equal(await (await downloadAttachment(id, stored('Song.mp3'), {play:true, range:'bytes=-3'})).text(),'789');
+    assert.equal((await downloadAttachment(id, stored('Song.mp3'), {play:true, range:'bytes=99-'})).status,416);
+    const full = await downloadAttachment(id, stored('Song.mp3'), {play:true});
+    assert.equal(full.headers.get('content-length'),'10');
+    assert.equal(await full.text(),'0123456789');
+});

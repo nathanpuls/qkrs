@@ -1437,6 +1437,34 @@ test('owner can drop a document and MP3; signed-out visitors can download both',
     } finally { await visitor.close(); }
 });
 
+test('an existing MP3 attachment plays for a signed-out visitor and keeps Download', async ({ page, browser, request }) => {
+    const path = '/existing-mp3';
+    await page.goto(path);
+    await signIn(page, OWNER_EMAIL);
+    // Valid silent MPEG-1 Layer III frames, 128 kbps, 44.1 kHz. The fixture
+    // is generated in memory rather than using a recording.
+    const result = await page.evaluate(async () => {
+        const { uploadAttachment } = await import('/src/lib/firebase.js');
+        const bytes = new Uint8Array(417 * 85);
+        for (let i=0; i<bytes.length; i+=417) bytes.set([0xff,0xfb,0x90,0x64],i);
+        return uploadAttachment(new File([bytes], 'Example.mp3', { type: 'audio/mpeg' }));
+    });
+    expect((await request.put(pageUrl(path), { headers, data: {
+        path, content: 'Before\n[Example.mp3](' + result.path + ')\nAfter', updatedAt: 5
+    } })).ok()).toBeTruthy();
+    const visitor = await browser.newPage();
+    try {
+        await visitor.goto(new URL(path, page.url()).href);
+        const download = visitor.getByRole('link', {name: 'Download Example.mp3'});
+        await expect(download).toHaveAttribute('href', result.path);
+        await visitor.getByRole('button', { name:'Play Example.mp3' }).click();
+        await expect.poll(() => visitor.locator('.note-audio audio').evaluate(audio => audio.currentTime)).toBeGreaterThan(0);
+        await expect(visitor.getByRole('button', {name:'Pause Example.mp3'})).toBeVisible();
+        await expect(visitor.getByText('Before', {exact:true})).toBeVisible();
+        await expect(visitor.getByText('After', {exact:true})).toBeVisible();
+    } finally { await visitor.close(); }
+});
+
 test('mobile keyboard dismissal and blur both save and return to View', async ({ browser, request }) => {
     const path = '/mobile-focus-demo';
     expect((await request.put(pageUrl(path), {
