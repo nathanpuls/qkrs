@@ -851,7 +851,7 @@
     .note-view { display: block; overflow-wrap: anywhere; }
     .note-view :global(.variable-popover-trigger) {
         font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
-        text-decoration: underline; text-underline-offset: .12em;
+        text-decoration: underline dotted; text-underline-offset: .16em;
     }
     .note-view :global(.variable-popover) {
         --preview-height: min(75dvh, calc(100dvh - 16px));

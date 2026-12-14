@@ -797,6 +797,8 @@ test('double-dollar note preview opens on hover and closes on click, Escape or o
     await expect(toggle).toBeVisible();
     await expect(preview).toHaveCount(0);
     const before = await outside.boundingBox();
+    await expect(toggle).toHaveText('Popover source');
+    await expect(toggle).toHaveCSS('text-decoration-style', 'dotted');
     await toggle.hover();
     await expect(preview.getByRole('link', { name: 'Example domain' })).toBeVisible();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
