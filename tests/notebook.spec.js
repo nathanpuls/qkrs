@@ -1040,6 +1040,30 @@ test('history restores both positions after delayed variable content expands', a
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(secondPosition);
 });
 
+test('empty and missing variables disappear in View, and appear when filled', async ({ page, request }) => {
+    const path = '/blank-variables-fixture';
+    const source = 'Before $blank-live:100 after.\n\n$unset-variable-fixture';
+    expect((await request.put(pageUrl(path), {headers, data:{path, content:source, updatedAt:1}})).ok()).toBeTruthy();
+    const fill = content => request.put(pageUrl('/blank-live'), {headers, data:{path:'/blank-live', content, updatedAt:1}});
+    expect((await fill(' \n\t')).ok()).toBeTruthy();
+    await page.goto(path);
+    const view = page.locator('#staticContentViewer');
+    const missing = view.locator('[data-variable="unset-variable-fixture"]');
+    const variable = view.locator('[data-variable="blank-live"]');
+    await expect(variable).toHaveAttribute('hidden', '');
+    await expect(missing).toHaveAttribute('hidden', '');
+    await expect(view).toHaveText('Before after.');
+    expect((await fill('Filled in')).ok()).toBeTruthy();
+    await expect(variable).toBeVisible();
+    await expect(view).toHaveText('Before Filled in after.');
+    expect((await fill('')).ok()).toBeTruthy();
+    await expect(variable).toBeHidden();
+    await expect(view).toHaveText('Before after.');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
+});
+
 test('double-dollar note preview opens on hover and closes on click, Escape or outside click', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/popover-demo'), { headers,
         data: { content: 'Heading\n\n$$popover-source\n\nOutside text' } })).ok()).toBeTruthy();
