@@ -31,7 +31,10 @@ export function standaloneMedia(line) {
         if (id) return { kind: 'youtube', id };
         // Identify the file by its path, leaving signed URLs and query parameters intact.
         const path = decodeURIComponent(url.pathname);
-        if (imageExtension.test(path) || (url.hostname === 'images.unsplash.com' && /^\/(?:premium_)?photo-[\w-]+$/.test(path))) return { kind: 'image', src: url.href };
+        const geminiImage = url.origin === 'https://lh3.googleusercontent.com' &&
+            /^\/rd-gg-dl\/[\w-]+(?:=[\w-]+)?$/.test(path);
+        if (imageExtension.test(path) || geminiImage ||
+            (url.hostname === 'images.unsplash.com' && /^\/(?:premium_)?photo-[\w-]+$/.test(path))) return { kind: 'image', src: url.href };
         if (audioExtension.test(path)) return { kind: 'audio', src: url.href };
     } catch {
         return null;
