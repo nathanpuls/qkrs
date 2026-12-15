@@ -34,7 +34,11 @@ function tooltipCopySource(element) {
     }
 }
 
-export function setupVariables(container, onDirectInbox, onAlias) {
+export const gridTaskSource = input => gridTaskSources.get(input);
+const gridTaskSources = new WeakMap();
+let nextGridTask = 0;
+
+export function setupVariables(container, onDirectInbox, onAlias, canToggleGridTasks = false) {
     const subscriptions = new Set([bindCodeCopies(container), bindLiveInboxes(container, onDirectInbox, { renderFull: !onDirectInbox })]);
     const previewTriggers = new WeakMap();
     const openPreviews = new Map();
@@ -323,6 +327,8 @@ export function setupVariables(container, onDirectInbox, onAlias) {
 
     function hydrate(element, ancestry, emptyText, onReady, onAliasDocument) {
         const name = element.dataset.variable;
+        const gridTile = element.parentElement.matches('.page-grid-content');
+        const taskTarget = gridTile ? { enabled: canToggleGridTasks, prefix: 'grid-task-' + ++nextGridTask + '-' } : undefined;
         if (ancestry.has(name) || ancestry.size >= 12) {
             onAliasDocument?.(null);
             onReady?.();
@@ -343,7 +349,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
             if (element.matches('.variable-popover-body')) {
                 element.parentElement.toggleAttribute('data-preview-dark', appearance.dark);
             }
-            if (element.parentElement.matches('.page-grid-content')) {
+            if (gridTile) {
                 element.parentElement.parentElement.toggleAttribute('data-tile-dark', appearance.dark);
             }
             if (blank) previewSources.delete(element);
@@ -353,11 +359,16 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 element.textContent = emptyText ?? '';
                 onAliasDocument?.(null);
             } else if (standaloneHtml(content)) {
-                element.replaceChildren(...(onAliasDocument ? [] : [embeddedDocument(content)]));
+                element.replaceChildren(...(onAliasDocument ? [] : [embeddedDocument(content, { clipped: Boolean(element.closest('.page-grid-content')) })]));
                 onAliasDocument?.(content);
             } else {
                 element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'),
-                    element.hasAttribute('data-variable-width'));
+                    element.hasAttribute('data-variable-width'), taskTarget);
+                if (taskTarget?.enabled) {
+                    for (const input of element.querySelectorAll('input.task-checkbox:not(:disabled)')) {
+                        gridTaskSources.set(input, { path: '/' + name, content });
+                    }
+                }
             }
             const nestedAlias = onAliasDocument && !blank && standaloneVariable(content) && singleBlockVariable(element);
             for (const child of element.querySelectorAll('.note-variable')) {

@@ -203,6 +203,7 @@ export function toggleMarkdownTask(source, line, checked) {
 markdown.core.ruler.after('text_join', 'task_lists', state => {
     const lines = state.src.split('\n');
     const sourceLine = line => state.env.sourceLines?.[line] ?? line;
+    const taskPrefix = state.env.taskPrefix ?? 'note-task-';
     for (const [i, item] of state.tokens.entries()) {
         if (item.type !== 'list_item_open' || state.tokens[i + 1]?.type !== 'paragraph_open') continue;
         const line = item.map?.[0];
@@ -217,16 +218,16 @@ markdown.core.ruler.after('text_join', 'task_lists', state => {
         first.content = first.content.replace(/^\[[ xX]\][ \t]*/, '');
         item.attrJoin('class', 'task-list-item');
         const labelOpen = new state.Token('label_open', 'label', 1);
-        labelOpen.attrSet('for', 'note-task-' + sourceLine(line));
+        labelOpen.attrSet('for', taskPrefix + sourceLine(line));
         labelOpen.attrSet('class', input.meta.checked ? 'task-label task-done' : 'task-label');
         inline.children.unshift(input, labelOpen);
         inline.children.push(new state.Token('label_close', 'label', -1));
     }
 });
 
-markdown.renderer.rules.task_checkbox = (tokens, index, _options, { canToggleTasks = false }) => {
+markdown.renderer.rules.task_checkbox = (tokens, index, _options, { canToggleTasks = false, taskPrefix = 'note-task-' }) => {
     const { line, checked } = tokens[index].meta;
-    return '<input class="task-checkbox" type="checkbox" id="note-task-' + line + '" data-task-line="' + line + '" aria-label="' +
+    return '<input class="task-checkbox" type="checkbox" id="' + taskPrefix + line + '" data-task-line="' + line + '" aria-label="' +
         (checked ? 'Mark task incomplete' : 'Mark task complete') + '"' +
         (checked ? ' checked' : '') + (canToggleTasks ? '' : ' disabled') + '> ';
 };
@@ -355,7 +356,7 @@ function embeddedSizing(nonce) {
 </script>`;
 }
 
-export function isolatedDocument(source, { editNonce = null, scriptless = false, locationNonce = null, fitNonce = null } = {}) {
+export function isolatedDocument(source, { editNonce = null, scriptless = false, locationNonce = null, fitNonce = null, clipped = false } = {}) {
     // Put the policy before any user markup. The iframe also has an opaque origin.
     const nonces = [editNonce, fitNonce].filter(Boolean).map(nonce => "'nonce-" + nonce + "'");
     const scriptPolicy = scriptless ? (nonces.join(' ') || "'none'") : "'unsafe-inline' https:";
@@ -364,9 +365,10 @@ export function isolatedDocument(source, { editNonce = null, scriptless = false,
     const connectionPolicy = scriptless ? '' : 'connect-src https:; ';
     const policy = "default-src 'none'; script-src " + scriptPolicy + "; " + connectionPolicy + "style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
     const appearance = noteAppearance(source);
+    const clip = clipped ? '<style>html,body{overflow:clip!important}</style>' : '';
     const theme = appearance.dark ? '<style>html,body{color-scheme:dark;background:#000;color:#fff}a{color:inherit}</style>' : '';
     const bridge = editNonce ? '<script nonce="' + editNonce + '">addEventListener("keydown",e=>{if(e.key==="e"&&!e.repeat&&!e.defaultPrevented&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.closest?.("input,textarea,select,button,a,[contenteditable]")){e.preventDefault();parent.postMessage("qkrs:standalone-edit","*")}})</script>' : '';
-    return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + theme + bridge +
+    return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + theme + clip + bridge +
         (!scriptless && locationNonce ? frameLocationScript(locationNonce) : '') +
         (fitNonce ? embeddedSizing(fitNonce) : '') +
         keepFrameFragmentsLocal(appearance.source.trimStart().replace(/^<!doctype\s+html\s*>/i, ''));
@@ -424,11 +426,11 @@ function withoutLineComments(source) {
     return { text: visible.join('\n'), sourceLines };
 }
 
-export function renderNote(source, path, canToggleTasks = false) {
+export function renderNote(source, path, canToggleTasks = false, taskPrefix) {
     const appearance = noteAppearance(source);
     if (appearance.source.trim() === liveInboxMarker) return liveInboxMarkup;
     const { text, sourceLines } = withoutLineComments(source);
-    const env = { path, canToggleTasks, sourceLines };
+    const env = { path, canToggleTasks, sourceLines, taskPrefix };
     if (!appearance.grid) return markdown.render(text, env);
 
     // Keep the stored source as plain references. Only group top-level
@@ -513,8 +515,8 @@ markdown.renderer.rules.note_variable_block = (tokens, index) => {
         widthAttributes(meta.width) + '>' + escape(content) + '</div>\n';
 };
 
-export function renderVariable(source, path, block = false, sized = false) {
-    if (block || noteAppearance(source).source.trim() === liveInboxMarker) return renderNote(source, path);
+export function renderVariable(source, path, block = false, sized = false, tasks) {
+    if (block || noteAppearance(source).source.trim() === liveInboxMarker) return renderNote(source, path, tasks?.enabled, tasks?.prefix);
     const visible = withoutLineComments(source).text;
     if (sized) {
         const media = standaloneMedia(visible.trim());

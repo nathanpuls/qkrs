@@ -76,3 +76,43 @@ test('grid fits compact HTML and tall images and keeps nested labels and dark st
         }
     }
 });
+
+test('the owner can check a tile task without changing the grid or reloading a neighboring widget', async ({page, request, context}) => {
+    const host = '/grid-task-fixture';
+    const checklist = host + '/checklist';
+    const widget = host + '/widget';
+    const config = 'http://127.0.0.1:9000/qkrsConfig.json?ns=demo-qkrs-default-rtdb';
+    const owner = 'owner@example.test';
+    expect((await request.put(config, {headers,data:{ownerEmail:owner,ownerAccess:true}})).ok()).toBeTruthy();
+    const hostSource = '@grid\n=' + checklist.slice(1) + '\n=' + widget.slice(1) + '\n=' + checklist.slice(1);
+    for (const [path, content] of [[host,hostSource], [checklist,'- [ ] First task\n- [x] Second task'],
+        [widget,'<!doctype html><p id="clock">Clock ready</p>']]) {
+        expect((await request.put(db(path), { headers, data: { path, content, updatedAt: Date.now() } })).ok()).toBeTruthy();
+    }
+    await page.goto(host);
+    const tiles = page.getByRole('region', {name:'Page grid'}).getByRole('article');
+    const checkbox = tiles.first().getByRole('checkbox').first();
+    await expect(checkbox).toBeDisabled();
+    await page.evaluate(async email => {
+        const {signInForTest} = await import('/src/lib/test/emulator-browser.js');
+        await signInForTest(email);
+    }, owner);
+    await expect(checkbox).toBeEnabled();
+    const frame = tiles.nth(1).locator('iframe');
+    await expect(frame.contentFrame().locator('#clock')).toBeVisible();
+    const before = await frame.getAttribute('srcdoc');
+    expect(await checkbox.getAttribute('id')).not.toBe(await tiles.last().getByRole('checkbox').first().getAttribute('id'));
+    await checkbox.click();
+    await expect(checkbox).toBeChecked();
+    await expect(tiles.last().getByRole('checkbox').first()).toBeChecked();
+    const saved = await request.get(db(checklist), {headers});
+    expect((await saved.json()).content).toBe('- [x] First task\n- [x] Second task');
+    expect((await (await request.get(db(host), {headers})).json()).content).toBe(hostSource);
+    await expect(frame).toHaveAttribute('srcdoc', before);
+    await page.reload();
+    await expect(checkbox).toBeChecked();
+    const guest = await context.browser().newPage();
+    await guest.goto('http://127.0.0.1:5173' + host);
+    await expect(guest.getByRole('checkbox').first()).toBeDisabled();
+    await guest.close();
+});

@@ -10,7 +10,7 @@
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
-    import { setupVariables } from '$lib/variables.js';
+    import { gridTaskSource, setupVariables } from '$lib/variables.js';
     import { rowsFor, reorder } from '$lib/reorder.js';
     import { tokenContainsPoint, tokenPosition, sourceLinePositions } from '$lib/textarea-position.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
@@ -580,19 +580,20 @@
         if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) checkCompletion();
     }
 
-    function renderViewer(node, markup) {
+    function renderViewer(node, initial) {
         let previousMarkup;
+        let previousOwner;
         let cleanup = () => {};
         function fitTileDocument(frame, height) {
             const content = frame.parentElement?.parentElement;
             if (!content?.matches('.page-grid-content') || !height || !content.clientHeight) return;
             const available = content.clientHeight;
-            const scale = Math.min(1, available / height);
-            // Slightly shrink compact dashboards; genuinely tall documents
-            // stay readable at normal scale and scroll inside the tile.
+            // Shrink compact widgets. Long documents are previews only;
+            // use the tile title to open the rest at its original size.
             const compact = height <= 340;
-            frame.style.setProperty('--grid-frame-height', (compact ? height : available) + 'px');
-            frame.style.setProperty('--grid-frame-scale', compact ? scale : 1);
+            const frameHeight = compact ? height + 3 : available;
+            frame.style.setProperty('--grid-frame-height', frameHeight + 'px');
+            frame.style.setProperty('--grid-frame-scale', Math.min(1, available / frameHeight));
         }
         const gridObserver = new ResizeObserver(entries => {
             for (const { target } of entries) {
@@ -613,9 +614,10 @@
         }
         const imageObserver = path === '/' ? new MutationObserver(fitSingleImage) : null;
         imageObserver?.observe(node, { childList: true, subtree: true });
-        function update(markup) {
-            const patchOnly = patchTaskList(node, previousMarkup, markup);
+        function update({ markup, canToggleGridTasks }) {
+            const patchOnly = previousOwner === canToggleGridTasks && patchTaskList(node, previousMarkup, markup);
             previousMarkup = markup;
+            previousOwner = canToggleGridTasks;
             if (patchOnly) return;
             cleanup();
             node.innerHTML = markup;
@@ -631,7 +633,7 @@
                 syncedSettled = true;
             };
             const stopVariables = setupVariables(node, directInbox ? value => resolveDocument(value, true) : undefined,
-                variablePage ? resolveDocument : undefined);
+                variablePage ? resolveDocument : undefined, canToggleGridTasks);
             if (imageObserver) fitSingleImage();
             cleanup = () => {
                 gridObserver.disconnect();
@@ -666,7 +668,7 @@
         }
         window.addEventListener('message', resizeNoteSnippet);
         node.addEventListener('play', pauseOtherTracks, true);
-        update(markup);
+        update(initial);
         return { update, destroy: () => {
             window.removeEventListener('message', resizeNoteSnippet);
             node.removeEventListener('play', pauseOtherTracks, true);
@@ -708,12 +710,37 @@
         viewNotice = '';
     }
 
+    const gridTaskWrites = new Set();
+    async function saveGridTask(input, target, checked) {
+        if (gridTaskWrites.has(target.path)) return;
+        const next = toggleMarkdownTask(target.content, Number(input.dataset.taskLine), checked);
+        if (next === target.content) return;
+        gridTaskWrites.add(target.path);
+        input.disabled = true;
+        viewNotice = '';
+        try {
+            await saveNote(target.path, next, target.content);
+        } catch (error) {
+            if (active) viewNotice = error?.code === 'DRAFT_CONFLICT'
+                ? 'The checklist changed. Try again.' : 'Could not save the checklist.';
+        } finally {
+            gridTaskWrites.delete(target.path);
+            input.disabled = false;
+        }
+    }
+
     function viewTaskChange(event) {
         const input = event.target;
         if (!(input instanceof HTMLInputElement) || !input.matches('input.task-checkbox')) return;
         const checked = input.checked;
         input.checked = !checked;
         if (!owner || !loaded || !editablePath || editing || dirty || saving) return;
+        const target = gridTaskSource(input);
+        if (target) {
+            void saveGridTask(input, target, checked);
+            return;
+        }
+        if (input.closest('.note-variable, .variable-popover')) return;
         const next = toggleMarkdownTask(content, Number(input.dataset.taskLine), checked);
         if (next !== content) saveFromView(next, false, true);
     }
@@ -1083,7 +1110,7 @@
     {/if}
     {#if (!editing || preserveViewer) && (inheritedView || !htmlPage)}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" bind:this={noteViewer} class="note-view" hidden={editing || htmlPage} style:--leading-lines={leadingLines} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
+        <div id="staticContentViewer" bind:this={noteViewer} class="note-view" hidden={editing || htmlPage} style:--leading-lines={leadingLines} use:renderViewer={{ markup: rendered, canToggleGridTasks: owner }} on:click={viewClick} on:change={viewTaskChange}></div>
     {/if}
 
     {#if owner && preview}
@@ -1240,10 +1267,7 @@
     .note-view :global(.page-grid-content) {
         min-width: 0;
         min-height: 0;
-        overflow: auto;
-        overscroll-behavior: contain;
-        scrollbar-width: thin;
-        scrollbar-color: var(--quiet-scroll-thumb) transparent;
+        overflow: clip;
         overflow-wrap: anywhere;
     }
     .note-view :global(.page-grid-content > .note-variable:has(> :is(iframe.embedded-note-html, img):only-child)) {
