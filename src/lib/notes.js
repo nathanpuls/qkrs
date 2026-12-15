@@ -1,8 +1,8 @@
 // Page directives are allowed in groups at either end, outside fenced code.
-const directive = /^ {0,3}@(dark|bare)[ \t]*$/;
+const directive = /^ {0,3}@(dark|hide-breadcrumbs)[ \t]*$/;
 export function noteAppearance(source) {
-    const result = { dark: false, bare: false, source, directiveLines: [] };
-    if (!/^ {0,3}@(dark|bare)[ \t]*$/m.test(source)) return result;
+    const result = { dark: false, hideBreadcrumbs: false, source, directiveLines: [] };
+    if (!/^ {0,3}@(dark|hide-breadcrumbs)[ \t]*$/m.test(source)) return result;
     const lines = source.split(/\r\n|\n|\r/);
     const picked = new Set();
     const first = lines.findIndex(line => line.trim());
@@ -29,7 +29,7 @@ export function noteAppearance(source) {
     }
     if (!picked.size) return result;
     result.directiveLines = [...picked].sort((a, b) => a - b);
-    for (const i of picked) result[directive.exec(lines[i])[1]] = true;
+    for (const i of picked) result[directive.exec(lines[i])[1] === 'dark' ? 'dark' : 'hideBreadcrumbs'] = true;
     result.source = lines.filter((_, i) => !picked.has(i)).join('\n');
     return result;
 }

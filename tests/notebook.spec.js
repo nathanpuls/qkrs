@@ -1406,7 +1406,7 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
 });
 
 test('synced full HTML fills the page, blocks cell scripts, and preserves its editable marker', async ({ page, request }) => {
-    expect((await request.put(dbUrl('notes/trigger-html-demo'), { headers, data: { content: '@bare\n@trigger-inbox' } })).ok()).toBeTruthy();
+    expect((await request.put(dbUrl('notes/trigger-html-demo'), { headers, data: { content: '@hide-breadcrumbs\n@trigger-inbox' } })).ok()).toBeTruthy();
     const cell = '<!doctype html><h1>Sheet document</h1><script>document.body.dataset.cellRan = "yes"</script>';
     let release;
     const responseGate = new Promise(resolve => { release = resolve; });
@@ -1433,7 +1433,7 @@ test('synced full HTML fills the page, blocks cell scripts, and preserves its ed
     await expect(iframe).toHaveAttribute('srcdoc', /nonce=/);
     await frame.getByRole('heading', { name: 'Sheet document' }).click();
     await page.keyboard.press('e');
-    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue('@bare\n@trigger-inbox');
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue('@hide-breadcrumbs\n@trigger-inbox');
 });
 
 test('standalone HTML home keeps editing controls and opens links in the same tab', async ({ page, request, context }) => {
@@ -2043,7 +2043,7 @@ test('a dark note themes the page, toolbar, breadcrumbs and search but not other
     await expect(source).toHaveCSS('color', 'rgb(255, 255, 255)');
 });
 
-test('Hide breadcrumbs autocomplete inserts @bare and keeps HTML editable', async ({ page, request }) => {
+test('Hide breadcrumbs autocomplete inserts @hide-breadcrumbs and keeps HTML editable', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/bare-menu'), { headers, data: { content: fullHtml } })).ok()).toBeTruthy();
     await page.goto('/flat');
     await signIn(page, OWNER_EMAIL);
@@ -2060,7 +2060,7 @@ test('Hide breadcrumbs autocomplete inserts @bare and keeps HTML editable', asyn
     await src.pressSequentially('@h');
     await expect(page.getByRole('button', { name: 'Hide breadcrumbs', exact: true })).toBeVisible();
     await src.press('Enter');
-    await expect(src).toHaveValue('@bare\n' + fullHtml);
+    await expect(src).toHaveValue('@hide-breadcrumbs\n' + fullHtml);
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(frame.getByRole('heading', { name: 'HTML note' })).toBeVisible();
     await expect(page.locator('.page-heading')).toHaveCount(0);
