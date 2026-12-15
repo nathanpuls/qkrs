@@ -1,4 +1,4 @@
-import { isolatedDocument, standaloneHtml } from './render-note.js';
+import { isolatedDocument, noteImageMarkup, standaloneHtml, standaloneMedia } from './render-note.js';
 import { inboxHtml } from './note-html.js';
 
 const inboxSources = new WeakMap();
@@ -28,6 +28,11 @@ export function embeddedDocument(source, { scriptless = false, clipped = false }
     return frame;
 }
 
+export function renderInboxFragment(content) {
+    const media = standaloneMedia(content.trim());
+    return media?.kind === 'image' ? noteImageMarkup(media.src) : inboxHtml(content);
+}
+
 export function bindLiveInboxes(root, onReady, { renderFull = true } = {}) {
     const targets = [...root.querySelectorAll('[data-trigger-inbox]')];
     if (!targets.length) return () => {};
@@ -45,7 +50,7 @@ export function bindLiveInboxes(root, onReady, { renderFull = true } = {}) {
             if (last === content || controller.signal.aborted) return;
             last = content;
             const full = standaloneHtml(content);
-            const html = full ? null : inboxHtml(content);
+            const html = full ? null : renderInboxFragment(content);
             for (const node of targets) {
                 inboxSources.set(node, content);
                 node.style.whiteSpace = html === null && !full ? 'pre-wrap' : 'normal';
