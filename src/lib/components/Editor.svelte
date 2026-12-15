@@ -1,6 +1,7 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
     import { goto } from '$app/navigation';
+    import { expandMagic, magicRulesPath, readMagicRules } from '$lib/app-magic.js';
     import { ArrowUpRight } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
     import { patchTaskList } from '$lib/view-tasks.js';
@@ -53,6 +54,9 @@
     let drag = null;
     let recovery = null;
     let editingBase = null;
+    let magicRules;
+    let stopMagicRules;
+    $: syncMagicRules(active && owner && editing && path !== magicRulesPath && appearance.magic);
     let writtenDraft = null;
     let reviewDraft = false;
     let saveConflict = false;
@@ -151,6 +155,7 @@
         viewport?.addEventListener('scroll', scheduleMenu);
         return () => {
             active = false;
+            syncMagicRules(false);
             stop();
             viewport?.removeEventListener('resize', editorViewportResize);
             viewport?.removeEventListener('scroll', scheduleMenu);
@@ -522,9 +527,31 @@
         selected = 0;
     }
 
+    function syncMagicRules(enabled) {
+        if (enabled && !stopMagicRules) {
+            stopMagicRules = listenToNote(magicRulesPath, source => { magicRules = readMagicRules(source); },
+                () => { magicRules = undefined; });
+        } else if (!enabled && stopMagicRules) {
+            stopMagicRules();
+            stopMagicRules = undefined;
+            magicRules = undefined;
+        }
+    }
+
     function onInput(event, replay = false) {
         if (event) content = event.currentTarget.value;
         if (!replay) timeline.record(content, editor.selectionStart, event ? beforeEdit : null);
+        if (event && !event.isComposing && (event.inputType === 'insertLineBreak' ||
+            (event.inputType === 'insertText' && /^[\s.,!?;:]$/.test(event.data ?? ''))) &&
+            editor.selectionStart === editor.selectionEnd && !standaloneHtml(content)) {
+            const expanded = expandMagic(content, editor.selectionStart, magicRules);
+            if (expanded) {
+                timeline.endGroup();
+                editor.value = content = expanded.text;
+                editor.setSelectionRange(expanded.caret, expanded.caret);
+                timeline.record(content, expanded.caret);
+            }
+        }
         beforeEdit = null;
         dirty = true;
         problem = '';
