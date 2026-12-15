@@ -1341,12 +1341,13 @@
         min-width: 0; min-height: 0;
         overflow: clip;
         overflow-wrap: anywhere;
-        font-size: clamp(.95rem, 4.8cqw, 1.72rem);
+        font-size: clamp(.85rem, 4.3cqw, 1.55rem);
         line-height: 1.22;
     }
     .note-view :global(.page-grid-content :is(a, input, label, button, summary, audio, iframe[data-grid-document])) {
         pointer-events: auto;
     }
+    .note-view :global(.page-grid-content iframe[data-grid-document]) { cursor: pointer; }
     .note-view :global(.page-grid-content iframe:not([data-grid-document])) { pointer-events: none; }
     .note-view :global(.page-grid-content :is(h1, h2, h3)) { font-size: 1.12em; margin: 0 0 .3em; }
     .note-view :global(.page-grid-content :is(p, ul, ol)) { margin-block: .2em; }
