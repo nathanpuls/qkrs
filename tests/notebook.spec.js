@@ -1262,6 +1262,34 @@ test('the invisible gutter still moves a line without showing action icons', asy
     await expect(editor).toHaveValue('Second line\nThird line\nFirst line');
 });
 
+test('Delete beside a line removes that line, while text keeps normal editing keys', async ({page}) => {
+    await page.goto('/gutter-delete');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button',{name:'Edit',exact:true}).click();
+    const editor = page.getByRole('textbox',{name:'Page source'});
+    const source = 'First line\n\nMiddle line\nLast line';
+    await editor.fill(source);
+    const gutter = await page.locator('.edit-gutter').boundingBox();
+    const height = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+    const x = gutter.x + gutter.width / 2, firstY = gutter.y + 10;
+    await page.mouse.move(x, firstY + height);
+    await editor.press('Backspace');
+    await expect(editor).toHaveValue(source);
+    await page.mouse.move(x, firstY + 2 * height);
+    await editor.press('Backspace');
+    await expect(editor).toHaveValue('First line\n\nLast line');
+    await editor.press('Meta+z');
+    await expect(editor).toHaveValue(source);
+    await page.mouse.move(x, firstY + 3 * height);
+    await editor.press('Delete');
+    await expect(editor).toHaveValue('First line\n\nMiddle line');
+    const field = await editor.boundingBox();
+    await page.mouse.move(field.x + 90, firstY);
+    await editor.evaluate(el => el.setSelectionRange(el.value.length, el.value.length));
+    await editor.press('Backspace');
+    await expect(editor).toHaveValue('First line\n\nMiddle lin');
+});
+
 test('touch needs a long press in the gutter before it can move a line', async ({ browser, browserName }) => {
     test.skip(browserName !== 'chromium', 'Native touch injection uses Chromium CDP');
     const context = await browser.newContext({ hasTouch:true, isMobile:true, viewport:{width:390,height:800}, baseURL:'http://127.0.0.1:5173' });

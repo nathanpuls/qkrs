@@ -532,6 +532,7 @@
     }
 
     async function closeEditor() {
+        clearGutterPointer();
         if (uploading) return;
         if (editor) lastSelection = { content, start: editor.selectionStart, end: editor.selectionEnd, direction: editor.selectionDirection };
         completion = null;
@@ -583,6 +584,8 @@
     function editorKey(event) {
         const key = event.key;
         if (event.isComposing) return;
+        if ((key === 'Backspace' || key === 'Delete') && !event.altKey && !event.ctrlKey &&
+            !event.metaKey && !event.shiftKey && deleteFromGutter(event)) return;
         if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ['ArrowUp', 'ArrowDown'].includes(key)) {
             event.preventDefault();
             applyChange(reorder(content, editor.selectionStart, editor.selectionEnd, key === 'ArrowUp' ? -1 : 1));
@@ -807,6 +810,7 @@
     let lastSelection;
     let markers = [];
     let linePress = null;
+    let gutterPoint = null;
     let uploading = false;
 
     function positionMarkers() {
@@ -819,7 +823,32 @@
 
     const markerAt = y => markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3);
 
+    function rememberGutterPointer(event) {
+        if (event.pointerType === 'mouse') gutterPoint = { x: event.clientX, y: event.clientY };
+    }
+
+    function clearGutterPointer() {
+        gutterPoint = null;
+    }
+
+    function deleteFromGutter(event) {
+        if (!gutterPoint || linePress || !editor || searchOpen || recovery || saveConflict) return false;
+        const { x, y } = gutterPoint;
+        const hit = document.elementFromPoint(x, y);
+        if (hit?.parentElement !== editor.parentElement || !hit.matches('.edit-gutter:hover')) return false;
+        event.preventDefault();
+        if (event.repeat) return true;
+        const row = markerAt(y + window.scrollY);
+        if (!row || editor.value !== content || content.slice(row.start, row.start + row.value.length) !== row.value) return true;
+        const end = row.start + row.value.length;
+        const start = end === content.length && row.start > 0 ? row.start - 1 : row.start;
+        const after = end < content.length ? end + 1 : end;
+        applyChange({ text: content.slice(0, start) + content.slice(after), start, end: start });
+        return true;
+    }
+
     function trackPointer(event) {
+        rememberGutterPointer(event);
         if (!linePress || event.pointerId !== linePress.id) return;
         if (!drag) {
             if (Math.hypot(event.clientX - linePress.x, event.clientY - linePress.y) > 8) cancelDrag();
@@ -1094,6 +1123,7 @@
                     style:top={(markers[0].top - 3) + 'px'}
                     style:height={(markers.at(-1).top + markers.at(-1).height - markers[0].top) + 'px'}
                     on:pointerdown={startDrag} on:pointermove={trackPointer} on:pointerup={finishDrag}
+                    on:pointerenter={rememberGutterPointer} on:pointerleave={clearGutterPointer}
                     on:pointercancel={cancelDrag} on:lostpointercapture={cancelDrag} on:contextmenu|preventDefault></div>
             {/if}
             {#if drag && drag.to !== drag.from}
