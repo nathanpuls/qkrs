@@ -275,3 +275,24 @@ test('grid-only notes fit the viewport and mixed tiles keep their text at the to
         expect(taskSize).toBeLessThan(bodySize);
     }
 });
+
+test('a grid hover preview is wide enough to read actual tile contents', async ({page,request}) => {
+    const host = '/links-grid-preview', target = '/preview-grid', card = '/preview-grid/card';
+    for (const [path,content] of [[host,'- +preview-grid'],[target,'@grid\n=preview-grid/card\n=preview-grid/card\n=preview-grid/card'],
+        [card,'A little room for ideas']]) {
+        expect((await request.put(db(path),{headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    await page.setViewportSize({width:1024,height:800});
+    await page.goto(host);
+    const link=page.getByRole('link',{name:'Preview grid',exact:true});
+    await link.hover();
+    const preview=page.getByRole('region',{name:'Preview grid',exact:true});
+    await expect(preview).toBeVisible();
+    expect((await preview.boundingBox()).width).toBeGreaterThan(380);
+    const first=preview.getByRole('article').first();
+    const text=first.getByText('A little room for ideas');
+    await expect(text).toBeVisible();
+    expect(await text.evaluate(el=>el.getBoundingClientRect().bottom <= el.closest('.page-grid-content').getBoundingClientRect().bottom)).toBe(true);
+    await link.click();
+    await expect(page).toHaveURL(target);
+});

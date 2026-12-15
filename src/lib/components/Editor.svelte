@@ -1424,6 +1424,14 @@
         font: inherit; color: var(--black); background: var(--bg);
         padding: 0; border: 0; border-radius: 10px; box-shadow: 0 3px 12px #0003;
     }
+    .note-view :global(.variable-popover:has(.variable-popover-body > .page-grid)) {
+        width: min(28rem, calc(100vw - 24px));
+    }
+    .note-view :global(.variable-popover-body > .page-grid) { gap: 6px; margin-block: 0; }
+    .note-view :global(.variable-popover-body > .page-grid > .page-grid-tile) { padding: 6px; }
+    .note-view :global(.variable-popover-body > .page-grid .page-grid-content) {
+        font-size: clamp(.72rem, 3.25cqw, .91rem);
+    }
     .note-view :global(.variable-popover[data-preview-dark]) {
         color-scheme: dark;
         --bg: #000; --black: #fff; --primary: #fff; --underline: #fff;
