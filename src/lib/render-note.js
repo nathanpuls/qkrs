@@ -1,4 +1,3 @@
-import { liveInboxMarker, liveInboxMarkup } from './live-inbox.js';
 import { attachmentId, attachmentPath } from './attachment.js';
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
@@ -325,7 +324,6 @@ function withoutLineComments(source) {
 }
 
 export function renderNote(source, path, canToggleTasks = false) {
-    if (noteAppearance(source).source.trim() === liveInboxMarker) return liveInboxMarkup;
     const { text, sourceLines } = withoutLineComments(source);
     return markdown.render(text, { path, canToggleTasks, sourceLines });
 }
@@ -387,7 +385,7 @@ markdown.renderer.rules.note_variable_block = (tokens, index) => {
 };
 
 export function renderVariable(source, path, block = false, sized = false) {
-    if (block || noteAppearance(source).source.trim() === liveInboxMarker) return renderNote(source, path);
+    if (block) return renderNote(source, path);
     const visible = withoutLineComments(source).text;
     if (sized) {
         const media = standaloneMedia(visible.trim());
