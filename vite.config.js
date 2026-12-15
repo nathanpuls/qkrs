@@ -1,6 +1,8 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
+process.env.QKRS_TRIGGER_INBOX_SHEET ??= '';
+
 export default defineConfig(({ command }) => ({
 	plugins: [
 		sveltekit(),
