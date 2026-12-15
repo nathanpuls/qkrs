@@ -41,7 +41,7 @@ test('tooltip copies the current live cell, with a thin scrollbar and adjacent a
     await expect(preview).toBeHidden();
 });
 
-test('the preview corner stays open and C and O act on the preview', async ({ page, request, context }) => {
+test('the preview corner stays open and C, O, and Right Arrow act on the preview', async ({ page, request, context }) => {
     const note = '$$tooltip-keys-source';
     const source = '**A preview, not the current page**';
     expect((await request.put(db('tooltip-keys-page'), { headers, data: { content: note } })).ok()).toBeTruthy();
@@ -59,6 +59,13 @@ test('the preview corner stays open and C and O act on the preview', async ({ pa
     await expect(preview.getByRole('button', { name: 'Copied' })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(source);
     await page.keyboard.press('o');
+    await expect(page).toHaveURL('/tooltip-keys-source');
+    expect(context.pages()).toHaveLength(1);
+    await page.goBack();
+    await expect(page).toHaveURL('/tooltip-keys-page');
+    await page.getByRole('button', { name: 'Tooltip keys source' }).hover();
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL('/tooltip-keys-source');
     expect(context.pages()).toHaveLength(1);
     await page.goBack();
