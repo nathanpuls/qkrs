@@ -51,6 +51,7 @@
 }
 
 :root {
+  --notebook-font: 'Manrope Variable', sans-serif;
   --duckcolor: #FFB347;
   --duck: var(--black);
   --bg: var(--white);
@@ -70,6 +71,10 @@
   --bottom-bar: var(--white);
   --underline: var(--black);
 
+}
+
+:root[data-qk-font="system"] {
+  --notebook-font: system-ui, sans-serif;
 }
 
 :root:has(#editorWrapper.dark-note) {
@@ -146,7 +151,7 @@ body {
   padding: 0;
   min-height: 100dvh;
   box-sizing: border-box;
-  font-family: 'Manrope Variable', sans-serif;
+  font-family: var(--notebook-font);
   background: var(--bg);
   color: var(--black);
 
@@ -203,7 +208,7 @@ body {
 }
 
 #topSearchInput {
-  font-family: 'Manrope Variable', sans-serif;
+  font-family: var(--notebook-font);
   font-size: var(--font-size);
 
   /* FIXED: Remove all internal padding and margin */
@@ -257,7 +262,7 @@ body {
   height: auto;
   /* allow the page to scroll rather than internal panels */
   min-height: calc(100vh - 180px);
-  font-family: 'Manrope Variable', sans-serif;
+  font-family: var(--notebook-font);
   font-size: var(--font-size);
   /* same as editor */
   line-height: 1.5;
@@ -403,7 +408,7 @@ a {
   width: 90%;
   margin: 40px auto;
   text-align: center;
-  font-family: 'Manrope Variable', sans-serif;
+  font-family: var(--notebook-font);
   min-height: calc(100vh - 160px);
   display: flex;
   flex-direction: column;
@@ -460,7 +465,7 @@ a {
 }
 
 #tagSearchInput {
-  font-family: 'Manrope Variable', sans-serif;
+  font-family: var(--notebook-font);
   font-size: var(--font-size);
   padding: 0;
   margin: 0;
@@ -553,7 +558,7 @@ a {
   padding: 15px;
   margin: 10px 0;
   font-size: 18px;
-  font-family: 'Manrope Variable', sans-serif;
+  font-family: var(--notebook-font);
   border: 1px solid var(--light-gray);
   border-radius: 8px;
   background: var(--bg);
@@ -591,7 +596,7 @@ a {
   width: 100%;
   padding: 12px 15px;
   font-size: 16px;
-  font-family: 'Manrope Variable', sans-serif;
+  font-family: var(--notebook-font);
   border: none;
   border-radius: 8px;
   background: #f2f2f2;
@@ -659,7 +664,7 @@ a:focus {
     width: 100%;                 
     padding: 12px 15px;
     font-size: 16px;
-    font-family: 'Manrope Variable', sans-serif;
+    font-family: var(--notebook-font);
     border: none;
     border-radius: 8px;
     background: #f2f2f2;
@@ -729,7 +734,7 @@ a:focus {
 }
 
 #templateSearchContainer input {
-  font-family: 'Manrope Variable', sans-serif;
+  font-family: var(--notebook-font);
   font-size: var(--font-size);
   padding: 0;
   margin: 0;

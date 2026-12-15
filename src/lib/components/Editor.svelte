@@ -6,7 +6,7 @@
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
+    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageCommands, pageHref, pageReferences, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
@@ -275,10 +275,7 @@
         const query = match.token.toLowerCase();
         if (query.startsWith('@')) {
             const word = query.slice(1);
-            return [
-                { key: 'command:hide-breadcrumbs', label: 'Hide breadcrumbs', insertion: '@hide-breadcrumbs', terms: ['hide-breadcrumbs'] },
-                { key: 'command:dark', label: 'Dark mode', insertion: '@dark', terms: ['dark mode'] },
-            ].filter(choice => choice.terms.some(term => term.startsWith(word)));
+            return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)));
         }
         if (query.startsWith('$')) {
             const popover = query.startsWith('$$');

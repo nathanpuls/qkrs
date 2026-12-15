@@ -26,11 +26,11 @@
         if (kind === 'pages') return pages;
         const values = new Set();
         for (const { content } of pages) {
-            for (const value of noteReferences(content)[kind === 'hashtags' ? 'tags' : 'variables']) values.add(value);
+            for (const value of noteReferences(content)[kind === 'hashtags' ? 'tags' : kind === 'tooltips' ? 'tooltips' : 'variables']) values.add(value);
         }
         const paths = new Set(pages.map(page => page.path));
         return sort(values).map(name => ({
-            name: kind === 'hashtags' ? '#' + name : '$' + name,
+            name: kind === 'hashtags' ? '#' + name : kind === 'tooltips' ? '$$' + name : '$' + name,
             path: kind === 'hashtags' ? '/x/hashtag/' + name : paths.has('/' + name) ? '/' + name : null
         }));
     }
@@ -39,6 +39,7 @@
 <main id="editorWrapper" data-note-loading={!publicView && !ready ? '' : undefined}>
     <Breadcrumbs {path} {label} />
     <div class="index-content">
+        {#if kind === 'tooltips'}<p>Use <code>$$page</code> to preview a page on hover. Press → or O to open it, or C to copy its source.</p>{/if}
         {#if read}
             {#await read}
                 <p data-note-loading>Loading…</p>
@@ -69,4 +70,5 @@
 
 <style>
     .index-content { font-size: var(--font-size); line-height: 1.5; }
+    .index-content code { font: inherit; background: var(--inline-code-bg); padding: .05em .3em; border-radius: 4px; }
 </style>

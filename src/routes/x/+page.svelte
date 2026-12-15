@@ -10,6 +10,10 @@
         <li><a href="/x/pages">Pages</a></li>
         <li><a href="/x/variables">Variables</a></li>
         <li><a href="/x/hashtags">Hashtags</a></li>
+        <li><a href="/x/commands">Commands</a></li>
+        <li><a href="/x/tooltips">Tooltips</a></li>
+        <li><a href="/x/shortcuts">Keyboard shortcuts</a></li>
+        <li><a href="/x/settings">Settings</a></li>
     </ul>
 </main>
 

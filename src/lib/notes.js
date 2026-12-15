@@ -1,3 +1,10 @@
+export const pageCommands = [
+    { key: 'command:hide-breadcrumbs', label: 'Hide breadcrumbs', insertion: '@hide-breadcrumbs',
+        terms: ['hide-breadcrumbs'], description: 'Hide the breadcrumbs on this page.' },
+    { key: 'command:dark', label: 'Dark mode', insertion: '@dark',
+        terms: ['dark mode'], description: 'Use a black background and white text on this page.' }
+];
+
 // Page directives are allowed in groups at either end, outside fenced code.
 const directive = /^ {0,3}@(dark|hide-breadcrumbs)[ \t]*$/;
 export function noteAppearance(source) {
@@ -37,10 +44,10 @@ export function noteAppearance(source) {
 export const MAX_NOTE_SIZE = 500_000;
 export const isAppPath = path => /^\/x(?:\/|$)/i.test(path);
 const appPages = new Set(['/x', '/x/about', '/x/shortcuts', '/x/home', '/x/pages', '/x/hashtags',
-    '/x/variables', '/x/mcp', '/x/approve', '/x/connections', '/x/oauth/authorize']);
+    '/x/variables', '/x/tooltips', '/x/commands', '/x/settings', '/x/mcp', '/x/approve', '/x/connections', '/x/oauth/authorize']);
 
 export function isVirtualAppPage(path) {
-    return ['/x/pages', '/x/hashtags', '/x/variables'].includes(path) ||
+    return ['/x/pages', '/x/hashtags', '/x/variables', '/x/tooltips'].includes(path) ||
         /^\/x\/hashtag(?:\/[^/]+)?$/.test(path);
 }
 
