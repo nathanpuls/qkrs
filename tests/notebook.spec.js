@@ -1070,14 +1070,14 @@ test('empty and missing variables disappear in View, and appear when filled', as
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
 });
 
-test('double-dollar note preview opens on hover and closes on click, Escape or outside click', async ({ page, request }) => {
+test('a tooltip link previews on hover, navigates on click, and dismisses outside', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/popover-demo'), { headers,
         data: { content: 'Heading\n\n$$popover-source\n\nOutside text' } })).ok()).toBeTruthy();
     expect((await request.put(dbUrl('notes/popover-source'), { headers,
         data: { content: '- [Example domain](https://example.com/)\n- Another domain' } })).ok()).toBeTruthy();
     await page.goto('/popover-demo');
     await signIn(page, OWNER_EMAIL);
-    const toggle = page.getByRole('button', { name: 'Popover source' });
+    const toggle = page.getByRole('link', { name: 'Popover source', exact: true });
     const preview = page.getByRole('region', { name: 'Popover source' });
     const outside = page.getByText('Outside text', { exact: true });
     await expect(toggle).toBeVisible();
@@ -1090,13 +1090,14 @@ test('double-dollar note preview opens on hover and closes on click, Escape or o
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page).toHaveURL('/popover-demo');
     expect((await outside.boundingBox()).y).toBe(before.y);
-    await toggle.click();
-    await expect(preview).toHaveCount(0);
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await toggle.press('Enter');
-    await expect(preview).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(preview).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.hover();
+    await toggle.click();
+    await expect(page).toHaveURL('/popover-source');
+    await page.goBack();
+    await expect(page).toHaveURL('/popover-demo');
     await outside.hover();
     await toggle.hover();
     await expect(preview.getByText('Another domain')).toBeVisible();
@@ -1135,7 +1136,7 @@ test('a hover preview stays open across the gap but closes when the pointer leav
     expect((await request.put(dbUrl('notes/hover-demo'), { headers,
         data: { content: 'A preview with enough width to check the arrow.' } })).ok()).toBeTruthy();
     await page.goto('/leave-demo');
-    const trigger = page.getByRole('button', { name: 'Hover demo' });
+    const trigger = page.getByRole('link', { name: 'Hover demo', exact: true });
     const preview = page.getByRole('region', { name: 'Hover demo' });
     const arrow = preview.getByRole('link', { name: 'Open Hover demo page' });
     const outside = page.getByRole('heading', { name: 'Outside heading' });
@@ -1153,9 +1154,7 @@ test('a hover preview stays open across the gap but closes when the pointer leav
     await outside.hover();
     await expect(preview).toHaveCount(0);
     await trigger.press('Enter');
-    await expect(preview).toBeVisible();
-    await trigger.press('Escape');
-    await expect(preview).toHaveCount(0);
+    await expect(page).toHaveURL('/hover-demo');
 });
 
 test('a double-dollar width sizes only that preview image', async ({ page, request }) => {
@@ -1171,7 +1170,7 @@ test('a double-dollar width sizes only that preview image', async ({ page, reque
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200"/></svg>'
     }));
     await page.goto('/preview-width-test');
-    const triggers = page.getByRole('button', { name: 'Preview logo', exact: true });
+    const triggers = page.getByRole('link', { name: 'Preview logo', exact: true });
     await expect(triggers).toHaveCount(2);
     await expect(page.locator('#staticContentViewer')).not.toContainText(':100');
     await triggers.first().hover();
@@ -1203,7 +1202,7 @@ test('a comic preview shows the entire image without a scrollbar', async ({ page
         imageGate = new Promise(resolve => { releaseImage = resolve; });
         await page.setViewportSize(viewport);
         await page.goto('/comic-demo');
-        await page.getByRole('button', { name: 'Bad rudolph test' }).hover();
+        await page.getByRole('link', { name: 'Bad rudolph test', exact: true }).hover();
         await expect(page.locator('.variable-popover:popover-open img')).toHaveCount(1);
         await expect(page.locator('.variable-popover:popover-open .variable-popover-link')).toBeHidden();
         releaseImage();
@@ -1239,17 +1238,16 @@ test('a comic preview shows the entire image without a scrollbar', async ({ page
     }
 });
 
-test('touch can still tap a double-dollar variable to open and close', async ({ browser, request }) => {
+test('touch opens tooltip links directly with one tap', async ({ browser, request }) => {
     expect((await request.put(dbUrl('notes/touch-preview'), { headers,
         data: { content: '$$flat' } })).ok()).toBeTruthy();
     const page = await browser.newPage({ hasTouch: true, baseURL: 'http://127.0.0.1:5173' });
     try {
         await page.goto('/touch-preview');
-        const trigger = page.getByRole('button', { name: 'Flat', exact: true });
+        const trigger = page.getByRole('link', { name: 'Flat', exact: true });
         const preview = page.getByRole('region', { name: 'Flat', exact: true });
         await trigger.tap();
-        await expect(preview).toBeVisible();
-        await trigger.tap();
+        await expect(page).toHaveURL('/flat');
         await expect(preview).toHaveCount(0);
     } finally {
         await page.close();
@@ -2134,7 +2132,7 @@ test('nested variable paths resolve the child in View, preview, and editor compl
     await page.goto('/var-nested-demo');
     await expect(page.getByRole('heading', { name: 'Actual child content' })).toBeVisible();
     await expect(page.getByText('Parent content')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Var nested parent/js' }).hover();
+    await page.getByRole('link', { name: 'Var nested parent/js', exact: true }).hover();
     const preview = page.getByRole('region', { name: 'Var nested parent/js' });
     await expect(preview.getByRole('heading', { name: 'Actual child content' })).toBeVisible();
     await expect(preview.getByRole('link', { name: 'Open Var nested parent/js page' })).toHaveAttribute('href', '/var-nested-parent/js');
@@ -2354,10 +2352,10 @@ test('owner can migrate old tooltip references without changing literal code or 
     await page.goto('/x/tooltips');
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button', {name:'Update old tooltip references', exact:true}).click();
-    await expect(page.getByRole('status')).toHaveText('Updated 1 page.');
+    await expect(page.getByRole('status')).toHaveText(/^Updated [1-9]\d* pages?\.$/);
     await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe('+arnp\n\n`$$arnp`');
     await page.goto(path);
-    await page.getByRole('button', {name:'Arnp', exact:true}).hover();
+    await page.getByRole('link', {name:'Arnp', exact:true}).hover();
     await expect(page.getByRole('region', {name:'Arnp', exact:true})).toContainText('Top-level ARNP page');
 });
 

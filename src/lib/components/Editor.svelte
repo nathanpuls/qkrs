@@ -1098,7 +1098,7 @@
         display: block; overflow-wrap: anywhere;
         padding-top: calc(10px + var(--leading-lines, 0) * 1lh);
     }
-    .note-view :global(.variable-popover-trigger) {
+    #staticContentViewer :global(.variable-popover-trigger) {
         font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
         text-decoration: underline dotted; text-underline-offset: .16em;
     }
@@ -1111,19 +1111,27 @@
         font: inherit; color: var(--black); background: var(--bg);
         padding: 0; border: 0; border-radius: 10px; box-shadow: 0 3px 12px #0003;
     }
+    .note-view :global(.variable-popover[data-preview-dark]) {
+        color-scheme: dark;
+        --bg: #000; --black: #fff; --primary: #fff; --underline: #fff;
+        --inline-code-bg: #242424; --quiet-scroll-thumb: #777;
+        box-shadow: 0 3px 12px #0006;
+    }
     .note-view :global(.variable-popover:popover-open) {
         display: flex; flex-direction: column;
     }
     .note-view :global(.variable-popover:not([data-preview-ready])) { visibility: hidden; }
-    .note-view :global(.variable-popover-link),
-    .note-view :global(.variable-popover-copy) {
+    .note-view :global(.variable-popover-link) {
         position: absolute; top: -12px; right: -12px; z-index: 1;
         display: grid; place-items: center; width: 24px; height: 24px;
         color: #111; background: #fff; border-radius: 50%;
         box-shadow: 0 1px 5px #0002; text-decoration: none;
     }
-    .note-view :global(.variable-popover-copy) {
-        right: 16px; padding: 0; border: 0; cursor: pointer;
+    .note-view :global(.variable-popover-copy-status:not(:empty)) {
+        position: absolute; right: 17px; top: -10px; z-index: 1;
+        background: var(--bg); color: var(--black); border-radius: 4px;
+        box-shadow: 0 1px 5px #0002; padding: 2px 6px;
+        font-size: .75rem; white-space: nowrap; pointer-events: none;
     }
     .note-view :global(.variable-popover-body) {
         min-height: 0; overflow: auto; overscroll-behavior: contain;

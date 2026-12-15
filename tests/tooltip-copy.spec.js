@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 const db = name => 'http://127.0.0.1:9000/notes/' + name + '.json?ns=demo-qkrs-default-rtdb';
 const headers = { Authorization: 'Bearer owner' };
 
-test('tooltip copies the current live cell, with a thin scrollbar and adjacent arrow', async ({ page, request, context }) => {
+test('C copies the current live cell, with a thin scrollbar and corner arrow', async ({ page, request, context }) => {
     const fixture = ('Long sample with <plain text>\n').repeat(45);
     expect((await request.put(db('tooltip-copy-demo'), { headers, data: { content: '$$tooltip-copy-live' } })).ok()).toBeTruthy();
     expect((await request.put(db('tooltip-copy-live'), { headers, data: { content: '@trigger-inbox' } })).ok()).toBeTruthy();
@@ -16,7 +16,7 @@ test('tooltip copies the current live cell, with a thin scrollbar and adjacent a
     });
     await page.goto('/tooltip-copy-demo');
     const requested = page.waitForRequest('**/x/trigger-inbox');
-    await page.getByRole('button', { name: 'Tooltip copy live' }).hover();
+    await page.getByRole('link', { name: 'Tooltip copy live', exact: true }).hover();
     await requested;
     const panel = page.locator('.variable-popover:popover-open');
     await expect(panel).toBeHidden();
@@ -27,14 +27,10 @@ test('tooltip copies the current live cell, with a thin scrollbar and adjacent a
     await expect(body).toHaveCSS('scrollbar-width', 'thin');
     await expect(body).toHaveCSS('scrollbar-color', 'rgb(168, 168, 168) rgba(0, 0, 0, 0)');
     expect(await body.evaluate(el => el.scrollHeight > el.clientHeight)).toBeTruthy();
-    const copy = preview.getByRole('button', { name: 'Copy Tooltip copy live content' });
-    const arrow = preview.getByRole('link', { name: 'Open Tooltip copy live page' });
-    const c = await copy.boundingBox();
-    const a = await arrow.boundingBox();
-    expect(c.y).toBe(a.y);
-    expect(a.x - c.x - c.width).toBe(4);
-    await copy.click();
-    await expect(preview.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: /copy/i })).toHaveCount(0);
+    await expect(preview.getByRole('link', { name: 'Open Tooltip copy live page' })).toBeVisible();
+    await page.keyboard.press('c');
+    await expect(preview.getByRole('status')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(fixture);
     await expect(page).toHaveURL('/tooltip-copy-demo');
     await page.mouse.move(1, 1);
@@ -48,7 +44,7 @@ test('the preview corner stays open and C, O, and Right Arrow act on the preview
     expect((await request.put(db('tooltip-keys-source'), { headers, data: { content: source } })).ok()).toBeTruthy();
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/tooltip-keys-page');
-    await page.getByRole('button', { name: 'Tooltip keys source' }).hover();
+    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover();
     const preview = page.getByRole('region', { name: 'Tooltip keys source' });
     await expect(preview).toBeVisible();
     const rect = await preview.boundingBox();
@@ -56,21 +52,21 @@ test('the preview corner stays open and C, O, and Right Arrow act on the preview
     await page.waitForTimeout(300);
     await expect(preview).toBeVisible();
     await page.keyboard.press('c');
-    await expect(preview.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await expect(preview.getByRole('status')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(source);
     await page.keyboard.press('o');
     await expect(page).toHaveURL('/tooltip-keys-source');
     expect(context.pages()).toHaveLength(1);
     await page.goBack();
     await expect(page).toHaveURL('/tooltip-keys-page');
-    await page.getByRole('button', { name: 'Tooltip keys source' }).hover();
+    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover();
     await expect(preview).toBeVisible();
     await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL('/tooltip-keys-source');
     expect(context.pages()).toHaveLength(1);
     await page.goBack();
     await expect(page).toHaveURL('/tooltip-keys-page');
-    await page.getByRole('button', { name: 'Tooltip keys source' }).hover();
+    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover();
     await expect(preview).toBeVisible();
     const reopened = await preview.boundingBox();
     await page.mouse.move(reopened.x + reopened.width - 12, reopened.y - 18);
@@ -105,7 +101,7 @@ test('nested live HTML tooltip waits for the cell and copies its original HTML',
     try {
         await page.goto('/nested-tip-home');
         const requested = page.waitForRequest('**/x/trigger-inbox');
-        await page.getByRole('button', { name: 'Nested tip inbox' }).hover();
+        await page.getByRole('link', { name: 'Nested tip inbox', exact: true }).hover();
         await requested;
         const panel = page.locator('.variable-popover:popover-open');
         await expect(panel).toBeAttached();
@@ -118,8 +114,8 @@ test('nested live HTML tooltip waits for the cell and copies its original HTML',
         releaseImage();
         await expect(panel).toBeVisible();
         await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Morning Coffee' })).toBeVisible();
-        await panel.getByRole('button', { name: 'Copy Nested tip inbox content' }).click();
-        await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+        await page.keyboard.press('c');
+        await expect(panel.getByRole('status')).toHaveText('Copied');
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(html);
     } finally {
         releaseCell();
@@ -146,7 +142,7 @@ test('tooltip Copy follows whole-page aliases, preserves mixed notes, and stops 
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/copy-chain-home');
     const open = async label => {
-        await page.getByRole('button', { name: label, exact: true }).hover();
+        await page.getByRole('link', { name: label, exact: true }).hover();
         const panel = page.getByRole('region', { name: label, exact: true });
         await expect(panel).toBeVisible();
         return panel;
@@ -154,27 +150,27 @@ test('tooltip Copy follows whole-page aliases, preserves mixed notes, and stops 
 
     let panel = await open('Copy chain start');
     await expect(panel.getByRole('heading', { name: 'The original' })).toBeVisible();
-    await panel.getByRole('button', { name: 'Copy Copy chain start content' }).click();
-    await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await page.keyboard.press('c');
+    await expect(panel.getByRole('status')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(raw);
     await page.keyboard.press('Escape');
 
     panel = await open('Copy chain mixed');
     await page.keyboard.press('c');
-    await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await expect(panel.getByRole('status')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mixed);
     await page.keyboard.press('Escape');
 
     panel = await open('Copy chain live mixed');
     await expect(panel.getByText('A live cell')).toBeVisible();
     await page.keyboard.press('c');
-    await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await expect(panel.getByRole('status')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mixedLive);
     await page.keyboard.press('Escape');
 
     panel = await open('Copy chain cycle');
     await page.keyboard.press('c');
-    await expect(panel.getByRole('button', { name: 'Nothing copied' })).toBeVisible();
+    await expect(panel.getByRole('status')).toHaveText('Nothing copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mixedLive);
 });
 
@@ -184,7 +180,7 @@ test('a slow move directly right from a short preview label can reach the corner
         ['clip', '<!doctype html><h1>Video preview</h1>']
     ]) expect((await request.put(db(name), { headers, data: { content } })).ok()).toBeTruthy();
     await page.goto('/tooltip-crossing');
-    const label = page.getByRole('button', { name: 'Clip', exact: true });
+    const label = page.getByRole('link', { name: 'Clip', exact: true });
     await label.hover();
     const panel = page.getByRole('region', { name: 'Clip' });
     await expect(panel).toBeVisible();
@@ -201,4 +197,21 @@ test('a slow move directly right from a short preview label can reach the corner
     await expect(arrow).toBeVisible();
     await page.mouse.move(1, 1);
     await expect(panel).toBeHidden();
+});
+
+test('a dark page previews in dark mode without changing the surrounding page', async ({ page, request }) => {
+    for (const [name, content] of [
+        ['tip-dark-host', '+tip-dark-target'],
+        ['tip-dark-target', '@dark\n\n# After hours\n\n[Back](/tip-dark-host)']
+    ]) expect((await request.put(db(name), { headers, data: { content } })).ok()).toBeTruthy();
+    await page.goto('/tip-dark-host');
+    const link = page.getByRole('link', { name: 'Tip dark target', exact: true });
+    await link.hover();
+    const panel = page.getByRole('region', { name: 'Tip dark target' });
+    await expect(panel).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    await expect(panel.getByRole('heading', { name: 'After hours' })).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(panel.getByRole('link', { name: 'Back', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await link.click();
+    await expect(page).toHaveURL('/tip-dark-target');
 });

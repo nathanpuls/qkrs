@@ -4,7 +4,7 @@ import { attachmentId, attachmentPath } from './attachment.js';
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
-import { needsDocumentNavigation, noteAppearance, readablePath, variableNamePattern, variableNotePath } from './notes.js';
+import { needsDocumentNavigation, noteAppearance, pageHref, readablePath, variableNamePattern, variableNotePath } from './notes.js';
 import { installNoteHtml, noteAudioMarkup } from './note-html.js';
 
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
@@ -166,9 +166,9 @@ function renderLegacyNode(node, path) {
             if (prefix === '$$' || prefix === '+') {
                 const label = name[0].toUpperCase() + name.slice(1).replace(/[-_]/g, ' ');
                 const sized = imageWidth(width);
-                return '<button type="button" class="variable-popover-trigger" data-note-popover="' + key + '"' +
+                return '<a class="variable-popover-trigger" href="' + escape(pageHref(path)) + '" data-note-popover="' + key + '"' +
                     (sized ? ' data-preview-image-width="' + width + '"' : '') +
-                    ' aria-expanded="false">' + escape(label) + '</button>' + (sized ? '' : suffix);
+                    '>' + escape(label) + '</a>' + (sized ? '' : suffix);
             }
             return '<span class="note-variable" data-variable="' + key + '"' + widthAttributes(width) + '>' +
                 (imageWidth(width) ? literal : literal.slice(0, literal.length - suffix.length)) + '</span>' +

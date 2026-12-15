@@ -73,7 +73,7 @@
 <main id="editorWrapper" data-note-loading={!publicView && !ready ? '' : undefined}>
     <Breadcrumbs {path} {label} />
     <div class="index-content">
-        {#if kind === 'tooltips'}<p>Use <code>+page</code> to preview a page on hover. Press → or O to open it, or C to copy its source.</p>{/if}
+        {#if kind === 'tooltips'}<p>Use <code>+page</code> to preview on hover and open on click. You can also press → or O to open, or C to copy the source.</p>{/if}
         {#if kind === 'variables'}<p>Use <code>=page</code> to show a page inline. Older <code>$page</code> references still work.</p>{/if}
         {#if read}
             {#await read}
