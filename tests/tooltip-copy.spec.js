@@ -25,6 +25,7 @@ test('tooltip copies the current live cell, with a thin scrollbar and adjacent a
     const body = preview.locator('.variable-popover-body');
     await expect(body).toContainText('Long sample');
     await expect(body).toHaveCSS('scrollbar-width', 'thin');
+    await expect(body).toHaveCSS('scrollbar-color', 'rgb(168, 168, 168) rgba(0, 0, 0, 0)');
     expect(await body.evaluate(el => el.scrollHeight > el.clientHeight)).toBeTruthy();
     const copy = preview.getByRole('button', { name: 'Copy Tooltip copy live content' });
     const arrow = preview.getByRole('link', { name: 'Open Tooltip copy live page' });
