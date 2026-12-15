@@ -40,3 +40,35 @@ test('tooltip copies the current live cell, with a thin scrollbar and adjacent a
     await page.mouse.move(1, 1);
     await expect(preview).toBeHidden();
 });
+
+test('the preview corner stays open and C and O act on the preview', async ({ page, request, context }) => {
+    const note = '$$tooltip-keys-source';
+    const source = '**A preview, not the current page**';
+    expect((await request.put(db('tooltip-keys-page'), { headers, data: { content: note } })).ok()).toBeTruthy();
+    expect((await request.put(db('tooltip-keys-source'), { headers, data: { content: source } })).ok()).toBeTruthy();
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/tooltip-keys-page');
+    await page.getByRole('button', { name: 'Tooltip keys source' }).hover();
+    const preview = page.getByRole('region', { name: 'Tooltip keys source' });
+    await expect(preview).toBeVisible();
+    const rect = await preview.boundingBox();
+    await page.mouse.move(rect.x + rect.width - 12, rect.y - 18);
+    await page.waitForTimeout(300);
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('c');
+    await expect(preview.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(source);
+    await page.keyboard.press('o');
+    await expect(page).toHaveURL('/tooltip-keys-source');
+    expect(context.pages()).toHaveLength(1);
+    await page.goBack();
+    await expect(page).toHaveURL('/tooltip-keys-page');
+    await page.getByRole('button', { name: 'Tooltip keys source' }).hover();
+    await expect(preview).toBeVisible();
+    const reopened = await preview.boundingBox();
+    await page.mouse.move(reopened.x + reopened.width - 12, reopened.y - 18);
+    await page.mouse.move(1, 1);
+    await expect(preview).toBeHidden();
+    await page.keyboard.press('c');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(note);
+});
