@@ -72,3 +72,45 @@ test('the preview corner stays open and C and O act on the preview', async ({ pa
     await page.keyboard.press('c');
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(note);
 });
+
+test('nested live HTML tooltip waits for the cell and embedded frame before revealing', async ({ page, request }) => {
+    for (const [path, content] of [
+        ['nested-tip-home', '$$nested-tip-inbox'],
+        ['nested-tip-inbox', '$nested-tip-live'],
+        ['nested-tip-live', '@trigger-inbox']
+    ]) expect((await request.put(db(path), { headers, data: { content } })).ok()).toBeTruthy();
+
+    let releaseCell, releaseImage;
+    const cellGate = new Promise(resolve => { releaseCell = resolve; });
+    const imageGate = new Promise(resolve => { releaseImage = resolve; });
+    const imageUrl = 'https://preview-assets.example.test/pixel.png';
+    await page.route('**/x/trigger-inbox', async route => {
+        await cellGate;
+        await route.fulfill({ json: { content: '<!doctype html><h1>Morning Coffee</h1><img src="' + imageUrl + '">' } });
+    });
+    await page.route(imageUrl, async route => {
+        await imageGate;
+        await route.fulfill({ contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>' });
+    });
+    try {
+        await page.goto('/nested-tip-home');
+        const requested = page.waitForRequest('**/x/trigger-inbox');
+        await page.getByRole('button', { name: 'Nested tip inbox' }).hover();
+        await requested;
+        const panel = page.locator('.variable-popover:popover-open');
+        await expect(panel).toBeAttached();
+        await expect(panel).toBeHidden();
+        const imageRequested = page.waitForRequest(imageUrl);
+        releaseCell();
+        await imageRequested;
+        await expect(panel.locator('iframe')).toHaveAttribute('data-embedded-loading', '');
+        await expect(panel).toBeHidden();
+        releaseImage();
+        await expect(panel).toBeVisible();
+        await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Morning Coffee' })).toBeVisible();
+    } finally {
+        releaseCell();
+        releaseImage();
+    }
+});

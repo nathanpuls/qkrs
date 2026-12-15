@@ -202,6 +202,8 @@ export function setupVariables(container, onDirectInbox, onAlias) {
 
             let stop;
             let openVersion = 0;
+            let pendingObserver;
+            let pendingTimer;
             const position = () => {
                 if (!panel.matches(':popover-open')) return;
                 const anchor = trigger.getBoundingClientRect();
@@ -220,6 +222,8 @@ export function setupVariables(container, onDirectInbox, onAlias) {
             const observer = new ResizeObserver(position);
             const stopOpen = () => {
                 ++openVersion;
+                pendingObserver?.disconnect();
+                clearTimeout(pendingTimer);
                 previewSources.delete(body);
                 resetCopy();
                 stop?.();
@@ -238,20 +242,41 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 body.textContent = 'No content yet';
                 body.scrollTop = 0;
                 const version = openVersion;
+                const current = () => version === openVersion && panel.matches(':popover-open');
                 const reveal = () => {
-                    if (version !== openVersion || !panel.matches(':popover-open')) return;
+                    if (!current()) return;
+                    pendingObserver?.disconnect();
+                    clearTimeout(pendingTimer);
                     position();
                     panel.setAttribute('data-preview-ready', '');
                 };
-                stop = hydrate(body, ancestry, 'No content yet', () => {
-                    if (panel.hasAttribute('data-preview-ready')) return;
+                let decoding;
+                const decoded = new WeakSet();
+                const checkReady = () => {
+                    if (!current() || panel.hasAttribute('data-preview-ready')) return;
+                    if (body.hasAttribute('data-note-loading') ||
+                        body.querySelector('[data-note-loading], [data-embedded-loading]')) return;
                     const image = body.querySelector(':scope > img[data-note-image]:only-child');
-                    if (image && !image.complete) {
+                    if (image && !image.complete && !decoded.has(image)) {
                         image.loading = 'eager';
-                        // Do not paint the small placeholder and then jump to the image size.
-                        image.decode().then(reveal, reveal);
+                        if (decoding === image) return;
+                        decoding = image;
+                        const settled = () => { decoded.add(image); checkReady(); };
+                        image.decode().then(settled, settled);
                     } else reveal();
-                });
+                };
+                pendingObserver = new MutationObserver(checkReady);
+                pendingObserver.observe(body, { subtree: true, childList: true, attributes: true,
+                    attributeFilter: ['data-note-loading', 'data-embedded-loading'] });
+                pendingTimer = setTimeout(() => {
+                    if (!current()) return;
+                    // An unresolved network load should not leave an unusable popup.
+                    stop?.();
+                    stop = null;
+                    body.textContent = 'Preview temporarily unavailable.';
+                    reveal();
+                }, 10000);
+                stop = hydrate(body, ancestry, 'No content yet', checkReady);
                 observer.observe(panel);
                 window.addEventListener('resize', position);
                 window.addEventListener('scroll', position, true);
