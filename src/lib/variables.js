@@ -10,8 +10,8 @@ const copyIcon = icon('<rect width="14" height="14" x="8" y="8" rx="2"/><path d=
 const checkIcon = icon('<path d="m5 12 4 4L19 6"/>');
 const errorIcon = icon('<path d="M12 5v8m0 5h.01"/>');
 
-export function setupVariables(container) {
-    const subscriptions = new Set([bindLiveInboxes(container)]);
+export function setupVariables(container, onDirectInbox) {
+    const subscriptions = new Set([bindLiveInboxes(container, onDirectInbox)]);
     const previewTriggers = new WeakMap();
     let dismissPointer = null;
 

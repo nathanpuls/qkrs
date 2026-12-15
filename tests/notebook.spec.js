@@ -931,7 +931,10 @@ test('the owner can still edit the original HTML using the Edit shortcut', async
         await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(fullHtml, { timeout: 250 });
     }).toPass({ timeout: 5000 });
     await page.getByRole('button', { name: 'View', exact: true }).click();
-    await expect(page.locator('#htmlTools').getByRole('button', { name: 'Copy content' })).toBeVisible();
+    await expect(page.locator('#htmlTools')).toBeHidden();
+    await page.frameLocator('iframe').getByRole('heading', { name: 'HTML note' }).click();
+    await page.keyboard.press('e');
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(fullHtml);
 });
 
 test('the homepage keeps heading-free link lists as editable Markdown', async ({ page, request, context }) => {
@@ -1399,6 +1402,26 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
     }
 });
 
+test('synced full HTML fills the page, blocks cell scripts, and preserves its editable marker', async ({ page, request }) => {
+    expect((await request.put(dbUrl('notes/trigger-html-demo'), { headers, data: { content: '@trigger-inbox' } })).ok()).toBeTruthy();
+    const cell = '<!doctype html><h1>Sheet document</h1><script>document.body.dataset.cellRan = "yes"</script>';
+    await page.route('**/x/trigger-inbox', route => route.fulfill({ json: { content: cell } }));
+    await page.goto('/flat');
+    await signIn(page, OWNER_EMAIL);
+    await page.goto('/trigger-html-demo');
+    const iframe = page.locator('iframe[title="Standalone HTML page"]');
+    const frame = page.frameLocator('iframe[title="Standalone HTML page"]');
+    await expect(frame.getByRole('heading', { name: 'Sheet document' })).toBeVisible();
+    await expect(frame.locator('body')).not.toHaveAttribute('data-cell-ran', 'yes');
+    await expect(page.locator('.page-heading')).toHaveCount(0);
+    await expect(page.locator('#htmlTools')).toBeHidden();
+    await expect.poll(async () => (await iframe.boundingBox()).height).toBe(page.viewportSize().height);
+    await expect(iframe).toHaveAttribute('srcdoc', /nonce=/);
+    await frame.getByRole('heading', { name: 'Sheet document' }).click();
+    await page.keyboard.press('e');
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue('@trigger-inbox');
+});
+
 test('standalone HTML home keeps editing controls and opens links in the same tab', async ({ page, request, context }) => {
     const content = '<!doctype html><html><head><title>Home</title></head><body><h1>Home</h1><a target="_top" href="https://example.com/">Project</a></body></html>';
     expect((await request.put(pageUrl('/'), {
@@ -1410,7 +1433,7 @@ test('standalone HTML home keeps editing controls and opens links in the same ta
     await page.goto('/');
     const frame = page.frameLocator('iframe');
     await expect(frame.getByRole('heading', { name: 'Home' })).toBeVisible();
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit page', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(content);
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await context.route('https://example.com/', route => route.fulfill({ body: 'Project destination' }));

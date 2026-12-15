@@ -255,6 +255,7 @@ markdown.renderer.rules.legacy_links = (tokens, index, options, { path = '/' }) 
 
 export function standaloneHtml(source) {
     const text = noteAppearance(source).source.trimStart();
+    if (/^<!doctype\s+html\s*>/i.test(text)) return true;
     if (!/^(?:<!doctype\s+html\s*>|<html(?:\s|>))/i.test(text)) return false;
     const document = parse(text, { sourceCodeLocationInfo: true });
     const html = document.childNodes.find(node => node.nodeName === 'html');
@@ -289,12 +290,14 @@ function keepFrameFragmentsLocal(source) {
     return parts.join('') + source.slice(end);
 }
 
-export function isolatedDocument(source) {
+export function isolatedDocument(source, { editNonce = null, scriptless = false } = {}) {
     // Put the policy before any user markup. The iframe also has an opaque origin.
-    const policy = "default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
+    const scriptPolicy = scriptless ? (editNonce ? "'nonce-" + editNonce + "'" : "'none'") : "'unsafe-inline' https:";
+    const policy = "default-src 'none'; script-src " + scriptPolicy + "; style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
     const appearance = noteAppearance(source);
     const theme = appearance.dark ? '<style>html,body{color-scheme:dark;background:#000;color:#fff}a{color:inherit}</style>' : '';
-    return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + theme +
+    const bridge = editNonce ? '<script nonce="' + editNonce + '">addEventListener("keydown",e=>{if(e.key==="e"&&!e.repeat&&!e.defaultPrevented&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.closest?.("input,textarea,select,button,a,[contenteditable]")){e.preventDefault();parent.postMessage("qkrs:standalone-edit","*")}})</script>' : '';
+    return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + theme + bridge +
         keepFrameFragmentsLocal(appearance.source.trimStart().replace(/^<!doctype\s+html\s*>/i, ''));
 }
 

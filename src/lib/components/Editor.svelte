@@ -8,6 +8,7 @@
     import { getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
+    import { liveInboxMarker } from '$lib/live-inbox.js';
     import { setupVariables } from '$lib/variables.js';
     import { rowsFor, reorder } from '$lib/reorder.js';
     import { tokenPosition, sourceLinePositions } from '$lib/textarea-position.js';
@@ -64,8 +65,19 @@
 
     $: editablePath = normalizePath(path) !== null;
     $: appearance = noteAppearance(content);
-    $: htmlPage = !editing && standaloneHtml(content);
-    $: rendered = !editing && !htmlPage ? renderNote(content, path, owner) : '';
+    let syncedContent;
+    let standaloneFrame;
+    let editNonce;
+    $: directInbox = appearance.source.trim() === liveInboxMarker;
+    $: if (!directInbox) syncedContent = undefined;
+    $: htmlSource = directInbox ? syncedContent : content;
+    $: htmlPage = !editing && typeof htmlSource === 'string' && standaloneHtml(htmlSource);
+    $: rendered = !editing && (directInbox || !htmlPage) ? renderNote(content, path, owner) : '';
+
+    function editFromFrame(event) {
+        if (event.origin === 'null' && event.source === standaloneFrame?.contentWindow &&
+            event.data === 'qkrs:standalone-edit' && owner && loaded && editablePath && htmlPage) toggleEditor();
+    }
     // Markdown consumes leading blank lines as syntax. Keep their visual height
     // in View without adding a content node (which would break single-image fit).
     $: leadingLines = rendered.trim() ? (appearance.source.match(/^(?:[ \t]*\r?\n)*/)[0].match(/\n/g)?.length ?? 0) : 0;
@@ -76,6 +88,7 @@
 
     onMount(() => {
         active = true;
+        editNonce = crypto.randomUUID();
         const stop = listenToNote(path, value => {
             loaded = true;
             saved = value;
@@ -512,7 +525,7 @@
             const players = Array.from(node.querySelectorAll('.note-audio'), target =>
                 mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
-            const stopVariables = setupVariables(node);
+            const stopVariables = setupVariables(node, value => { syncedContent = value; });
             if (imageObserver) fitSingleImage();
             cleanup = () => { stopVariables(); players.forEach(component => unmount(component)); };
         }
@@ -853,12 +866,12 @@
     }
 </script>
 
-<svelte:window on:keydown={historyKey} on:resize={resizeEditor} on:scroll={editorScroll} on:paste={viewPaste} on:beforeunload={beforeUnload}
+<svelte:window on:message={editFromFrame} on:keydown={historyKey} on:resize={resizeEditor} on:scroll={editorScroll} on:paste={viewPaste} on:beforeunload={beforeUnload}
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
-<main id="editorWrapper" class:standalone={htmlPage} class:dark-note={appearance.dark} class:html-home={htmlPage && path === '/'} data-note-loading={!loaded && !problem ? '' : undefined}>
-    {#if path !== '/'}
+<main id="editorWrapper" class:standalone={htmlPage} class:dark-note={appearance.dark} data-note-loading={!loaded && !problem ? '' : undefined}>
+    {#if path !== '/' && !htmlPage}
         <div class="page-heading"><Breadcrumbs {path} /></div>
     {/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
@@ -918,12 +931,16 @@
                 {/each}
             </div>
         {/if}
-    {:else if htmlPage}
-        <iframe title="Standalone HTML page" sandbox={path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
-            srcdoc={isolatedDocument(content)}></iframe>
     {:else}
-        <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" class="note-view" style:--leading-lines={leadingLines} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
+        {#if htmlPage}
+            <iframe bind:this={standaloneFrame} title="Standalone HTML page" sandbox={!directInbox && path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
+                srcdoc={isolatedDocument(htmlSource, { editNonce: owner ? editNonce : null, scriptless: directInbox })}></iframe>
+            {#if owner}<button class="standalone-edit" type="button" on:click={toggleEditor}>Edit page</button>{/if}
+        {/if}
+        {#if directInbox || !htmlPage}
+            <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+            <div id="staticContentViewer" class="note-view" hidden={htmlPage} style:--leading-lines={leadingLines} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
+        {/if}
     {/if}
 
     {#if owner && preview}
@@ -950,7 +967,7 @@
         </dialog>
     {/if}
 
-<NotebookToolbar historyAction={owner && loaded && editablePath ? showHistory : null} bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage && path !== '/'}
+<NotebookToolbar historyAction={owner && loaded && editablePath ? showHistory : null} bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage}
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
@@ -1104,11 +1121,18 @@
     :global(body:has(#editorWrapper.standalone)) { padding-bottom: 0; }
     #editorWrapper.standalone {
         width: 100%; max-width: none; height: 100dvh; margin: 0; padding: 0;
-        display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
+        display: block;
     }
-    .standalone > .page-heading { grid-area: 1 / 1 / 2 / -1; padding-top: var(--notebook-top); width: var(--notebook-width); margin-inline: auto; }
-    #editorWrapper.html-home { height: calc(100dvh - 65px - env(safe-area-inset-bottom)); }
-    iframe { grid-area: 2 / 1 / 3 / -1; display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
+    .standalone :global(#htmlTools) { display: none; }
+    .standalone #staticContentViewer[hidden] { display: none; }
+    iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
+    .standalone-edit {
+        position: fixed; z-index: 3; bottom: 12px; right: 12px;
+        padding: 6px 10px; border: 1px solid #aaa; border-radius: 6px;
+        background: #fff; color: #111; font: inherit; cursor: pointer; opacity: 0;
+    }
+    .standalone-edit:focus-visible { opacity: 1; }
+    @media (pointer: coarse) { .standalone-edit { opacity: 1; } }
 
     .error { margin-inline: 10px; }
     .paste-notice {
