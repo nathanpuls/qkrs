@@ -5,7 +5,7 @@ import { isolatedDocument, renderNote, standaloneHtml } from '../src/lib/render-
 
 test('only a standalone @dark at the top or bottom sets the theme', () => {
     const dark = '\r\n@dark\r\nHello';
-    assert.deepEqual(noteAppearance(dark), { dark: true, hideBreadcrumbs: false, grid: false, magic: false, source: '\nHello', directiveLines: [1] });
+    assert.deepEqual(noteAppearance(dark), { dark: true, hideBreadcrumbs: false, grid: false, magic: false, earthquake: false, source: '\nHello', directiveLines: [1] });
     assert.equal(renderNote(dark, '/dark'), '<p>Hello</p>\n');
     assert.equal(renderNote('Hello\n@dark', '/dark'), '<p>Hello</p>\n');
     assert.deepEqual(noteAppearance('@dark\nHello\n@dark').directiveLines, [0, 2]);
@@ -24,7 +24,7 @@ test('the theme supports standalone HTML and preserves original task line offset
 });
 
 test('hide-breadcrumbs and dark combine at the edges and stay literal inside fenced code', () => {
-    assert.deepEqual(noteAppearance('@hide-breadcrumbs\n@dark\nText'), { dark: true, hideBreadcrumbs: true, grid: false, magic: false, source: 'Text', directiveLines: [0, 1] });
+    assert.deepEqual(noteAppearance('@hide-breadcrumbs\n@dark\nText'), { dark: true, hideBreadcrumbs: true, grid: false, magic: false, earthquake: false, source: 'Text', directiveLines: [0, 1] });
     assert.deepEqual(noteAppearance('Text\n@dark\n@hide-breadcrumbs').directiveLines, [1, 2]);
     assert.equal(noteAppearance('Text\n```\n@hide-breadcrumbs').hideBreadcrumbs, false);
     assert.match(renderNote('@hide-breadcrumbs\nText', '/normal'), /<p>Text<\/p>/);
