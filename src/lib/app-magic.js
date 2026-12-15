@@ -5,7 +5,7 @@ export const magicRulesPath = '/@magic';
 export function readMagicRules(source) {
     const rules = new Map();
     for (const line of (source ?? '').split(/\r?\n/, 200)) {
-        const rule = /^([\p{L}\p{N}_'-]{1,48})[ \t]*=[ \t]*>?[ \t]*([^\r\n<>\x00-\x1f]{1,140})$/u.exec(line.trim());
+        const rule = /^([\p{L}\p{N}_'-]{1,48})[ \t]*=[ \t]*([^\r\n<>\x00-\x1f]{1,140})$/u.exec(line.trim());
         if (rule) rules.set(rule[1].toLowerCase(), rule[2].trim());
     }
     return rules;
