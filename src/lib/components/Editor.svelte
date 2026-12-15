@@ -1178,6 +1178,55 @@
             background: var(--quiet-scroll-thumb); border-radius: 3px;
         }
     }
+    .note-view :global(.page-grid) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, max(12rem, calc((100% - 24px) / 3))), 1fr));
+        gap: 12px;
+        margin-block: .75em;
+    }
+    .note-view :global(.page-grid-tile) {
+        box-sizing: border-box;
+        aspect-ratio: 1;
+        min-width: 0;
+        min-height: 0;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: .4rem;
+        padding: .75rem;
+        border: 1px solid color-mix(in srgb, var(--black) 15%, transparent);
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    .note-view :global(.page-grid-link) {
+        justify-self: start;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: inherit;
+        font-size: .85em;
+        font-weight: 650;
+    }
+    .note-view :global(.page-grid-link::first-letter) { text-transform: uppercase; }
+    .note-view :global(.page-grid-content) {
+        min-width: 0;
+        min-height: 0;
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--quiet-scroll-thumb) transparent;
+        overflow-wrap: anywhere;
+    }
+    .note-view :global(.page-grid-content > .note-variable:has(> :is(iframe.embedded-note-html, img):only-child)) {
+        height: 100%;
+        display: grid;
+        place-items: center;
+        min-width: 0;
+    }
+    .note-view :global(.page-grid-content .embedded-note-html) { max-height: 100%; }
+    .note-view :global(.page-grid-content img:only-child) {
+        max-height: 100%; object-fit: contain; margin: 0 !important;
+    }
     .note-view :global(.embedded-note-html) {
         display: block; width: 100%; height: var(--embedded-height, min(13.75rem, 50dvh)); border: 0;
     }
