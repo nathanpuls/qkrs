@@ -1,3 +1,4 @@
+import { frameLocationScript } from './frame-location.js';
 import { codeBlockMarkup } from './note-code.js';
 import { liveInboxMarker, liveInboxMarkup } from './live-inbox.js';
 import { attachmentId, attachmentPath } from './attachment.js';
@@ -301,14 +302,18 @@ function keepFrameFragmentsLocal(source) {
     return parts.join('') + source.slice(end);
 }
 
-export function isolatedDocument(source, { editNonce = null, scriptless = false } = {}) {
+export function isolatedDocument(source, { editNonce = null, scriptless = false, locationNonce = null } = {}) {
     // Put the policy before any user markup. The iframe also has an opaque origin.
     const scriptPolicy = scriptless ? (editNonce ? "'nonce-" + editNonce + "'" : "'none'") : "'unsafe-inline' https:";
-    const policy = "default-src 'none'; script-src " + scriptPolicy + "; style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
+    // Authored scripts can call public HTTPS APIs, subject to endpoint CORS.
+    // Synced HTML remains scriptless and cannot initiate fetch requests.
+    const connectionPolicy = scriptless ? '' : 'connect-src https:; ';
+    const policy = "default-src 'none'; script-src " + scriptPolicy + "; " + connectionPolicy + "style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
     const appearance = noteAppearance(source);
     const theme = appearance.dark ? '<style>html,body{color-scheme:dark;background:#000;color:#fff}a{color:inherit}</style>' : '';
     const bridge = editNonce ? '<script nonce="' + editNonce + '">addEventListener("keydown",e=>{if(e.key==="e"&&!e.repeat&&!e.defaultPrevented&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.closest?.("input,textarea,select,button,a,[contenteditable]")){e.preventDefault();parent.postMessage("qkrs:standalone-edit","*")}})</script>' : '';
     return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + theme + bridge +
+        (!scriptless && locationNonce ? frameLocationScript(locationNonce) : '') +
         keepFrameFragmentsLocal(appearance.source.trimStart().replace(/^<!doctype\s+html\s*>/i, ''));
 }
 

@@ -94,6 +94,34 @@
         if (event.origin === 'null' && event.source === standaloneFrame?.contentWindow &&
             event.data === 'qkrs:standalone-edit' && owner && loaded && editablePath && htmlPage) toggleEditor();
     }
+    let locationBusy = false;
+    function requestFrameLocation(event) {
+        if (event.origin !== 'null' || event.source !== standaloneFrame?.contentWindow ||
+            event.data?.type !== 'qkrs:frame-location' || !editNonce || event.data.nonce !== editNonce ||
+            !htmlPage || inheritedView || !event.ports.length) return;
+
+        const port = event.ports[0];
+        const reply = result => { port.postMessage(result); port.close(); };
+        const error = (code, message) => reply({ error: { code, message } });
+        if (locationBusy || !navigator.geolocation || document.hidden) {
+            error(2, 'Location is unavailable.');
+            return;
+        }
+        if (!window.confirm('Share your location with the HTML on ' + path + '? This page may send it to an external service.')) {
+            error(1, 'Location permission denied.');
+            return;
+        }
+        locationBusy = true;
+        navigator.geolocation.getCurrentPosition(position => {
+            locationBusy = false;
+            const { latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed } = position.coords;
+            reply({ position: { coords: { latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed },
+                timestamp: position.timestamp } });
+        }, cause => {
+            locationBusy = false;
+            error(cause.code, cause.message);
+        }, { enableHighAccuracy: event.data.highAccuracy === true, timeout: 15000 });
+    }
     // Markdown consumes leading blank lines as syntax. Keep their visual height
     // in View without adding a content node (which would break single-image fit).
     $: leadingLines = rendered.trim() ? (appearance.source.match(/^(?:[ \t]*\r?\n)*/)[0].match(/\n/g)?.length ?? 0) : 0;
@@ -941,7 +969,7 @@
     }
 </script>
 
-<svelte:window on:message={editFromFrame} on:keydown={historyKey} on:resize={resizeEditor} on:scroll={editorScroll} on:paste={viewPaste} on:beforeunload={beforeUnload}
+<svelte:window on:message={editFromFrame} on:message={requestFrameLocation} on:keydown={historyKey} on:resize={resizeEditor} on:scroll={editorScroll} on:paste={viewPaste} on:beforeunload={beforeUnload}
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
@@ -1014,8 +1042,8 @@
         {/if}
     {:else}
         {#if htmlPage}
-            <iframe bind:this={standaloneFrame} title="Standalone HTML page" sandbox={!inheritedView && path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
-                srcdoc={isolatedDocument(htmlSource, { editNonce: owner ? editNonce : null, scriptless: inheritedView })}></iframe>
+            <iframe bind:this={standaloneFrame} title="Standalone HTML page" allow={inheritedView ? undefined : "geolocation"} sandbox={!inheritedView && path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
+                srcdoc={isolatedDocument(htmlSource, { editNonce: owner ? editNonce : null, scriptless: inheritedView, locationNonce: !inheritedView ? editNonce : null })}></iframe>
             {#if owner}<button class="standalone-edit" type="button" on:click={toggleEditor}>Edit page</button>{/if}
         {/if}
     {/if}

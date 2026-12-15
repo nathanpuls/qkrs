@@ -109,3 +109,49 @@ test('a mixed note reveals a refreshed widget only after its font and first size
         await page.unroute(font, handler);
     }
 });
+
+test('authored full HTML can fetch HTTPS data and use browser-approved location without sharing origin', async ({ page, request, context, browserName }) => {
+    const source = `<!doctype html><html><body>
+        <output id="weather"></output><output id="origin"></output>
+        <button id="locate">Use location</button><output id="location"></output>
+        <script>
+            fetch('https://weather-fixture.example.test/hourly')
+                .then(response => response.json())
+                .then(result => document.querySelector('#weather').textContent = result.weather)
+                .catch(error => document.querySelector('#weather').textContent = error.message);
+            document.querySelector('#origin').textContent = self.origin === 'null' ? 'opaque' : 'shared';
+            document.querySelector('#locate').onclick = () => navigator.geolocation.getCurrentPosition(
+                result => document.querySelector('#location').textContent = result.coords.latitude.toFixed(2),
+                error => document.querySelector('#location').textContent = error.message
+            );
+        </script>
+    </body></html>`;
+    expect((await request.put(db('authored-weather'), { headers, data: { content: source } })).ok()).toBeTruthy();
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 30.04, longitude: -95.20 });
+    await page.route('https://weather-fixture.example.test/hourly', route => route.fulfill({
+        headers: { 'access-control-allow-origin': '*' }, json: { weather: 'Sunny' }
+    }));
+    await page.goto('/authored-weather');
+    const iframe = page.getByTitle('Standalone HTML page');
+    await expect(iframe).toHaveAttribute('allow', 'geolocation');
+    await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
+    const frame = iframe.contentFrame();
+    await expect(frame.locator('#weather')).toHaveText('Sunny');
+    await expect(frame.locator('#origin')).toHaveText('opaque');
+    if (browserName === 'webkit') {
+        page.once('dialog', dialog => dialog.dismiss());
+        await frame.getByRole('button', { name: 'Use location' }).click();
+        await expect(frame.locator('#location')).toHaveText('Location permission denied.');
+        page.once('dialog', dialog => dialog.accept());
+    }
+    await frame.getByRole('button', { name: 'Use location' }).click();
+    await expect(frame.locator('#location')).toHaveText('30.04');
+
+    await page.route('**/x/trigger-inbox', route => route.fulfill({ json: { content: source } }));
+    await page.goto('/variable-html-inbox');
+    await expect(iframe).toBeVisible();
+    expect(await iframe.getAttribute('allow')).toBeNull();
+    await expect(frame.locator('#weather')).toBeEmpty();
+    await expect(frame.locator('#location')).toBeEmpty();
+});
