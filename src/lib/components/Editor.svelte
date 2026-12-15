@@ -6,7 +6,7 @@
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
+    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, shorthandForPage, variableNotePath } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
@@ -315,7 +315,7 @@
                 [...noteReferences(page.content).variables].map(name => '$' + name)));
             // A valid top-level page can be expanded before any note references it.
             for (const { path } of pages) {
-                if (/^\/[a-z][\w-]*$/.test(path)) variables.add('$' + path.slice(1));
+                if (variableNotePath(path.slice(1))) variables.add('$' + path.slice(1));
             }
             catalog = [...pages.map(page => page.path).filter(path => path !== '/'), ...[...variables].sort()];
         }).catch(() => {});
@@ -500,7 +500,8 @@
     async function choose(choice) {
         if (!completion || !editor) return;
         const { start, end, token } = completion;
-        const suffix = content.slice(end).match(token[0] === '/' ? /^[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*/u : /^[\w-]*/)?.[0] ?? '';
+        const suffix = content.slice(end).match(token[0] === '/' ? /^[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*/u :
+            token[0] === '$' ? /^[\p{L}\p{N}\p{M}\p{Extended_Pictographic}\u200d_/-]*/u : /^[\w-]*/)?.[0] ?? '';
         content = content.slice(0, start) + choice.insertion + content.slice(end + suffix.length);
         await tick();
         editor?.focus({ preventScroll: true });

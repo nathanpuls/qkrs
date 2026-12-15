@@ -3,7 +3,7 @@ import { attachmentId, attachmentPath } from './attachment.js';
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
-import { needsDocumentNavigation, noteAppearance, readablePath } from './notes.js';
+import { needsDocumentNavigation, noteAppearance, readablePath, variableNamePattern, variableNotePath } from './notes.js';
 import { installNoteHtml, noteAudioMarkup } from './note-html.js';
 
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
@@ -110,7 +110,7 @@ markdown.inline.ruler.before('escape', 'literal_link', (state, silent) => {
 });
 markdown.renderer.rules.literal_link = (tokens, i) => escape(tokens[i].content);
 
-const variablePattern = () => /(?<![\w/$])(\$\$|\$|%24)([A-Za-z][\w-]*)(?::([1-9]\d{0,3})(?![\w-]|\.\d))?/g;
+const variablePattern = () => new RegExp(String.raw`(?<![\w/$])(\$\$|\$|%24)(${variableNamePattern})(?::([1-9]\d{0,3})(?![\w-]|\.\d))?`, 'gu');
 const imageWidth = width => /^[1-9]\d{0,3}$/.test(width ?? '') && Number(width) <= 8192;
 const widthAttributes = width => imageWidth(width)
     ? ' data-variable-width="' + width + '" style="--variable-image-width:' + width + 'px"'
@@ -155,7 +155,9 @@ function renderLegacyNode(node, path) {
     if (node.nodeName === '#text') {
         const text = escape(node.value);
         return text.replace(variablePattern(), (literal, prefix, name, width) => {
-            const key = name.toLowerCase();
+            const path = variableNotePath(name);
+            if (!path) return literal;
+            const key = escape(path.slice(1));
             const suffix = width === undefined ? '' : ':' + width;
             if (prefix === '$$') {
                 const label = name[0].toUpperCase() + name.slice(1).replace(/[-_]/g, ' ');
@@ -254,7 +256,8 @@ markdown.renderer.rules.legacy_links = (tokens, index, options, { path = '/' }) 
     tokens[index].meta.map(node => renderLegacyNode(node, path)).join('');
 
 export function standaloneVariable(source) {
-    return /^(?:[ \t]*\r?\n)* {0,3}(?:\$|%24)[a-z][\w-]*[ \t]*(?:\r?\n[ \t]*)*$/i.test(noteAppearance(source).source);
+    const single = new RegExp(String.raw`^(?:[ \t]*\r?\n)* {0,3}(?:\$|%24)(${variableNamePattern})[ \t]*(?:\r?\n[ \t]*)*$`, 'u');
+    return Boolean(variableNotePath(single.exec(noteAppearance(source).source)?.[1]));
 }
 
 export function standaloneHtml(source) {
@@ -398,16 +401,17 @@ export function landingLinks(markup) {
 }
 
 
-const blockVariable = /^(?:\$|%24)([a-z][\w-]*)(?::([1-9]\d{0,3}))?$/i;
+const blockVariable = new RegExp(String.raw`^(?:\$|%24)(${variableNamePattern})(?::([1-9]\d{0,3}))?$`, 'u');
 markdown.block.ruler.before('paragraph', 'note_variable_block', (state, start, _end, silent) => {
     if (state.sCount[start] - state.blkIndent >= 4) return false;
     const literal = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trimEnd();
     const match = literal.match(blockVariable);
-    if (!match || (match[2] && !imageWidth(match[2]))) return false;
+    const path = variableNotePath(match?.[1]);
+    if (!path || (match[2] && !imageWidth(match[2]))) return false;
     if (!silent) {
         const token = state.push('note_variable_block', 'div', 0);
         token.content = literal;
-        token.meta = { name: match[1].toLowerCase(), width: match[2] };
+        token.meta = { name: path.slice(1), width: match[2] };
         token.map = [start, start + 1];
         state.line = start + 1;
     }
@@ -442,7 +446,10 @@ export function noteReferences(source) {
                     const tag = attr(node, 'href').match(tagHref)?.[1];
                     if (tag && tag.length <= 128) tags.add(tag);
                 } else if (node.nodeName === '#text') {
-                    for (const [,, name] of node.value.matchAll(variablePattern())) variables.add(name.toLowerCase());
+                    for (const [,, name] of node.value.matchAll(variablePattern())) {
+                        const target = variableNotePath(name);
+                        if (target) variables.add(target.slice(1));
+                    }
                 }
             }
         }
