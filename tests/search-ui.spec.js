@@ -15,6 +15,7 @@ test('search shows a padded empty state and Enter opens the typed path', async (
     const first = results.getByRole('link').first();
     await expect(first).toHaveText('x/shortcuts');
     await expect(first).toHaveAttribute('href', '/x/shortcuts');
+    await expect(first).toHaveCSS('text-decoration-line', 'none');
     await expect(results).toHaveCSS('border-top-left-radius', '0px');
     await expect(results).toHaveCSS('border-top-right-radius', '0px');
     await expect(results).toHaveCSS('border-bottom-left-radius', '12px');
