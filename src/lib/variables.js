@@ -16,6 +16,21 @@ function singleBlockVariable(node) {
     return children.length === 1 && children[0].matches('.note-variable[data-variable-block]') ? children[0] : null;
 }
 
+function tooltipCopySource(element) {
+    // Follow only a whole-page alias. A note with its own content must retain
+    // its exact Markdown/HTML and any references it contains.
+    while (element) {
+        const source = previewSources.get(element);
+        if (typeof source !== 'string') return undefined;
+        if (noteAppearance(source).source.trim() === liveInboxMarker) {
+            const live = element.querySelector(':scope > [data-trigger-inbox]');
+            return live ? liveInboxSource(live) : undefined;
+        }
+        if (!standaloneVariable(source)) return source;
+        element = singleBlockVariable(element);
+    }
+}
+
 export function setupVariables(container, onDirectInbox, onAlias) {
     const subscriptions = new Set([bindCodeCopies(container), bindLiveInboxes(container, onDirectInbox, { renderFull: !onDirectInbox })]);
     const previewTriggers = new WeakMap();
@@ -112,10 +127,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 if (event.pointerType === 'mouse' && event.button === 0) event.preventDefault();
             });
             copy.addEventListener('click', async () => {
-                const note = previewSources.get(body);
-                const live = body.querySelector('[data-trigger-inbox]');
-                const value = live ? liveInboxSource(live)
-                    : note?.trim() === liveInboxMarker ? undefined : note;
+                const value = tooltipCopySource(body);
                 const attempt = ++feedback;
                 let ok = false;
                 try {
@@ -274,6 +286,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                     // An unresolved network load should not leave an unusable popup.
                     stop?.();
                     stop = null;
+                    previewSources.delete(body);
                     body.textContent = 'Preview temporarily unavailable.';
                     reveal();
                 }, 10000);
@@ -343,6 +356,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
             }
             descendants.push(...oldChildren(element), ...attachPopovers(element, nextAncestry));
         }, () => {
+            previewSources.delete(element);
             onAliasDocument?.(null);
             ready();
         });
