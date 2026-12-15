@@ -67,6 +67,7 @@
     $: editablePath = normalizePath(path) !== null;
     $: appearance = noteAppearance(content);
     let syncedContent;
+    let syncedScriptless = false;
     let syncedSettled = false;
     let standaloneFrame;
     let editNonce;
@@ -75,6 +76,7 @@
     $: inheritedView = directInbox || variablePage;
     function resetInheritedView(_source) {
         syncedContent = undefined;
+        syncedScriptless = false;
         syncedSettled = false;
     }
     $: resetInheritedView(content);
@@ -603,11 +605,14 @@
             const players = Array.from(node.querySelectorAll('.note-audio'), target =>
                 mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
-            const resolveDocument = value => {
-                if (value !== undefined) syncedContent = value;
+            const resolveDocument = (value, scriptless = false) => {
+                if (value !== undefined) {
+                    syncedContent = value;
+                    syncedScriptless = scriptless;
+                }
                 syncedSettled = true;
             };
-            const stopVariables = setupVariables(node, directInbox ? resolveDocument : undefined,
+            const stopVariables = setupVariables(node, directInbox ? value => resolveDocument(value, true) : undefined,
                 variablePage ? resolveDocument : undefined);
             if (imageObserver) fitSingleImage();
             cleanup = () => { stopVariables(); players.forEach(component => unmount(component)); };
@@ -620,14 +625,20 @@
         }
         function resizeNoteSnippet(event) {
             const height = event.data?.height;
-            if (event.origin !== 'null' || event.data?.type !== 'qkrs:snippet-height' ||
-                !Number.isInteger(height) || height < 32 || height > 4096) return;
-            for (const frame of node.querySelectorAll('iframe[data-note-snippet]')) {
-                if (frame.contentWindow === event.source) {
+            const embedded = event.data?.type === 'qkrs:embedded-height';
+            if (event.origin !== 'null' || (!embedded && event.data?.type !== 'qkrs:snippet-height') ||
+                !Number.isInteger(height) || height < 32 || height > (embedded ? 32000 : 4096)) return;
+            for (const frame of node.querySelectorAll(embedded ? 'iframe.embedded-note-html' : 'iframe[data-note-snippet]')) {
+                if (frame.contentWindow !== event.source) continue;
+                if (embedded) {
+                    frame.dataset.embeddedHeight = height;
+                    frame.style.setProperty('--embedded-height', height + 'px');
+                    frame.removeAttribute('data-embedded-loading');
+                } else {
                     frame.style.height = height + 'px';
                     frame.setAttribute('data-snippet-ready', '');
-                    break;
                 }
+                break;
             }
         }
         window.addEventListener('message', resizeNoteSnippet);
@@ -1043,7 +1054,7 @@
     {:else}
         {#if htmlPage}
             <iframe bind:this={standaloneFrame} title="Standalone HTML page" allow={inheritedView ? undefined : "geolocation"} sandbox={!inheritedView && path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
-                srcdoc={isolatedDocument(htmlSource, { editNonce: owner ? editNonce : null, scriptless: inheritedView, locationNonce: !inheritedView ? editNonce : null })}></iframe>
+                srcdoc={isolatedDocument(htmlSource, { editNonce: owner ? editNonce : null, scriptless: inheritedView && syncedScriptless, locationNonce: !inheritedView ? editNonce : null })}></iframe>
             {#if owner}<button class="standalone-edit" type="button" on:click={toggleEditor}>Edit page</button>{/if}
         {/if}
     {/if}
@@ -1168,11 +1179,12 @@
         }
     }
     .note-view :global(.embedded-note-html) {
-        display: block; width: 100%; height: min(55dvh, 32rem); border: 0;
+        display: block; width: 100%; height: var(--embedded-height, min(13.75rem, 50dvh)); border: 0;
     }
-    .note-view :global(.variable-popover-body .embedded-note-html) { width: min(28rem, 68vw); }
-    .note-view :global(.variable-popover-body .embedded-note-html[data-live-preview]) {
-        height: min(13.75rem, 50dvh);
+    .note-view :global(.embedded-note-html[data-embedded-loading]) { visibility: hidden; }
+    .note-view :global(.variable-popover-body .embedded-note-html) {
+        width: min(28rem, 68vw);
+        height: min(var(--embedded-height, 13.75rem), max(1px, calc(var(--preview-height) - 18px)));
     }
     .note-view :global(.variable-popover-body > :first-child) { margin-top: 0; }
     .note-view :global(.variable-popover-body > :last-child) { margin-bottom: 0; }

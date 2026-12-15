@@ -2362,3 +2362,39 @@ test('Equals autocompletes a page and includes it inline without changing legacy
     await page.goto('/x/variables');
     await expect(page.getByRole('link', { name: '=arnp', exact: true })).toHaveAttribute('href', '/arnp');
 });
+
+test('authored HTML runs and fits both inline and in hover previews', async ({page, request}) => {
+    const source = '<!doctype html><style>*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100vh;padding:24px}main{height:205px}</style>' +
+        '<body><main data-qkrs-pending style="visibility:hidden"><noscript>Enable JavaScript</noscript></main>' +
+        '<script>setTimeout(()=>{const main=document.querySelector("main");main.textContent="Live widget";main.style.visibility="";main.removeAttribute("data-qkrs-pending")}, 350)</script>';
+    for (const [path, content] of [
+        ['/fit-host', '# Widgets\n\n+fit-widget\n\n=fit-widget'],
+        ['/fit-widget', source],
+        ['/fit-alias', '=fit-widget'],
+        ['/fit-tall', '<!doctype html><div style="height:1800px">Tall widget</div>'],
+        ['/fit-tall-host', '+fit-tall']
+    ]) {
+        expect((await request.put(pageUrl(path), {headers, data:{path, content, updatedAt:1}})).ok()).toBeTruthy();
+    }
+    await page.goto('/fit-host');
+    const inline = page.locator('.note-variable iframe.embedded-note-html');
+    await expect(inline.contentFrame().getByText('Live widget')).toBeVisible();
+    const noInnerScroll = frame => frame.contentFrame().locator('html').evaluate(html => html.scrollHeight === html.clientHeight);
+    expect(await noInnerScroll(inline)).toBeTruthy();
+    expect((await inline.boundingBox()).height).toBeLessThan(270);
+    await page.getByRole('link', {name:'Fit widget'}).hover();
+    const tip = page.getByRole('region', {name:'Fit widget'});
+    await expect(tip).toBeHidden();
+    const preview = tip.locator('iframe');
+    await expect(preview.contentFrame().getByText('Live widget')).toBeVisible();
+    expect(await noInnerScroll(preview)).toBeTruthy();
+    expect(await tip.locator('.variable-popover-body').evaluate(el => el.scrollHeight === el.clientHeight)).toBeTruthy();
+    await page.goto('/fit-alias');
+    await expect(page.locator('iframe[title="Standalone HTML page"]').contentFrame().getByText('Live widget')).toBeVisible();
+
+    await page.goto('/fit-tall-host');
+    await page.getByRole('link', {name:'Fit tall'}).hover();
+    const tall = page.getByRole('region', {name:'Fit tall'}).locator('iframe');
+    await expect(tall).toBeVisible();
+    expect(await noInnerScroll(tall)).toBeFalsy();
+});

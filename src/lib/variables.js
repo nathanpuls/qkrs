@@ -234,10 +234,12 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 const below = Math.max(0, height - anchor.bottom - 2 * gap);
                 const above = Math.max(0, anchor.top - 2 * gap);
                 const preferredHeight = Math.min(height * .75, height - 16,
-                    Math.max(panel.offsetHeight, body.scrollHeight));
+                    Math.max(panel.offsetHeight, body.scrollHeight,
+                        (Number(body.querySelector('iframe.embedded-note-html')?.dataset.embeddedHeight) || 0) + 18));
                 const opensAbove = below < preferredHeight && above > below;
                 const maxHeight = Math.max(1, Math.min(height * .75, height - 16, opensAbove ? above : below));
                 panel.style.maxHeight = maxHeight + 'px';
+                panel.style.setProperty('--preview-height', maxHeight + 'px');
                 panel.dataset.previewPlacement = opensAbove ? 'above' : 'below';
                 panel.style.left = x + 'px';
                 panel.style.top = (opensAbove ? anchor.top - panel.offsetHeight - gap : anchor.bottom + gap) + 'px';
@@ -348,8 +350,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 element.textContent = emptyText ?? '';
                 onAliasDocument?.(null);
             } else if (standaloneHtml(content)) {
-                const livePreview = Boolean(element.closest('.variable-popover-body'));
-                element.replaceChildren(...(onAliasDocument ? [] : [embeddedDocument(content, { livePreview })]));
+                element.replaceChildren(...(onAliasDocument ? [] : [embeddedDocument(content)]));
                 onAliasDocument?.(content);
             } else {
                 element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'),
@@ -365,7 +366,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 element.setAttribute('data-note-loading', '');
                 descendants.push(bindLiveInboxes(element, value => {
                     if (value === '' && emptyText !== undefined) live.textContent = emptyText;
-                    onAliasDocument?.(value === undefined ? undefined : standaloneHtml(value) ? value : null);
+                    onAliasDocument?.(value === undefined ? undefined : standaloneHtml(value) ? value : null, true);
                     ready();
                 }, { renderFull: !onAliasDocument }));
             } else {
