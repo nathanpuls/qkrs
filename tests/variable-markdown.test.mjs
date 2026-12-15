@@ -46,3 +46,22 @@ test('variables consume a complete nested path in block and inline views', () =>
     assert.deepEqual(noteReferences(ref + '\n\n$$photos/elf').variables, new Set(['countdown-to-christmas/js', 'photos/elf']));
     assert.doesNotMatch(renderNote('$x/shortcuts', '/'), /data-variable/);
 });
+
+test('equals includes notes inline or as standalone aliases without changing redirects or Markdown', async () => {
+    const { standaloneVariable, templatePattern } = await import('../src/lib/render-note.js');
+    const { pageReferenceAt, pastedPageReference, getCompletion } = await import('../src/lib/notes.js');
+    const markup = renderNote('=arnp\n\nRead =child/page:100.\n\nA=literal ==example and `=source`.\n\n\\=escaped\n\nHeading\n=======', '/');
+    assert.match(markup, /data-variable="arnp" data-variable-block/);
+    assert.match(markup, /data-variable="child\/page" data-variable-width="100"/);
+    assert.doesNotMatch(markup, /data-variable="(?:literal|example|source|escaped)"/);
+    assert.match(markup, /<h1>Heading<\/h1>/);
+    assert.equal(standaloneVariable('=arnp'), true);
+    assert.equal(standaloneVariable('@hide-breadcrumbs\n\n=child/page'), true);
+    assert.equal(standaloneVariable('Heading\n=arnp'), false);
+    assert.equal(standaloneVariable('$arnp'), true);
+    assert.equal(templatePattern().test('https://example.org/='), false);
+    assert.equal(pageReferenceAt('=child/page', 3)?.path, '/child/page');
+    assert.equal(getCompletion('Read =', 6)?.token, '=');
+    assert.equal(pastedPageReference('=', 'https://qk.rs/arnp'), 'arnp');
+    assert.deepEqual([...noteReferences('=arnp\n\nSee =child/page.').variables], ['arnp', 'child/page']);
+});
