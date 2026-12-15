@@ -1118,6 +1118,7 @@
     .note-view :global(.task-checkbox:enabled + .task-label) { cursor: pointer; }
     .note-view :global(.task-checkbox:focus-visible) { outline: 2px solid #888; outline-offset: 2px; }
     .note-view :global(.task-done) { color: #666; text-decoration: line-through; }
+    :global(html:has(#editorWrapper.standalone)) { scrollbar-gutter: auto; overflow: hidden; }
     :global(body:has(#editorWrapper.standalone)) { padding-bottom: 0; }
     #editorWrapper.standalone {
         width: 100%; max-width: none; height: 100dvh; margin: 0; padding: 0;
