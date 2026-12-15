@@ -10,6 +10,9 @@ export async function handle({ event, resolve }) {
         const target = await subdomainTarget(event.url, subdomain, path => readPublicNote(path, fetch));
         redirect(event.url.pathname === '/' ? 308 : 302, target);
     }
+    if (/^\/%40magic\/?$/i.test(event.url.pathname) && ['GET', 'HEAD'].includes(event.request.method)) {
+        redirect(308, '/@magic' + event.url.search);
+    }
     const oauth = await handleMcpOAuth(event);
     if (oauth) return oauth;
     if (event.route.id === '/x/mcp' && event.url.pathname === '/x/mcp') {
