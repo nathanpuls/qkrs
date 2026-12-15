@@ -342,14 +342,14 @@ function embeddedSizing(nonce) {
         function schedule() {
             if (queued) return;
             queued = true;
-            requestAnimationFrame(measure);
+            setTimeout(measure, 0);
         }
         new MutationObserver(schedule).observe(body, { attributes: true, childList: true, characterData: true, subtree: true });
         new ResizeObserver(schedule).observe(body);
         addEventListener('resize', schedule);
         addEventListener('load', schedule, true);
         document.fonts?.ready.then(schedule);
-        schedule();
+        measure();
     }, { once: true });
 })();
 </script>`;
