@@ -1,3 +1,4 @@
+import { isolatedDocument, standaloneHtml } from './render-note.js';
 import { inboxHtml } from './note-html.js';
 
 const inboxSources = new WeakMap();
@@ -6,7 +7,17 @@ export const liveInboxSource = node => inboxSources.get(node);
 export const liveInboxMarker = '@trigger-inbox';
 export const liveInboxMarkup = '<div data-trigger-inbox style="white-space:pre-wrap" aria-live="polite"></div>';
 
-export function bindLiveInboxes(root, onReady) {
+export function embeddedDocument(source) {
+    const frame = document.createElement('iframe');
+    frame.className = 'embedded-note-html';
+    frame.title = 'Embedded HTML page';
+    frame.setAttribute('sandbox', '');
+    frame.referrerPolicy = 'no-referrer';
+    frame.srcdoc = isolatedDocument(source, { scriptless: true });
+    return frame;
+}
+
+export function bindLiveInboxes(root, onReady, { renderFull = true } = {}) {
     const targets = [...root.querySelectorAll('[data-trigger-inbox]')];
     if (!targets.length) return () => {};
     const controller = new AbortController();
@@ -22,11 +33,13 @@ export function bindLiveInboxes(root, onReady) {
             if (typeof content !== 'string') throw new Error('Invalid response');
             if (last === content || controller.signal.aborted) return;
             last = content;
-            const html = inboxHtml(content);
+            const full = standaloneHtml(content);
+            const html = full ? null : inboxHtml(content);
             for (const node of targets) {
                 inboxSources.set(node, content);
-                node.style.whiteSpace = html === null ? 'pre-wrap' : 'normal';
-                if (html === null) node.textContent = content;
+                node.style.whiteSpace = html === null && !full ? 'pre-wrap' : 'normal';
+                if (full) node.replaceChildren(...(renderFull ? [embeddedDocument(content)] : []));
+                else if (html === null) node.textContent = content;
                 else node.innerHTML = html;
             }
             onReady?.(content);

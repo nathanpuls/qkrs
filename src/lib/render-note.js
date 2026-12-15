@@ -253,6 +253,10 @@ markdown.core.ruler.after('task_lists', 'legacy_links', state => {
 markdown.renderer.rules.legacy_links = (tokens, index, options, { path = '/' }) =>
     tokens[index].meta.map(node => renderLegacyNode(node, path)).join('');
 
+export function standaloneVariable(source) {
+    return /^(?:[ \t]*\r?\n)* {0,3}(?:\$|%24)[a-z][\w-]*[ \t]*(?:\r?\n[ \t]*)*$/i.test(noteAppearance(source).source);
+}
+
 export function standaloneHtml(source) {
     const text = noteAppearance(source).source.trimStart();
     if (/^<!doctype\s+html\s*>/i.test(text)) return true;

@@ -4,7 +4,7 @@ const db = name => 'http://127.0.0.1:9000/notes/' + name + '.json?ns=demo-qkrs-d
 const headers = { Authorization: 'Bearer owner' };
 
 test('tooltip copies the current live cell, with a thin scrollbar and adjacent arrow', async ({ page, request, context }) => {
-    const fixture = ('<!doctype html>\n<p>Long sample</p>\n').repeat(45);
+    const fixture = ('Long sample with <plain text>\n').repeat(45);
     expect((await request.put(db('tooltip-copy-demo'), { headers, data: { content: '$$tooltip-copy-live' } })).ok()).toBeTruthy();
     expect((await request.put(db('tooltip-copy-live'), { headers, data: { content: '@trigger-inbox' } })).ok()).toBeTruthy();
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
