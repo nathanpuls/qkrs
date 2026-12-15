@@ -3,7 +3,7 @@
     import { Check, History, Copy, Link2, Pencil, QrCode, Search, Settings, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { getExactSearchPage, getOwnerPages } from '$lib/firebase.js';
-    import { isAppPath, needsDocumentNavigation, normalizePath, pageHref, readablePath } from '$lib/notes.js';
+    import { isAppPath, needsDocumentNavigation, normalizePath, pageHref, readablePath, sharePageUrl } from '$lib/notes.js';
     import { findPages, searchableNotes, searchQueryFor } from '$lib/search-pages.js';
     import OwnerAccess from './OwnerAccess.svelte';
 
@@ -300,7 +300,7 @@
     }
 
     const copyContent = () => copy(copySource(), 'content');
-    const copyLink = () => copy(location.href, 'link');
+    const copyLink = () => copy(sharePageUrl(location.href), 'link');
 
     function onKey(event) {
         if (event.target?.closest?.("dialog")) return;

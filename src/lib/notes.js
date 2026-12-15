@@ -89,6 +89,14 @@ export function pageHref(path) {
     return path.split('/').map(part => encodeURIComponent(part).replaceAll('%40', '@')).join('/');
 }
 
+// Only an apex URL with a single DNS-safe note name has a subdomain share form.
+export function sharePageUrl(href) {
+    const url = new URL(href);
+    const slug = /^\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/?$/i.exec(url.pathname)?.[1]?.toLowerCase();
+    if (url.origin !== 'https://qk.rs' || !slug || isAppPath('/' + slug)) return href;
+    return 'https://' + slug + '.qk.rs' + (url.search || url.hash ? '/' + url.search + url.hash : '');
+}
+
 export function readablePath(path) {
     try { return decodeURI(path).replace(/%40/gi, '@'); } catch { return path; }
 }
