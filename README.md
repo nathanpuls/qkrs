@@ -4,6 +4,8 @@ QK.rs is a public notebook with one Google-authenticated editor. The home page i
 
 Slash links start at the root. Type `/` in Edit to choose `/page` or `/ideas/page`. When a former shorthand would reach an existing child, View also shows that child beside the root link. An old and a new `/page` have identical source, so both get this hint. To settle a link permanently, use the full child path or an explicit Markdown root link such as `[page](/page)`. No notes are migrated. Use `\/page` to show a literal path.
 
+Use `//` at the start of a line or `/* … */` around a block to hide it in View. Put the markers on their own lines for multiple lines. Comments remain in the page source and are not private.
+
 Use Option/Alt + ↑ or ↓ in Edit to move selected text by one source line at the same column, or move a whole paragraph or list subtree with no selection. Hover on a bullet or task to drag among siblings. Escape closes suggestions first when visible. Reopening an unchanged note restores the selection.
 
 Search filters owner page paths and content as you type. Signed-out readers can filter links on the current page. Enter still opens a path directly.

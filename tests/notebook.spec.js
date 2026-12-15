@@ -319,10 +319,10 @@ test('a collapsed toolbar stays collapsed before the page scripts finish loading
     } finally { releaseScripts(); }
 });
 
-test('line comments stay in Edit without appearing in View', async ({ page }) => {
+test('line and block comments stay in Edit without appearing in View', async ({ page }) => {
     await page.goto('/line-comments-test');
     await signIn(page, OWNER_EMAIL);
-    const source = 'Visible note\n// hidden #comment $example\nhttps://example.com/';
+    const source = 'Visible note\n// hidden #comment $example\n/* hidden block\n# Another hidden line\n*/\nhttps://example.com/';
     await edit(page, source);
     const body = page.locator('#staticContentViewer');
     await expect(body).toContainText('Visible note');
