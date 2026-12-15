@@ -81,7 +81,7 @@
     $: viewPending = !editing && !problem && (!loaded || (inheritedView && !syncedSettled));
     $: htmlSource = inheritedView ? syncedContent : content;
     $: htmlPage = !editing && typeof htmlSource === 'string' && standaloneHtml(htmlSource);
-    $: showBreadcrumbs = path !== '/' && !viewPending && (editing || !appearance.bare);
+    $: showBreadcrumbs = path !== '/' && !viewPending && (editing || !appearance.hideBreadcrumbs);
     $: rendered = !editing && (inheritedView || !htmlPage) ? renderNote(content, path, owner) : '';
 
     function editFromFrame(event) {
@@ -270,7 +270,7 @@
         if (query.startsWith('@')) {
             const word = query.slice(1);
             return [
-                { key: 'command:bare', label: 'Hide breadcrumbs', insertion: '@bare', terms: ['hide breadcrumbs', 'no breadcrumbs', 'bare'] },
+                { key: 'command:hide-breadcrumbs', label: 'Hide breadcrumbs', insertion: '@hide-breadcrumbs', terms: ['hide-breadcrumbs'] },
                 { key: 'command:dark', label: 'Dark mode', insertion: '@dark', terms: ['dark mode'] },
             ].filter(choice => choice.terms.some(term => term.startsWith(word)));
         }
