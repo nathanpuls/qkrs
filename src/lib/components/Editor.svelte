@@ -928,7 +928,7 @@
                 <a class="variable-shortcut" href={pageHref(gutterReference.path)}
                     style:top={(hovered.top + 3) + 'px'}
                     aria-label={(gutterReference.variable ? 'Open variable ' : 'Open page ') + gutterReference.path}
-                    target="_blank" rel="noopener noreferrer" on:pointerdown|preventDefault>
+                    target={gutterReference.variable ? undefined : "_blank"} rel="noopener noreferrer" on:pointerdown|preventDefault>
                     <ArrowUpRight size={12} aria-hidden="true" />
                 </a>
             {/if}
