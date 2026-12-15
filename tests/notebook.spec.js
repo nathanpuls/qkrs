@@ -2203,18 +2203,39 @@ test('the leftmost gutter button deletes only the hovered source line and suppor
     await expect(editor).toHaveValue(source);
 
     await hover(2);
-    await remove.click();
-    await expect(editor).toHaveValue('First\n$logo\n- Parent\n    Continuation\nLast');
-    await hover(3);
+    await expect(remove).toHaveCount(0);
+    await hover(4);
     await expect(grip).toHaveCount(0);
     await remove.click();
-    await expect(editor).toHaveValue('First\n$logo\n- Parent\nLast');
-    await hover(3);
+    await expect(editor).toHaveValue('First\n$logo\n\n- Parent\nLast');
+    await hover(4);
     await remove.click();
-    await expect(editor).toHaveValue('First\n$logo\n- Parent');
+    await expect(editor).toHaveValue('First\n$logo\n\n- Parent');
     await editor.fill('Only line');
     await hover(0);
     await remove.click();
     await expect(editor).toHaveValue('');
     await expect(remove).toHaveCount(0);
+});
+
+test('pasting notebook URLs into Edit shortens only explicit dollar references', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/paste-url-test');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    const url = 'https://qk.rs/countdown-to-christmas';
+    const paste = async (before, clipboard, expected) => {
+        await editor.fill(before);
+        await editor.evaluate(el => el.setSelectionRange(el.value.length, el.value.length));
+        await page.evaluate(s => navigator.clipboard.writeText(s), clipboard);
+        await editor.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v');
+        await expect(editor).toHaveValue(expected);
+    };
+    await paste('$', url, '$countdown-to-christmas');
+    await paste('Preview $$', url + '/js?source=copy#clock', 'Preview $$countdown-to-christmas/js');
+    await paste('', '$' + url, '$countdown-to-christmas');
+    await paste('', url, url);
+    await paste('$', 'https://qk.rs.example.com/note', '$https://qk.rs.example.com/note');
+    await paste('$', 'https://qk.rs/x/about', '$https://qk.rs/x/about');
 });
