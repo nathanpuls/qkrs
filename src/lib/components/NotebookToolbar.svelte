@@ -379,7 +379,7 @@
         .matches::-webkit-scrollbar-track { background: transparent; }
         .matches::-webkit-scrollbar-thumb { background: var(--quiet-scroll-thumb); border-radius: 3px; }
     }
-    .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; }
+    .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; text-decoration: none; }
     .create-result { display: block; width: 100%; padding: .6rem 1rem; border: 0;
         font: inherit; color: inherit; text-align: left; background: none; cursor: pointer; }
     .create-result:hover, .create-result:focus-visible { background: #8882; }
