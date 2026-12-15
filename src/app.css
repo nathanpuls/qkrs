@@ -304,14 +304,14 @@ a {
   color: var(--primary);
 }
 
-/* Hashtag link styling (supports /x/hashtag and /x/hashtag/?tag=...) */
-#staticContentViewer a[href*="/x/hashtag"] {
+/* Style individual tags, not the /x/hashtags index link. */
+#staticContentViewer a:is([href="/x/hashtag"], [href^="/x/hashtag/"], [href^="/x/hashtag?"]) {
   color: var(--primary);
   font-weight: 600;
   text-decoration: none;
 }
 
-#staticContentViewer a[href*="/x/hashtag"]:hover {
+#staticContentViewer a:is([href="/x/hashtag"], [href^="/x/hashtag/"], [href^="/x/hashtag?"]):hover {
   text-decoration: underline;
 }
 
