@@ -35,6 +35,24 @@ test('an alias chain to the Sheet renders full HTML with default breadcrumbs and
     await expect(page.locator('.page-heading')).toBeVisible();
 });
 
+test('full HTML breadcrumbs are centered vertically without changing the header height', async ({ page }) => {
+    await page.route('**/x/trigger-inbox', route => route.fulfill({ json: { content: cell } }));
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 780 });
+        await page.goto('/variable-html-inbox');
+        const header = page.locator('.page-heading');
+        const crumbs = header.getByRole('navigation', { name: 'Breadcrumbs' });
+        await expect(crumbs).toBeVisible();
+        const pads = await header.evaluate(el => {
+            const outer = el.getBoundingClientRect();
+            const inner = el.querySelector('nav').getBoundingClientRect();
+            return [inner.top - outer.top, outer.bottom - inner.bottom];
+        });
+        expect(pads[0]).toBeCloseTo(pads[1]);
+        expect(pads[0] + pads[1]).toBeCloseTo(42);
+    }
+});
+
 test('full HTML stays embedded when there is other content or a tooltip', async ({ page }) => {
     await page.route('**/x/trigger-inbox', route => route.fulfill({ json: { content: cell } }));
     await page.goto('/variable-html-mixed');
