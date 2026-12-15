@@ -50,13 +50,13 @@ test('arrow keys fill the result path, preserve the match list, and let typing c
     const active = page.getByRole('navigation', { name: 'Search results' }).locator('a.keyboard-active');
     await input.fill('short');
     await input.press('ArrowDown');
-    await expect(active).toHaveText('short-list');
+    await expect(active.locator('.search-result-title')).toHaveText('short-list');
     await expect(input).toHaveValue('short-list');
     await input.press('ArrowDown');
-    await expect(active).toHaveText('x/shortcuts');
+    await expect(active.locator('.search-result-title')).toHaveText('x/shortcuts');
     await expect(input).toHaveValue('x/shortcuts');
     await input.press('ArrowUp');
-    await expect(active).toHaveText('short-list');
+    await expect(active.locator('.search-result-title')).toHaveText('short-list');
     await expect(input).toBeFocused();
     expect(await input.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([10, 10]);
     await page.keyboard.type('/ideas');
@@ -65,9 +65,9 @@ test('arrow keys fill the result path, preserve the match list, and let typing c
     await input.fill('shortcuts');
     await expect(active).toHaveCount(0);
     await input.press('ArrowUp');
-    await expect(active).toHaveText('x/shortcuts-extra');
+    await expect(active.locator('.search-result-title')).toHaveText('x/shortcuts-extra');
     await input.press('ArrowUp');
-    await expect(active).toHaveText('x/shortcuts');
+    await expect(active.locator('.search-result-title')).toHaveText('x/shortcuts');
     await input.press('Enter');
     await expect(page).toHaveURL('/x/shortcuts');
 });
@@ -77,7 +77,7 @@ test('Right Arrow opens the first match only from the end of the search text', a
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     const input = page.getByRole('textbox', { name: 'Page name' });
     await input.fill('short');
-    await expect(page.getByRole('navigation', { name: 'Search results' }).getByRole('link').first()).toHaveText('x/shortcuts');
+    await expect(page.getByRole('navigation', { name: 'Search results' }).getByRole('link').first().locator('.search-result-title')).toHaveText('x/shortcuts');
     await input.evaluate(el => el.setSelectionRange(1, 1));
     await input.press('ArrowRight');
     await expect(page).toHaveURL('/x/about');
@@ -174,4 +174,18 @@ test('phone search finds an exact public page without listing the owner catalog'
     await link.tap();
     await expect(page).toHaveURL(exact);
     await context.close();
+});
+
+test('search shows clickable result numbers without stealing typed digits', async ({ page }) => {
+    await page.goto('/x/about');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const input = page.getByPlaceholder('Search', { exact: true });
+    await input.pressSequentially('2026');
+    await expect(input).toHaveValue('2026');
+    await input.fill('short');
+    const result = page.getByRole('link', { name: 'x/shortcuts', exact: true });
+    const number = result.locator('.search-result-number');
+    await expect(number).toHaveText('1');
+    await number.click();
+    await expect(page).toHaveURL('/x/shortcuts');
 });
