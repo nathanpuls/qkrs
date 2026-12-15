@@ -348,7 +348,8 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 element.textContent = emptyText ?? '';
                 onAliasDocument?.(null);
             } else if (standaloneHtml(content)) {
-                element.replaceChildren(...(onAliasDocument ? [] : [embeddedDocument(content)]));
+                const livePreview = Boolean(element.closest('.variable-popover-body'));
+                element.replaceChildren(...(onAliasDocument ? [] : [embeddedDocument(content, { livePreview })]));
                 onAliasDocument?.(content);
             } else {
                 element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'),

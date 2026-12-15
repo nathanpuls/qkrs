@@ -1171,6 +1171,9 @@
         display: block; width: 100%; height: min(55dvh, 32rem); border: 0;
     }
     .note-view :global(.variable-popover-body .embedded-note-html) { width: min(28rem, 68vw); }
+    .note-view :global(.variable-popover-body .embedded-note-html[data-live-preview]) {
+        height: min(13.75rem, 50dvh);
+    }
     .note-view :global(.variable-popover-body > :first-child) { margin-top: 0; }
     .note-view :global(.variable-popover-body > :last-child) { margin-bottom: 0; }
     .note-view :global(.variable-popover-body > img[data-note-image]:only-child) {
