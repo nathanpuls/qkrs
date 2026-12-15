@@ -18,6 +18,21 @@ function singleBlockVariable(node) {
 export function setupVariables(container, onDirectInbox, onAlias) {
     const subscriptions = new Set([bindLiveInboxes(container, onDirectInbox, { renderFull: !onDirectInbox })]);
     const previewTriggers = new WeakMap();
+    const openPreviews = new Map();
+    const keyPreview = event => {
+        if (!['c', 'o'].includes(event.key) || event.defaultPrevented || event.isComposing ||
+            event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+            event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])') ||
+            document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') ||
+            document.getSelection()?.toString()) return;
+        const active = [...openPreviews.entries()].reverse().find(([panel]) =>
+            panel.matches(':popover-open[data-preview-ready]'));
+        if (!active) return;
+        event.preventDefault();
+        if (!event.repeat) active[1][event.key].click();
+    };
+    // Run before the page toolbar handles C at the window bubble phase.
+    window.addEventListener('keydown', keyPreview, true);
     let dismissPointer = null;
 
     // Native light-dismiss runs before click; remember what the gesture began on
@@ -149,7 +164,13 @@ export function setupVariables(container, onDirectInbox, onAlias) {
             const trackHover = event => {
                 if (event.pointerType !== 'mouse') return;
                 const target = event.type === 'pointerout' ? event.relatedTarget : event.target;
-                if (containsHover(target)) {
+                const bounds = panel.getBoundingClientRect();
+                // Keep the two corner actions reachable without making the
+                // invisible area intercept clicks intended for the note.
+                const nearActions = panel.hasAttribute('data-preview-ready') &&
+                    event.clientX >= bounds.right - 76 && event.clientX <= bounds.right + 18 &&
+                    event.clientY >= bounds.top - 24 && event.clientY <= bounds.top + 14;
+                if (containsHover(target) || nearActions) {
                     clearTimeout(leaveTimer);
                     leaveTimer = undefined;
                 } else if (leaveTimer === undefined) {
@@ -165,6 +186,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 leaveTimer = undefined;
                 window.removeEventListener('pointerout', trackHover, true);
                 window.removeEventListener('pointerover', trackHover, true);
+                window.removeEventListener('pointermove', trackHover, true);
             };
             trigger.addEventListener('pointerenter', hoverOpen);
             panel.addEventListener('beforetoggle', event => {
@@ -173,6 +195,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                     if (openingOnHover) {
                         window.addEventListener('pointerout', trackHover, true);
                         window.addEventListener('pointerover', trackHover, true);
+                        window.addEventListener('pointermove', trackHover, true);
                     }
                 } else stopHover();
             });
@@ -209,7 +232,9 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 const open = event.newState === 'open';
                 trigger.setAttribute('aria-expanded', String(open));
                 stopOpen();
+                openPreviews.delete(panel);
                 if (!open) return;
+                openPreviews.set(panel, { c: copy, o: pageLink });
                 body.textContent = 'No content yet';
                 body.scrollTop = 0;
                 const version = openVersion;
@@ -236,6 +261,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 trigger.removeEventListener('pointerenter', hoverOpen);
                 stopHover();
                 stopOpen();
+                openPreviews.delete(panel);
                 panel.remove();
             };
         });
@@ -307,6 +333,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
     }
     attachPopovers(container, new Set()).forEach(stop => subscriptions.add(stop));
     return () => {
+        window.removeEventListener('keydown', keyPreview, true);
         window.removeEventListener('pointerdown', rememberDismissal, true);
         window.removeEventListener('pointercancel', cancelDismissal, true);
         window.removeEventListener('click', consumeDismissal, true);

@@ -54,6 +54,13 @@
         </li>
 
         <li class="shortcut-item">
+            <div class="shortcut-icon"><Link2 aria-hidden="true" /></div>
+            <div class="shortcut-content">
+                <h3>Open Previewed Page <span class="shortcut">O</span></h3>
+                <p>While a preview is open, press O to open its page or C to copy its content.</p>
+            </div>
+        </li>
+        <li class="shortcut-item">
             <div class="icon-container">
                 <Link2 aria-hidden="true" />
             </div>
