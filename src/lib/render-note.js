@@ -306,25 +306,51 @@ export function isolatedDocument(source, { editNonce = null, scriptless = false 
 }
 
 const commentLine = /^[ \t]*\/\//m;
+const blockCommentStart = /^ {0,3}\/\*/m;
+
+// Let the Markdown block parser identify comments so CSS, scripts and fenced
+// examples retain their own syntax, and markup inside a hidden block cannot
+// accidentally open a code fence or consume the rest of the note.
+markdown.block.ruler.before('paragraph', 'note_block_comment', (state, start, end, silent) => {
+    if (state.blkIndent || state.sCount[start] >= 4 || state.parentType === 'blockquote') return false;
+    const offset = state.bMarks[start] + state.tShift[start];
+    if (!state.src.startsWith('/*', offset)) return false;
+    const close = state.src.indexOf('*/', offset + 2);
+    if (close < 0 || close + 2 > state.eMarks[end - 1]) return false;
+    let line = start;
+    while (line < end && state.eMarks[line] < close + 2) line++;
+    // Require the comment to end the line, rather than swallowing following text.
+    if (line === end || state.src.slice(close + 2, state.eMarks[line]).trim()) return false;
+    if (silent) return true;
+    const token = state.push('note_block_comment', '', 0);
+    token.map = [start, line + 1];
+    state.line = line + 1;
+    return true;
+}, { alt: ['paragraph'] });
+markdown.renderer.rules.note_block_comment = () => '';
+
 
 function withoutLineComments(source) {
     const { directiveLines } = noteAppearance(source);
-    if (!directiveLines.length && !commentLine.test(source)) return { text: source };
+    if (!directiveLines.length && !commentLine.test(source) && !blockCommentStart.test(source)) return { text: source };
 
     const normalized = source.replace(/\r\n?/g, '\n');
     const blocks = [];
     markdown.block.parse(normalized, markdown, {}, blocks);
     const codeLines = new Set();
+    const hiddenLines = new Set(directiveLines);
     for (const block of blocks) {
-        if (block.type !== 'fence' && block.type !== 'code_block' && !block.meta?.isolated) continue;
-        for (let line = block.map[0]; line < block.map[1]; line++) codeLines.add(line);
+        const targets = block.type === 'note_block_comment' ? hiddenLines
+            : block.type === 'fence' || block.type === 'code_block' || block.meta?.isolated ? codeLines : null;
+        if (!targets) continue;
+        for (let line = block.map[0]; line < block.map[1]; line++) targets.add(line);
     }
 
     const visible = [];
     // Task controls still point to the original editable source lines.
     const sourceLines = [];
     normalized.split('\n').forEach((line, index) => {
-        if (directiveLines.includes(index) || (commentLine.test(line) && !codeLines.has(index))) return;
+        if (hiddenLines.has(index) || (commentLine.test(line) && !codeLines.has(index))) return;
         visible.push(line);
         sourceLines.push(index);
     });
