@@ -1,27 +1,37 @@
-// A page directive is allowed on the first or last nonblank line, outside fenced code.
+// Page directives are allowed in groups at either end, outside fenced code.
+const directive = /^ {0,3}@(dark|bare)[ \t]*$/;
 export function noteAppearance(source) {
-    const unchanged = { dark: false, source, directiveLines: [] };
-    if (!/^ {0,3}@dark[ \t]*$/m.test(source)) return unchanged;
+    const result = { dark: false, bare: false, source, directiveLines: [] };
+    if (!/^ {0,3}@(dark|bare)[ \t]*$/m.test(source)) return result;
     const lines = source.split(/\r\n|\n|\r/);
+    const picked = new Set();
     const first = lines.findIndex(line => line.trim());
     const last = lines.findLastIndex(line => line.trim());
-    const isDark = line => /^ {0,3}@dark[ \t]*$/.test(line ?? '');
-    const directiveLines = [];
-    if (isDark(lines[first])) directiveLines.push(first);
-    if (last !== first && isDark(lines[last])) {
-        let fence = null;
-        for (let i = first; i < last; i++) {
-            const token = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
-            if (!token) continue;
-            if (fence) {
-                if (token[1][0] === fence[0] && token[1].length >= fence.length && !token[2].trim()) fence = null;
-            } else if (token[1][0] !== '`' || !token[2].includes('`')) fence = token[1];
-        }
-        if (!fence) directiveLines.push(last);
+    for (let i = first; i <= last; i++) {
+        if (!lines[i].trim()) continue;
+        if (!directive.test(lines[i])) break;
+        picked.add(i);
     }
-    return directiveLines.length ? {
-        dark: true, source: lines.filter((_, i) => !directiveLines.includes(i)).join('\n'), directiveLines
-    } : unchanged;
+    const inFence = new Set();
+    let fence = null;
+    for (let i = first; i <= last; i++) {
+        if (fence) inFence.add(i);
+        const token = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
+        if (!token) continue;
+        if (fence) {
+            if (token[1][0] === fence[0] && token[1].length >= fence.length && !token[2].trim()) fence = null;
+        } else if (token[1][0] !== '`' || !token[2].includes('`')) fence = token[1];
+    }
+    for (let i = last; i >= first; i--) {
+        if (!lines[i].trim()) continue;
+        if (inFence.has(i) || !directive.test(lines[i])) break;
+        picked.add(i);
+    }
+    if (!picked.size) return result;
+    result.directiveLines = [...picked].sort((a, b) => a - b);
+    for (const i of picked) result[directive.exec(lines[i])[1]] = true;
+    result.source = lines.filter((_, i) => !picked.has(i)).join('\n');
+    return result;
 }
 
 export const MAX_NOTE_SIZE = 500_000;
@@ -124,6 +134,9 @@ export function* pageReferences(line, lineStart = 0) {
 }
 
 export function getCompletion(text, caret) {
+    const prefix = text.slice(0, caret);
+    const command = /(?:^|\r?\n) {0,3}(@[A-Za-z-]*)$/.exec(prefix);
+    if (command) return { start: caret - command[1].length, end: caret, token: command[1] };
     const match = text.slice(0, caret).match(/(?:^|\s)(\/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?[A-Za-z][\w-]*)$/u);
     if (!match) return null;
     return { start: caret - match[1].length, end: caret, token: match[1] };
