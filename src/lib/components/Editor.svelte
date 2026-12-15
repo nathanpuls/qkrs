@@ -1227,7 +1227,7 @@
     }
     .standalone > .page-heading {
         box-sizing: border-box; width: var(--notebook-width); margin-inline: auto;
-        padding-top: var(--notebook-top); padding-bottom: 12px;
+        padding-block: calc((var(--notebook-top) + 12px) / 2);
     }
     .standalone :global(#htmlTools), .standalone :global(#topSearchContainer),
     .view-pending :global(#bottomBar), .view-pending :global(#topSearchContainer) { display: none !important; }
