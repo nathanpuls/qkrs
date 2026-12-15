@@ -5,13 +5,13 @@
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
+    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
     import { setupVariables } from '$lib/variables.js';
     import { rowsFor, reorder } from '$lib/reorder.js';
-    import { tokenPosition, sourceLinePositions } from '$lib/textarea-position.js';
+    import { tokenContainsPoint, tokenPosition, sourceLinePositions } from '$lib/textarea-position.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
     import NoteAudio from './NoteAudio.svelte';
     import NotebookToolbar from './NotebookToolbar.svelte';
@@ -393,6 +393,26 @@
         menu.style.left = Math.max(left + gap, Math.min(anchor.left, left + width - gap - menu.offsetWidth)) + 'px';
         menu.style.top = (flip ? anchor.top - gap - menu.offsetHeight : anchor.bottom + gap) + 'px';
         menu.style.visibility = 'visible';
+    }
+
+    let editorPointer;
+    function editorPointerDown(event) {
+        editorPointer = event.isPrimary && event.button === 0 && !event.shiftKey &&
+            !event.altKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY } : null;
+    }
+
+    function editorClick(event) {
+        const down = editorPointer;
+        editorPointer = null;
+        if (down && event.detail === 1 && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            Math.hypot(event.clientX - down.x, event.clientY - down.y) <= 4 &&
+            editor.selectionStart === editor.selectionEnd) {
+            const reference = editableReferenceAt(editor.value, editor.selectionStart);
+            if (reference && tokenContainsPoint(editor, reference, event.clientX, event.clientY)) {
+                editor.setSelectionRange(reference.start, reference.end);
+            }
+        }
+        checkCompletion();
     }
 
     function checkCompletion() {
@@ -917,7 +937,7 @@
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div class="edit-area" on:pointermove={trackPointer} on:pointerleave={leaveGutter}>
             <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
-                on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:click={checkCompletion} on:keydown={editorKey} on:keyup={editorKeyUp}
+                on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:pointerdown={editorPointerDown} on:click={editorClick} on:keydown={editorKey} on:keyup={editorKeyUp}
                 on:blur={finishEditorFocus}></textarea>
             {#if markers.length}
                 <div class="edit-gutter" class:grabbable={hovered || drag} aria-hidden="true"

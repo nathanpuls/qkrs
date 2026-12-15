@@ -122,6 +122,22 @@ export function pageReferenceAt(text, caret) {
     return null;
 }
 
+// Reuse the editor's navigation reference boundaries and only select directives
+// where they actually affect the note (not addresses or fenced examples).
+export function editableReferenceAt(text, caret) {
+    const ref = pageReferenceAt(text, caret);
+    if (ref) return ref;
+    const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
+    const rest = text.slice(lineStart);
+    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs))[ \t]*(?=\r?$)/m.exec(rest);
+    if (!match || match.index !== 0) return null;
+    const start = lineStart + match[0].indexOf('@');
+    const end = start + match[1].length;
+    if (caret < start || caret > end) return null;
+    const line = text.slice(0, lineStart).split('\n').length - 1;
+    return noteAppearance(text).directiveLines.includes(line) ? { start, end } : null;
+}
+
 export function* pageReferences(line, lineStart = 0) {
     const pattern = /(^|\s)(\$\$?([A-Za-z][\w-]*)(?::[1-9]\d{0,3})?|\/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+(?:\/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+)*)(?=$|\s|[.,!?;:)])/gu;
     for (const match of line.matchAll(pattern)) {
