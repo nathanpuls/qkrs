@@ -6,18 +6,18 @@ const headers = { Authorization: 'Bearer owner' };
 const db = 'http://127.0.0.1:9000';
 const ns = '?ns=demo-qkrs-default-rtdb';
 
-test('/s is an ordinary note with its toolbar and search autofocus', async ({ page, request }) => {
+test('/search is an ordinary note with its toolbar and search autofocus', async ({ page, request }) => {
     const target = '/search-start-fixture';
     expect((await request.put(db + '/qkrsConfig.json' + ns, { headers, data: { ownerEmail: owner, ownerAccess: true } })).ok()).toBeTruthy();
     expect((await request.put(db + '/qkrsPages/' + encodeURIComponent(pageKey(target)) + '.json' + ns,
         { headers, data: { path: target, content: 'Notebook test page.', updatedAt: 1 } })).ok()).toBeTruthy();
-    expect((await request.put(db + '/qkrsPages/' + encodeURIComponent(pageKey('/s')) + '.json' + ns,
-        { headers, data: { path: '/s', content: 'Regular note contents.', updatedAt: 1 } })).ok()).toBeTruthy();
-    await page.goto('/s');
+    expect((await request.put(db + '/qkrsPages/' + encodeURIComponent(pageKey('/search')) + '.json' + ns,
+        { headers, data: { path: '/search', content: 'Regular note contents.', updatedAt: 1 } })).ok()).toBeTruthy();
+    await page.goto('/search');
     const box = page.getByRole('textbox', { name: 'Page name' });
     await expect(box).toBeFocused();
     await expect(page.getByRole('search')).toBeVisible();
-    await expect(page).toHaveTitle('s');
+    await expect(page).toHaveTitle('search');
     await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
     await expect(page.getByText('Regular note contents.')).toBeVisible();
@@ -41,7 +41,7 @@ test('/s is an ordinary note with its toolbar and search autofocus', async ({ pa
     await expect(page).toHaveURL(target);
     await expect(page.getByText('Notebook test page.')).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL('/s');
+    await expect(page).toHaveURL('/search');
     await expect(box).toBeFocused();
 });
 
@@ -49,11 +49,19 @@ test('signed-out search opens a known exact page without exposing the index', as
     const path = '/exact-search-start-fixture';
     expect((await request.put(db + '/qkrsPages/' + encodeURIComponent(pageKey(path)) + '.json' + ns,
         { headers, data: { path, content: 'Find this by exact match.', updatedAt: 1 } })).ok()).toBeTruthy();
-    await page.goto('/s');
+    await page.goto('/search');
     const box = page.getByRole('textbox', { name: 'Page name' });
     await expect(box).toBeFocused();
     await box.fill(path.slice(1, -1));
     await expect(page.getByText('No matches', { exact: true })).toBeVisible();
     await box.fill(path.slice(1));
     await expect(page.getByRole('link', { name: path.slice(1), exact: true })).toBeVisible();
+});
+
+test('/s remains a regular note and does not open search', async ({ page, request }) => {
+    expect((await request.put(db + '/qkrsPages/' + encodeURIComponent(pageKey('/s')) + '.json' + ns,
+        { headers, data: { path: '/s', content: '/search', updatedAt: 1 } })).ok()).toBeTruthy();
+    await page.goto('/s');
+    await expect(page.getByRole('link', { name: 'search', exact: true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Page name' })).toHaveCount(0);
 });

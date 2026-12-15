@@ -1465,7 +1465,7 @@
 <NotebookToolbar historyAction={owner && loaded && editablePath ? showHistory : null} bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage}
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
-    autoSearch={path === '/s' && !viewPending}
+    autoSearch={path === '/search' && !viewPending}
     clearPage={owner && loaded && editablePath && !editing ? clearViewedPage : null}
     copySource={() => content} beforeSignOut={flush} />
     {#if inlineNotice && !editing}
