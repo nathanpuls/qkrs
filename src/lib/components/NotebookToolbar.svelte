@@ -270,10 +270,10 @@
         }
     }
 
-    function showNotice(message, duration = 1600) {
+    function showNotice(message) {
         notice = message;
         clearTimeout(noticeTimer);
-        noticeTimer = setTimeout(() => notice = '', duration);
+        noticeTimer = setTimeout(() => notice = '', 6000);
     }
 
     function requestEdit() {
@@ -418,8 +418,8 @@
             <button type="button" on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode size={16} aria-hidden="true" /> QR code</button>
         </div>
     </div>
-    {#if notice && (!collapsed || compact)}<div class="copy-notice" role="status">{notice}</div>{/if}
 </div>
+{#if notice}<div class="notebook-toast" role="status">{notice}</div>{/if}
 
 {#if qrOpen}
     <div class="qr-overlay" role="presentation" on:click|self={() => qrOpen = false}>
@@ -498,8 +498,6 @@
 
     .compact { grid-area: 1 / 2; position: relative; align-self: center; padding-inline-end: 10px; }
     .compact button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
-    .compact .copy-notice { top: 100%; bottom: auto; right: 0; z-index: 1; white-space: nowrap; }
-    .copy-notice { position: absolute; bottom: 100%; padding: 5px 10px; background: var(--search); }
     .qr-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0008; }
     .qr { display: grid; padding: 16px; border-radius: 8px; background: white; max-width: calc(100vw - 40px); }
     .qr-close {

@@ -198,7 +198,7 @@ test('owner can reorder tiles in View without moving comments and can undo', asy
     await expect(tiles.first().getByRole('link')).toHaveAttribute('href',b);
     await expect(page).toHaveURL(host);
     await expect(page.getByRole('textbox',{name:'Page source'})).toHaveCount(0);
-    const notice = page.locator('.grid-notice');
+    const notice = page.locator('.notebook-toast').filter({hasText:'Grid reordered.'});
     await expect(notice.getByText('Grid reordered.')).toBeVisible();
     await expect(notice).toHaveCSS('right','12px');
     await expect(notice).toHaveCSS('bottom','12px');
@@ -248,4 +248,30 @@ test('mobile can long-press a tile and change the grid order in View', async ({b
         await expect(tiles.first().getByRole('link')).toHaveAttribute('href',b);
         await expect(page).toHaveURL(host);
     } finally { await ctx.close(); }
+});
+
+test('grid-only notes fit the viewport and mixed tiles keep their text at the top', async ({page,request}) => {
+    const host='/grid-fit-whole', label=host+'/label', snippet=host+'/snippet', list=host+'/list', plain=host+'/plain';
+    const refs = [label,list,plain,plain,plain,plain,plain,plain,plain];
+    for(const [path,content] of [[host,'@grid\n' + refs.map(r=>'='+r.slice(1)).join('\n')],
+        [label,'Countdown\n='+snippet.slice(1)],[snippet,'<section>9 days</section>'],
+        [list,'Checklist\n- [ ] Try a different tile\n- [ ] Drag a line up'],[plain,'Plain note']]){
+        expect((await request.put(db(path),{headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    for(const [width,height] of [[1440,720],[1024,760],[390,650]]){
+        await page.setViewportSize({width,height});
+        await page.goto(host);
+        const tiles=page.getByRole('region',{name:'Page grid'}).getByRole('article');
+        await expect(tiles).toHaveCount(9);
+        await expect(tiles.first().locator('iframe').contentFrame().getByText('9 days')).toBeVisible();
+        await expect.poll(()=>page.locator('html').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
+        await expect(tiles.first().locator('.page-grid-content')).not.toHaveCSS('align-content','center');
+        const labelBox=await tiles.first().getByText('Countdown',{exact:true}).boundingBox();
+        const plainBox=await tiles.nth(2).getByText('Plain note',{exact:true}).boundingBox();
+        expect(Math.abs(labelBox.y-plainBox.y)).toBeLessThan(1);
+        const task=tiles.nth(1).getByText('Try a different tile',{exact:true});
+        const taskSize=await task.evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+        const bodySize=await tiles.nth(2).getByText('Plain note',{exact:true}).evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+        expect(taskSize).toBeLessThan(bodySize);
+    }
 });

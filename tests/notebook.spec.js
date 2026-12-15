@@ -1497,6 +1497,21 @@ test('the homepage social title remains qk.rs', async ({ page }) => {
     await expect(page).toHaveTitle('qk.rs');
 });
 
+test('toolbar notices share the bottom-right position and expire', async ({page}) => {
+    await page.goto('/flat');
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+        value: () => Promise.reject(new Error('Test clipboard failure'))
+    }));
+    await page.clock.install();
+    await page.getByRole('button',{name:'Copy content',exact:true}).click();
+    const toast = page.locator('.notebook-toast').filter({hasText:'Copy failed'});
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveCSS('right','12px');
+    await expect(toast).toHaveCSS('bottom','12px');
+    await page.clock.fastForward(6100);
+    await expect(toast).toHaveCount(0);
+});
+
 test('owner can paste in View, undo, and still paste normally in fields', async ({ page, context, request }) => {
     await page.goto('/arnp');
     await expect(page.getByText('Top-level ARNP page', { exact: true })).toBeVisible();
@@ -1515,6 +1530,9 @@ test('owner can paste in View, undo, and still paste normally in fields', async 
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await expect.poll(async () => (await (await request.get(pageUrl('/arnp'))).json())?.content).toBe(draft);
 
+    const notice = page.locator('.notebook-toast').filter({hasText:'Page replaced.'});
+    await expect(notice).toHaveCSS('bottom','12px');
+    await expect(notice).toHaveCSS('right','12px');
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByText('Top-level ARNP page', { exact: true })).toBeVisible();
     await expect.poll(async () => (await (await request.get(pageUrl('/arnp'))).json())?.content).toBe('Top-level ARNP page');

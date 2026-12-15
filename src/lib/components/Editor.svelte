@@ -47,10 +47,9 @@
     let active = false;
     let viewUndo = null;
     let viewNotice = '';
-    let gridNoticeTimer;
+    let noticeTimer;
     let noticeElement;
-    $: gridNotice = Boolean(viewUndo?.grid && viewNotice === 'Grid reordered.');
-    $: armGridNotice(gridNotice, viewNotice, viewUndo);
+    $: armViewNotice(Boolean(viewNotice), viewNotice, viewUndo);
     let drag = null;
     let recovery = null;
     let editingBase = null;
@@ -156,7 +155,7 @@
             viewport?.removeEventListener('resize', editorViewportResize);
             viewport?.removeEventListener('scroll', scheduleMenu);
             cancelAnimationFrame(menuFrame);
-            clearTimeout(gridNoticeTimer);
+            clearTimeout(noticeTimer);
             flush().catch(() => {});
         };
     });
@@ -665,6 +664,23 @@
         let previousMarkup;
         let previousOwner;
         let cleanup = () => {};
+        function fitGridOnly() {
+            const grid = node.childElementCount === 1 ? node.firstElementChild : null;
+            if (!grid?.matches('.page-grid') || !grid.getClientRects().length) return;
+            const rows = Math.ceil(grid.children.length / 3);
+            if (!rows) return;
+            const style = getComputedStyle(grid);
+            const gap = parseFloat(style.rowGap) || 0;
+            const bottom = (parseFloat(style.marginBottom) || 0) + (parseFloat(getComputedStyle(document.body).paddingBottom) || 0);
+            const height = document.documentElement.clientHeight - grid.getBoundingClientRect().top - window.scrollY - bottom;
+            const square = Math.max(48, Math.floor((height - gap * (rows - 1)) / rows));
+            const width = (square * 3 + gap * 2) + 'px';
+            if (grid.style.maxWidth !== width) grid.style.maxWidth = width;
+        }
+        const gridPageObserver = new ResizeObserver(fitGridOnly);
+        gridPageObserver.observe(node);
+        window.addEventListener('resize', fitGridOnly);
+        window.visualViewport?.addEventListener('resize', fitGridOnly);
         function fitTileDocument(frame, height) {
             const content = frame.parentElement?.parentElement;
             if (!content?.matches('.page-grid-content') || !height || !content.clientHeight) return;
@@ -721,6 +737,7 @@
             if (patchOnly) return;
             cleanup();
             node.innerHTML = markup;
+            fitGridOnly();
             for (const tile of node.querySelectorAll('.page-grid-content')) gridObserver.observe(tile);
             const players = Array.from(node.querySelectorAll('.note-audio'), target =>
                 mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
@@ -777,6 +794,9 @@
         node.addEventListener('play', pauseOtherTracks, true);
         update(initial);
         return { update, destroy: () => {
+            gridPageObserver.disconnect();
+            window.removeEventListener('resize', fitGridOnly);
+            window.visualViewport?.removeEventListener('resize', fitGridOnly);
             window.removeEventListener('message', resizeNoteSnippet);
             node.removeEventListener('play', pauseOtherTracks, true);
             imageObserver.disconnect();
@@ -895,22 +915,26 @@
         openEditor();
     }
 
-    function pauseGridNotice() {
-        clearTimeout(gridNoticeTimer);
+    function pauseViewNotice() {
+        clearTimeout(noticeTimer);
     }
 
-    function armGridNotice(show) {
-        pauseGridNotice();
-        if (show && typeof window !== 'undefined') gridNoticeTimer = setTimeout(() => {
+    function armViewNotice(show) {
+        pauseViewNotice();
+        if (show && typeof window !== 'undefined') noticeTimer = setTimeout(() => {
             if (noticeElement?.matches(':hover, :focus-within')) return;
-            clearPasteNotice();
+            hideViewNotice();
         }, 6000);
     }
 
-    function clearPasteNotice() {
-        pauseGridNotice();
-        viewUndo = null;
+    function hideViewNotice() {
+        pauseViewNotice();
         viewNotice = '';
+    }
+
+    function clearPasteNotice() {
+        hideViewNotice();
+        viewUndo = null;
     }
 
     const gridTaskWrites = new Set();
@@ -1263,7 +1287,7 @@
             <button type="button" on:click={discardDraft}>{draftConflict ? 'Use saved version' : 'Discard draft'}</button>
         </aside>
     {/if}
-    {#if uploading && !viewNotice}<span class="paste-notice" role="status">Adding to page…</span>{/if}
+    {#if uploading && !viewNotice}<span class="notebook-toast" role="status">Adding to page…</span>{/if}
     {#if editing}
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div class="edit-area">
@@ -1347,21 +1371,21 @@
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
-    {#if owner && !editing && (viewUndo || viewNotice)}
-        <div class="paste-notice" class:grid-notice={gridNotice} bind:this={noticeElement}
-            on:pointerleave={() => armGridNotice(gridNotice)} on:focusout={() => armGridNotice(gridNotice)}>
+    {#if owner && !editing && viewNotice}
+        <div class="notebook-toast" bind:this={noticeElement}
+            on:pointerleave={() => armViewNotice(Boolean(viewNotice))} on:focusout={() => armViewNotice(Boolean(viewNotice))}>
             <span role="status">{viewNotice}</span>
             {#if viewUndo}
                 <button type="button" disabled={saving} on:click={() => saveFromView(viewUndo.before, true)}>Undo</button>
             {/if}
-            <button type="button" aria-label="Dismiss paste notice" on:click={clearPasteNotice}>×</button>
+            <button type="button" aria-label="Dismiss notice" on:click={hideViewNotice}>×</button>
         </div>
     {/if}
 </main>
 
 <style>
     .dark-note #editor { background: var(--bg); color: var(--black); }
-    .dark-note .versions, .dark-note .draft-recovery, .dark-note .paste-notice,
+    .dark-note .versions, .dark-note .draft-recovery,
     .dark-note .suggestions, .dark-note .suggestions button, .dark-note .suggestions a { background: var(--search); color: var(--black); }
     .dark-note .versions p, .dark-note :global(.task-done) { color: #bbb; }
     .dark-note .versions select, .dark-note .versions button,
@@ -1435,6 +1459,10 @@
         gap: 12px;
         margin-block: .75em;
     }
+    #staticContentViewer:has(> :global(.page-grid:only-child)) {
+        min-height: 0; padding-bottom: 0; margin-bottom: 0;
+    }
+    #staticContentViewer > :global(.page-grid:only-child) { margin-inline: auto; }
     .note-view :global(.page-grid-tile) {
         box-sizing: border-box;
         aspect-ratio: 1;
@@ -1481,7 +1509,7 @@
         min-width: 0; min-height: 0;
         overflow: clip;
         overflow-wrap: anywhere;
-        font-size: clamp(.85rem, 4.3cqw, 1.55rem);
+        font-size: clamp(.81rem, 4.05cqw, 1.43rem);
         line-height: 1.22;
     }
     .note-view :global(.page-grid-content :is(a, input, label, button, summary, audio, iframe[data-grid-document])) {
@@ -1491,7 +1519,12 @@
     .note-view :global(.page-grid-content iframe:not([data-grid-document])) { pointer-events: none; }
     .note-view :global(.page-grid-content :is(h1, h2, h3)) { font-size: 1.12em; margin: 0 0 .3em; }
     .note-view :global(.page-grid-content :is(p, ul, ol)) { margin-block: .2em; }
-    .note-view :global(.page-grid-content:has(iframe[data-note-snippet])) { display: grid; align-content: center; }
+    .note-view :global(.page-grid-content :is(ul, ol):has(> .task-list-item)) {
+        padding-inline-start: 0; font-size: .88em;
+    }
+    .note-view :global(.page-grid-content:has(iframe[data-note-snippet]):not(:has(p,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,pre))) {
+        display: grid; align-content: center;
+    }
     .note-view :global(.page-grid-content:has(.page-grid-play)) { display: grid; place-items: center; }
     .note-view :global(.page-grid-play) {
         display: grid; place-items: center;
@@ -1638,17 +1671,6 @@
     @media (pointer: coarse) { .standalone-edit { opacity: 1; } }
 
     .error { margin-inline: 10px; }
-    .paste-notice {
-        position: fixed; z-index: 10000; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom));
-        display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; max-width: calc(100vw - 24px);
-        background: #fff; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;
-    }
-    .paste-notice.grid-notice {
-        right: calc(12px + env(safe-area-inset-right));
-        bottom: calc(12px + env(safe-area-inset-bottom));
-    }
-    .paste-notice button { background: none; border: none; color: inherit; cursor: pointer; font: inherit; min-height: 32px; }
-    .paste-notice button:first-of-type:not(:last-of-type) { text-decoration: underline; }
     .suggestions {
         position: fixed;
         z-index: 10001;
