@@ -1,0 +1,28 @@
+name: Deploy Quackers redirect Worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node --test tests/subdomain.test.mjs
+      - name: Publish Worker code without modifying routes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          upload="$(npx --yes wrangler@4.54.0 versions upload --config workers/wrangler.toml)"
+          printf '%s\n' "$upload"
+          version="$(printf '%s\n' "$upload" | sed -nE 's/.*Version ID: ([0-9a-f-]{36}).*/\1/p' | tail -1)"
+          test -n "$version"
+          npx --yes wrangler@4.54.0 versions deploy "$version@100%" --config workers/wrangler.toml --yes
