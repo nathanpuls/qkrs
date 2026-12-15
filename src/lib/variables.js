@@ -5,6 +5,14 @@ import { listenToNote } from './firebase.js';
 import { renderVariable, standaloneHtml, standaloneVariable } from './render-note.js';
 
 let nextPopover = 0;
+let measureContext;
+function previewInset(trigger) {
+    const style = getComputedStyle(trigger);
+    measureContext ??= document.createElement('canvas').getContext('2d');
+    if (!measureContext) return parseFloat(style.fontSize) * 3.25;
+    measureContext.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+    return 5.5 * measureContext.measureText('0').width;
+}
 const previewSources = new WeakMap();
 function singleBlockVariable(node) {
     const children = [...node.children];
@@ -220,26 +228,13 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 if (!panel.matches(':popover-open')) return;
                 const anchor = trigger.getBoundingClientRect();
                 const gap = 6;
-                const sideGap = 10;
                 const width = document.documentElement.clientWidth;
                 const height = document.documentElement.clientHeight;
                 const panelWidth = panel.offsetWidth;
                 const panelHeight = panel.offsetHeight;
-                const list = trigger.closest('.variable-popover-body') ?? container;
-                const parentPreview = trigger.closest('.variable-popover');
-                let columnRight = anchor.right;
-                for (const link of list.querySelectorAll('a[href]')) {
-                    if (link.closest('.variable-popover') !== parentPreview) continue;
-                    const box = link.getBoundingClientRect();
-                    if (box.width && Math.abs(anchor.left - box.left) <= 3 &&
-                        Math.abs(anchor.top - box.top) <= panelHeight + 2 * anchor.height) {
-                        columnRight = Math.max(columnRight, box.right);
-                    }
-                }
-                // Keep it tied to the hovered word rather than all the way
-                // past the widest nearby link; their left edges stay exposed.
-                const sideX = anchor.right + Math.max(gap, (columnRight + sideGap - anchor.right) / 3);
-                const side = sideX + panelWidth + gap <= width;
+                // Keep the start of every source link exposed, regardless of label length.
+                const sideX = anchor.left + previewInset(trigger);
+                const side = width > 440 && sideX + panelWidth + gap <= width;
                 const x = side ? sideX : Math.max(gap, Math.min(anchor.left, width - panelWidth - gap));
                 const below = height - anchor.bottom;
                 const y = side ? anchor.top : below < panelHeight + gap && anchor.top > below
