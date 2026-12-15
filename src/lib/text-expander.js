@@ -4,11 +4,18 @@ export const expanderRulesPath = '/@text-expander';
 
 export function readExpansionRules(source) {
     const rules = new Map();
+    let prefix = '.';
     for (const line of (source ?? '').split(/\r?\n/, 200)) {
-        const rule = /^([\p{L}\p{N}_'-]{1,48})[ \t]*=[ \t]*([^\r\n<>\x00-\x1f]{1,140})$/u.exec(line.trim());
-        if (rule) rules.set(rule[1].toLowerCase(), rule[2].trim());
+        const trimmed = line.trim();
+        const setting = /^prefix[ \t]*=[ \t]*(\S{1,12})$/iu.exec(trimmed);
+        if (setting) {
+            prefix = setting[1];
+            continue;
+        }
+        const rule = /^([\p{L}\p{N}_'-]{1,48})[ \t]*=[ \t]*([^\r\n<>\x00-\x1f]{1,140})$/u.exec(trimmed);
+        if (rule && rule[1].toLowerCase() !== 'prefix') rules.set(rule[1].toLowerCase(), rule[2].trim());
     }
-    return rules;
+    return { prefix, rules };
 }
 
 function isCodeOrLink(text, at) {
@@ -25,15 +32,16 @@ function isCodeOrLink(text, at) {
         (current.split('`').length - 1) % 2 || current.lastIndexOf('[') > current.lastIndexOf(']'));
 }
 
-export function expandText(text, caret, rules) {
-    if (!rules?.size || !noteAppearance(text).textExpander) return null;
-    const from = Math.max(0, caret - 52);
-    const before = text.slice(from, caret);
-    const match = /(^|[\s“"'(])([\p{L}\p{N}_'-]{1,48})([\s.,!?;:])$/u.exec(before);
-    if (!match || (from && !match[1] && match.index === 0)) return null;
-    const suffix = rules.get(match[2].toLowerCase());
-    const end = caret - match[3].length;
-    if (!suffix || isCodeOrLink(text, end)) return null;
-    const start = end - match[2].length;
-    return { text: text.slice(0, start) + suffix + text.slice(end), caret: caret + suffix.length - match[2].length };
+export function expandText(text, caret, config) {
+    if (!config?.rules.size || !noteAppearance(text).textExpander ||
+        /^[\p{L}\p{N}_'-]/u.test(text.slice(caret))) return null;
+    const { prefix, rules } = config;
+    for (const [trigger, replacement] of rules) {
+        const start = caret - prefix.length - trigger.length;
+        if (start < 0 || text.slice(start, start + prefix.length) !== prefix ||
+            text.slice(start + prefix.length, caret).toLowerCase() !== trigger ||
+            (start > 0 && !/[\s“"'(]/u.test(text[start - 1])) || isCodeOrLink(text, start)) continue;
+        return { text: text.slice(0, start) + replacement + text.slice(caret), caret: start + replacement.length };
+    }
+    return null;
 }
