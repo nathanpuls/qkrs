@@ -230,7 +230,22 @@
     }
 
     async function searchKey(event) {
-        if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !matches.length) return;
+        if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+        const literalDigit = event.shiftKey && /^Digit[0-9]$/.test(event.code) ? event.code.at(-1) : null;
+        if (literalDigit) {
+            event.preventDefault();
+            const field = event.currentTarget;
+            field.setRangeText(literalDigit, field.selectionStart, field.selectionEnd, 'end');
+            searchQuery = field.value;
+            resetSearchBrowsing();
+            return;
+        }
+        if (event.shiftKey || !matches.length) return;
+        if (/^[1-9]$/.test(event.key) && matches[Number(event.key) - 1]) {
+            event.preventDefault();
+            if (!event.repeat) openSearchTarget(matches[Number(event.key) - 1].path);
+            return;
+        }
         if (event.key === 'ArrowRight') {
             const field = event.currentTarget;
             if (!event.repeat && field.selectionStart === field.value.length && field.selectionEnd === field.value.length) {
@@ -357,7 +372,7 @@
     <form id="topSearchContainer" role="search" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
         <!-- svelte-ignore a11y-autofocus -->
         <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
-            placeholder="Find a page" aria-label="Page name" autocomplete="off" autofocus={searchOnly}
+            placeholder="Search" aria-label="Page name" autocomplete="off" autofocus={searchOnly}
             on:keydown={searchKey} on:input={resetSearchBrowsing} />
         {#if !searchOnly || searchQuery}
             <button id="clearSearchBtn" type="button" aria-label={searchOnly ? 'Clear search' : 'Close search'}
@@ -369,8 +384,12 @@
             <nav aria-label="Search results" class="matches" class:mouse-moved={searchHover} bind:this={searchResults}>
                 {#each matches as result, index (result.path)}
                     <a href={pageHref(result.path)} class:keyboard-active={index === activeResult}
+                        aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
                         data-sveltekit-reload={needsDocumentNavigation(pageHref(result.path)) ? '' : undefined}
-                        on:click={closeSearch}>{searchLabel(result.path)}</a>
+                        on:click={closeSearch}>
+                        <span class="search-result-number" aria-hidden="true">{index + 1}</span>
+                        <span class="search-result-title">{searchLabel(result.path)}</span>
+                    </a>
                 {/each}
                 {#if createPath}
                     <button class="create-result" type="button" on:click={startCreate}>Create</button>
@@ -472,7 +491,11 @@
         .matches::-webkit-scrollbar-track { background: transparent; }
         .matches::-webkit-scrollbar-thumb { background: var(--quiet-scroll-thumb); border-radius: 3px; }
     }
-    .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; text-decoration: none; }
+    .matches a {
+        display: grid; grid-template-columns: 2ch minmax(0, 1fr); gap: .75em; align-items: baseline;
+        padding: .6rem 1rem; overflow-wrap: anywhere; text-decoration: none;
+    }
+    .search-result-number { color: inherit; opacity: .55; font-size: .85em; font-variant-numeric: tabular-nums; text-align: right; }
     .create-result { display: block; width: 100%; padding: .6rem 1rem; border: 0;
         font: inherit; font-weight: 700; color: inherit; text-align: left; background: none; cursor: pointer; }
     .matches.mouse-moved .create-result:hover, .create-result:focus-visible { background: #8882; }
