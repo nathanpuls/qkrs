@@ -180,10 +180,18 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 const bounds = panel.getBoundingClientRect();
                 // Keep the two corner actions reachable without making the
                 // invisible area intercept clicks intended for the note.
-                const nearActions = panel.hasAttribute('data-preview-ready') &&
-                    event.clientX >= bounds.right - 76 && event.clientX <= bounds.right + 18 &&
+                const ready = panel.hasAttribute('data-preview-ready');
+                const nearActions = ready && event.clientX >= bounds.right - 76 &&
+                    event.clientX <= bounds.right + 18 &&
                     event.clientY >= bounds.top - 24 && event.clientY <= bounds.top + 14;
-                if (containsHover(target) || nearActions) {
+                const anchor = trigger.getBoundingClientRect();
+                // A horizontal move from the label to the corner buttons
+                // crosses empty space just above a preview that opens below.
+                const acrossTop = ready && bounds.top >= anchor.bottom &&
+                    event.clientX >= Math.min(anchor.left, bounds.left) - 4 &&
+                    event.clientX <= bounds.right + 18 &&
+                    event.clientY >= anchor.top - 4 && event.clientY <= bounds.top + 6;
+                if (containsHover(target) || nearActions || acrossTop) {
                     clearTimeout(leaveTimer);
                     leaveTimer = undefined;
                 } else if (leaveTimer === undefined) {

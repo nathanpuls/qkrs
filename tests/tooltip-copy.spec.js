@@ -170,3 +170,28 @@ test('tooltip Copy follows whole-page aliases, preserves mixed notes, and stops 
     await expect(panel.getByRole('button', { name: 'Nothing copied' })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mixedLive);
 });
+
+test('a slow move directly right from a short preview label can reach the corner actions', async ({ page, request }) => {
+    for (const [name, content] of [
+        ['tooltip-crossing', '$$clip'],
+        ['clip', '<!doctype html><h1>Video preview</h1>']
+    ]) expect((await request.put(db(name), { headers, data: { content } })).ok()).toBeTruthy();
+    await page.goto('/tooltip-crossing');
+    const label = page.getByRole('button', { name: 'Clip', exact: true });
+    await label.hover();
+    const panel = page.getByRole('region', { name: 'Clip' });
+    await expect(panel).toBeVisible();
+    const a = await label.boundingBox();
+    const b = await panel.boundingBox();
+    const arrow = panel.getByRole('link', { name: 'Open Clip page' });
+    const corner = await arrow.boundingBox();
+    const middle = (a.x + a.width + b.x + b.width) / 2;
+    await page.mouse.move(middle, a.y + a.height / 2, { steps: 8 });
+    await page.waitForTimeout(275);
+    await expect(panel).toBeVisible();
+    await page.mouse.move(corner.x + corner.width / 2, a.y + a.height / 2, { steps: 8 });
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await expect(arrow).toBeVisible();
+    await page.mouse.move(1, 1);
+    await expect(panel).toBeHidden();
+});
