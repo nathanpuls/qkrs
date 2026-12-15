@@ -1347,6 +1347,7 @@
     .note-view :global(.page-grid-content :is(a, input, label, button, summary, audio, iframe[data-grid-document])) {
         pointer-events: auto;
     }
+    .note-view :global(.page-grid-content iframe:not([data-grid-document])) { pointer-events: none; }
     .note-view :global(.page-grid-content :is(h1, h2, h3)) { font-size: 1.12em; margin: 0 0 .3em; }
     .note-view :global(.page-grid-content :is(p, ul, ol)) { margin-block: .2em; }
     .note-view :global(.page-grid-content:has(iframe[data-note-snippet])) { display: grid; align-content: center; }
