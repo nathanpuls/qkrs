@@ -91,10 +91,12 @@ function noteImageMarkup(src, inline = false) {
         (inline ? '' : ' style="display:block;max-width:100%;height:auto;margin:0.75em 0"') + '>';
 }
 
-markdown.renderer.rules.standalone_media = (tokens, index) => {
+markdown.renderer.rules.standalone_media = (tokens, index, _options, { gridPreview = false } = {}) => {
     const media = tokens[index].meta;
     if (media.kind === 'image') return noteImageMarkup(media.src) + '\n';
     if (media.kind === 'audio') return noteAudioMarkup(media.src) + '\n';
+    if (gridPreview) return '<span class="page-grid-play" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24"><path d="M8 4.5a1 1 0 0 0-1.5.85v13.3a1 1 0 0 0 1.5.85l11-6.65a1 1 0 0 0 0-1.7z" fill="currentColor"/></svg></span>\n';
     return '<iframe title="YouTube video" src="https://www.youtube-nocookie.com/embed/' + media.id +
         '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';
 };

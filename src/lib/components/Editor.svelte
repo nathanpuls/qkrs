@@ -1341,7 +1341,7 @@
         min-width: 0; min-height: 0;
         overflow: clip;
         overflow-wrap: anywhere;
-        font-size: clamp(.9rem, 4.6cqw, 1.7rem);
+        font-size: clamp(.95rem, 4.8cqw, 1.72rem);
         line-height: 1.22;
     }
     .note-view :global(.page-grid-content :is(a, input, label, button, summary, audio, iframe[data-grid-document])) {
@@ -1351,6 +1351,13 @@
     .note-view :global(.page-grid-content :is(h1, h2, h3)) { font-size: 1.12em; margin: 0 0 .3em; }
     .note-view :global(.page-grid-content :is(p, ul, ol)) { margin-block: .2em; }
     .note-view :global(.page-grid-content:has(iframe[data-note-snippet])) { display: grid; align-content: center; }
+    .note-view :global(.page-grid-content:has(.page-grid-play)) { display: grid; place-items: center; }
+    .note-view :global(.page-grid-play) {
+        display: grid; place-items: center;
+        width: clamp(2.5rem, 11cqw, 5rem); aspect-ratio: 1;
+        border-radius: 50%; background: var(--black); color: var(--bg);
+    }
+    .note-view :global(.page-grid-play svg) { width: 45%; height: 45%; }
     .note-view :global(.page-grid-content > .note-variable:has(> :is(iframe.embedded-note-html, img):only-child)) {
         height: 100%;
         position: relative;
