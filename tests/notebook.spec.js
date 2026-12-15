@@ -165,26 +165,28 @@ test('the duck and toolbar keep essentials visible and persist collapse across r
     await expect(home).toHaveAttribute('href','/');
     await expect(home.locator('svg')).toBeVisible();
     await expect(home).toHaveText('');
-    const hide = page.getByRole('button', {name:'Hide toolbar'});
+    const pencil = page.getByRole('button', {name:'Edit', exact:true});
     const search = page.getByRole('button', {name:'Search',exact:true});
     await expect(search).toBeVisible();
     await expect(page.getByRole('button', {name:'Copy content'})).toBeVisible();
     await expect(page.getByRole('button', {name:'Copy link'})).toBeVisible();
     await expect(page.getByRole('button', {name:'Edit',exact:true})).toBeVisible();
-    for (const name of ['QR code', 'Settings', 'Sign out', 'Hide toolbar']) {
+    for (const name of ['QR code', 'Settings', 'Sign out']) {
         const action = page.getByRole('button', {name, exact:true});
         await expect(action).toBeVisible();
         const bounds = await action.boundingBox();
         expect(bounds.x).toBeGreaterThanOrEqual(0);
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
     }
-    await page.getByRole('button', {name:'Hide toolbar'}).click();
+    await expect(page.getByRole('button', {name:'Hide toolbar'})).toHaveCount(0);
+    expect(await page.locator('#bottomBar .toolbar-main > :last-child').getAttribute('aria-label')).toBe('Edit');
+    await page.keyboard.press('t');
     await expect(search).toHaveCount(0);
     await expect(page.locator('#bottomBar')).toHaveClass(/collapsed/);
     await page.reload();
     await expect(page.locator('#bottomBar')).toHaveClass(/collapsed/);
     const show = page.getByRole('button', {name:'Show toolbar'});
-    await expect(hide).toHaveCount(0);
+    await expect(pencil).toHaveCount(0);
     await expect(show).toBeEnabled();
     await expect(show.locator('svg')).toBeHidden();
     await expect(show).toHaveCSS('cursor', 'pointer');
@@ -198,12 +200,12 @@ test('the duck and toolbar keep essentials visible and persist collapse across r
     await page.keyboard.press('t');
     await expect(show).toBeEnabled();
     await page.keyboard.press('t');
-    await expect(hide).toBeVisible();
+    await expect(pencil).toBeVisible();
     await search.click();
     const searchInput = page.getByRole('textbox', { name: 'Page name' });
     await searchInput.press('t');
     await expect(searchInput).toHaveValue('t');
-    await expect(hide).toBeVisible();
+    await expect(pencil).toBeVisible();
     await page.getByRole('button', {name:'Close search'}).click();
     await expect(page.getByRole('button', {name:'Sign out'}).locator('svg.lucide-log-out')).toBeVisible();
     await home.click();
@@ -608,7 +610,7 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
         '/x/connections', '/x/about', '/x/shortcuts', '/x/mcp']) {
         await page.goto(path);
         const toolbar = page.locator('#bottomBar');
-        for (const label of ['Search', 'Copy content', 'Copy link', 'Hide toolbar', 'Settings']) {
+        for (const label of ['Search', 'Copy content', 'Copy link', 'Settings']) {
             await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
         }
         await expect(toolbar.locator('.edit-control')).toHaveCSS('visibility', 'hidden');
@@ -2083,7 +2085,7 @@ test('a dark note themes the page, toolbar, breadcrumbs and search but not other
         await expect(view).toHaveCSS('color', 'rgb(255, 255, 255)');
         await expect(page.getByRole('navigation', {name:'Breadcrumbs'})).toHaveCSS('color', 'rgb(255, 255, 255)');
         await expect(page.locator('#bottomBar')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
-        await expect(page.getByRole('button', {name:'Hide toolbar'}).locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(page.getByRole('button', {name:'Settings'}).locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)');
         await page.getByRole('button', {name:'Search',exact:true}).click();
         await expect(page.getByRole('textbox', {name:'Page name'})).toHaveCSS('color', 'rgb(255, 255, 255)');
         await expect(page.locator('#topSearchContainer')).toHaveCSS('background-color', 'rgb(23, 23, 23)');
