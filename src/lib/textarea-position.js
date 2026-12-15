@@ -11,6 +11,15 @@ export function tokenPosition(textarea, { start, end }) {
     });
 }
 
+export function tokenContainsPoint(textarea, { start, end }, x, y) {
+    return measure(textarea, (range, text) => {
+        range.setStart(text, start);
+        range.setEnd(text, end);
+        return [...range.getClientRects()].some(box =>
+            x >= box.left && x <= box.right && y >= box.top && y <= box.bottom);
+    });
+}
+
 function measure(textarea, read) {
     const rect = textarea.getBoundingClientRect();
     const style = getComputedStyle(textarea);

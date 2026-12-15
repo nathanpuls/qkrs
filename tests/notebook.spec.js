@@ -2065,3 +2065,39 @@ test('Hide breadcrumbs autocomplete inserts @hide-breadcrumbs and keeps HTML edi
     await expect(frame.getByRole('heading', { name: 'HTML note' })).toBeVisible();
     await expect(page.locator('.page-heading')).toHaveCount(0);
 });
+
+test('plain clicks select complete editor references for deletion', async ({ page }) => {
+    await page.goto('/atomic-reference-demo');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    const source = '@dark\n@hide-breadcrumbs\nGo $$picture:300 then $name and /ideas/next.\nEmail a@dark.example or https://qk.rs/ideas';
+    const coordinates = (needle, useLast = false) => editor.evaluate(async (el, [needle, useLast]) => {
+        const { tokenPosition } = await import('/src/lib/textarea-position.js');
+        const start = (useLast ? el.value.lastIndexOf(needle) : el.value.indexOf(needle)) + 1;
+        const rect = tokenPosition(el, { start, end: start + 1 });
+        return { x: rect.left + 2, y: (rect.top + rect.bottom) / 2 };
+    }, [needle, useLast]);
+    const selected = () => editor.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
+    for (const token of ['@dark', '@hide-breadcrumbs', '$$picture:300', '$name', '/ideas/next']) {
+        await editor.fill(source);
+        const p = await coordinates(token);
+        await page.mouse.click(p.x, p.y);
+        await expect.poll(selected).toBe(token);
+        await editor.press('Backspace');
+        await expect(editor).toHaveValue(source.replace(token, ''));
+    }
+    await editor.fill(source);
+    for (const text of ['@dark', '/ideas']) {
+        const p = await coordinates(text, true);
+        await page.mouse.click(p.x, p.y);
+        await expect.poll(selected).toBe('');
+    }
+    const a = await coordinates('$name');
+    const b = await coordinates('/ideas/next');
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(selected).toMatch(/name and/);
+});
