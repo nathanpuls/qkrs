@@ -98,11 +98,6 @@ export function setupVariables(container, onDirectInbox, onAlias) {
             panel.setAttribute('role', 'region');
             const label = trigger.firstChild.textContent.trim();
             panel.setAttribute('aria-label', label);
-            const pageLink = document.createElement('a');
-            pageLink.className = 'variable-popover-link';
-            pageLink.href = pageHref('/' + name);
-            pageLink.setAttribute('aria-label', 'Open ' + label + ' page');
-            pageLink.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
             const body = document.createElement('div');
             const copyStatus = document.createElement('span');
             copyStatus.className = 'variable-popover-copy-status';
@@ -136,7 +131,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 body.style.setProperty('--preview-image-width', imageWidth + 'px');
             }
             body.setAttribute('data-variable-block', '');
-            panel.append(pageLink, body, copyStatus);
+            panel.append(body, copyStatus);
             trigger.setAttribute('aria-expanded', 'false');
             trigger.setAttribute('aria-controls', panel.id);
             container.append(panel);
@@ -165,20 +160,14 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 if (event.pointerType !== 'mouse') return;
                 const target = event.type === 'pointerout' ? event.relatedTarget : event.target;
                 const bounds = panel.getBoundingClientRect();
-                // Keep the two corner actions reachable without making the
-                // invisible area intercept clicks intended for the note.
                 const ready = panel.hasAttribute('data-preview-ready');
-                const nearActions = ready && event.clientX >= bounds.right - 76 &&
-                    event.clientX <= bounds.right + 18 &&
-                    event.clientY >= bounds.top - 24 && event.clientY <= bounds.top + 14;
                 const anchor = trigger.getBoundingClientRect();
-                // A horizontal move from the label to the corner buttons
-                // crosses empty space just above a preview that opens below.
+                // Allow movement through the empty strip from the label into the preview.
                 const acrossTop = ready && bounds.top >= anchor.bottom &&
                     event.clientX >= Math.min(anchor.left, bounds.left) - 4 &&
-                    event.clientX <= bounds.right + 18 &&
+                    event.clientX <= bounds.right + 4 &&
                     event.clientY >= anchor.top - 4 && event.clientY <= bounds.top + 6;
-                if (containsHover(target) || nearActions || acrossTop) {
+                if (containsHover(target) || acrossTop) {
                     clearTimeout(leaveTimer);
                     leaveTimer = undefined;
                 } else if (leaveTimer === undefined) {
@@ -230,14 +219,12 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 const gap = 6;
                 const width = document.documentElement.clientWidth;
                 const height = document.documentElement.clientHeight;
-                // The page link hangs off the corner, so keep it inside the viewport too.
-                const corner = 12;
-                const x = Math.max(gap, Math.min(anchor.left, width - panel.offsetWidth - gap - corner));
+                const x = Math.max(gap, Math.min(anchor.left, width - panel.offsetWidth - gap));
                 const below = height - anchor.bottom;
                 const y = below < panel.offsetHeight + gap && anchor.top > below
                     ? anchor.top - panel.offsetHeight - gap : anchor.bottom + gap;
                 panel.style.left = x + 'px';
-                panel.style.top = Math.max(gap + corner, Math.min(y, height - panel.offsetHeight - gap)) + 'px';
+                panel.style.top = Math.max(gap, Math.min(y, height - panel.offsetHeight - gap)) + 'px';
             };
             const observer = new ResizeObserver(position);
             const stopOpen = () => {
@@ -258,7 +245,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 stopOpen();
                 openPreviews.delete(panel);
                 if (!open) return;
-                openPreviews.set(panel, { c: copySource, o: () => pageLink.click() });
+                openPreviews.set(panel, { c: copySource, o: () => trigger.click() });
                 panel.removeAttribute('data-preview-dark');
                 body.textContent = 'No content yet';
                 body.scrollTop = 0;

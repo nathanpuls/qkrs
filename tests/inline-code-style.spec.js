@@ -38,8 +38,7 @@ test('inline code uses the note font and a muted background; fenced source copie
     await expect(preview).toHaveCSS('font-family', face);
     await expect(preview).toHaveCSS('background-color', 'rgb(245, 245, 245)');
     const previewCopy = panel.getByRole('button', { name: 'Copy code', exact: true });
-    const arrow = panel.getByRole('link', { name: 'Open Inline style preview page' });
-    expect((await previewCopy.boundingBox()).y).toBeGreaterThan((await arrow.boundingBox()).y + (await arrow.boundingBox()).height);
+    await expect(panel.getByRole('button')).toHaveCount(1);
     await previewCopy.click();
     await expect(panel.locator('.note-code-status')).toHaveText('Code copied');
     await page.goto('/inline-style-dark');
