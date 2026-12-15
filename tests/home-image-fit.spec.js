@@ -15,7 +15,7 @@ for (const viewport of [{ width: 1280, height: 780 }, { width: 390, height: 620 
             comic.style.cssText = 'display:block;max-width:100%;height:auto;margin:0.75em 0';
             node.replaceChildren(comic);
         });
-        await expect(viewer).toHaveClass(/fit-home-image/);
+        await expect(viewer).toHaveClass(/fit-single-image/);
         const measure = () => viewer.evaluate(node => {
             const comic = node.querySelector('[data-note-image]');
             const box = comic.getBoundingClientRect();
@@ -44,9 +44,9 @@ for (const viewport of [{ width: 1280, height: 780 }, { width: 390, height: 620 
             window.testComic = node.querySelector('[data-note-image]');
             node.replaceChildren(box);
         });
-        await expect(viewer).not.toHaveClass(/fit-home-image/);
+        await expect(viewer).not.toHaveClass(/fit-single-image/);
         await viewer.locator('.note-variable').evaluate(box => box.replaceChildren(window.testComic));
-        await expect(viewer).toHaveClass(/fit-home-image/);
+        await expect(viewer).toHaveClass(/fit-single-image/);
         expect(await measure()).toEqual(measured);
 
         await viewer.evaluate(node => {
@@ -55,6 +55,32 @@ for (const viewport of [{ width: 1280, height: 780 }, { width: 390, height: 620 
             node.querySelector('.note-variable').append(caption);
             delete window.testComic;
         });
-        await expect(viewer).not.toHaveClass(/fit-home-image/);
+        await expect(viewer).not.toHaveClass(/fit-single-image/);
     });
 }
+
+test('a reference-only comic note fits below the breadcrumbs and links to the original', async ({page,request}) => {
+    const db = 'http://127.0.0.1:9000/notes/';
+    const img = 'http://127.0.0.1:5173/full-original-comic.png';
+    for (const [slug,content] of [['fit-notebook-comic','=fit-notebook-original'],['fit-notebook-original',img]]) {
+        expect((await request.put(db + slug + '.json?ns=demo-qkrs-default-rtdb', {
+            headers:{Authorization:'Bearer owner'},data:{content}
+        })).ok()).toBeTruthy();
+    }
+    await page.route(img,r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1800"><rect width="900" height="1800" fill="red"/></svg>'}));
+    for (const viewport of [{width:880,height:820},{width:390,height:620}]) {
+        await page.setViewportSize(viewport);
+        await page.goto('/fit-notebook-comic');
+        const viewer=page.locator('#staticContentViewer');
+        await expect(viewer).toHaveClass(/fit-single-image/);
+        const comic=viewer.getByRole('img');
+        await expect(comic).toBeVisible();
+        const box=await comic.boundingBox(), crumbs=await page.getByRole('navigation',{name:'Breadcrumbs'}).boundingBox();
+        expect(box.y).toBeGreaterThanOrEqual(crumbs.y+crumbs.height);
+        expect(box.y+box.height).toBeLessThanOrEqual(viewport.height-60);
+        expect(await page.locator('html').evaluate(el=>el.scrollHeight)).toBe(viewport.height);
+        await expect(viewer.getByRole('link',{name:'Open original image'})).toHaveAttribute('href',img);
+    }
+    await page.getByRole('link',{name:'Open original image'}).click();
+    await expect(page).toHaveURL(img);
+});
