@@ -1,6 +1,6 @@
 <script>
     import { onMount, tick } from 'svelte';
-    import { Check, History, Copy, Link2, PanelBottomClose, Pencil, QrCode, Search, Settings, X } from '@lucide/svelte';
+    import { Check, History, Copy, Link2, Pencil, QrCode, Search, Settings, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { getExactSearchPage, getOwnerPages } from '$lib/firebase.js';
     import { isAppPath, needsDocumentNavigation, normalizePath, pageHref, readablePath } from '$lib/notes.js';
@@ -65,8 +65,6 @@
     let searchButton;
     let qrOpen = false;
     let collapsed = false;
-    let hideToolbarButton;
-    let showToolbarButton;
     const collapseKey = 'qkrs:toolbar-collapsed';
     let notice = '';
     let noticeTimer;
@@ -177,14 +175,10 @@
             !searchButton?.contains(event.target)) closeSearch();
     }
 
-    async function toggleCollapsed(event) {
+    function toggleCollapsed() {
         collapsed = !collapsed;
         document.documentElement.classList.toggle('qk-toolbar-collapsed', collapsed);
         try { localStorage.setItem(collapseKey, collapsed ? '1' : '0'); } catch { /* Applies for this visit. */ }
-        if (event?.type === 'click') {
-            await tick();
-            (collapsed ? showToolbarButton : hideToolbarButton)?.focus({ preventScroll: true });
-        }
     }
 
     function openQr() {
@@ -425,6 +419,13 @@
             <button type="button" on:pointerdown|preventDefault on:click={historyAction} title="Page history" aria-label="Page history"><History aria-hidden="true" /></button>
         {/if}
         {#if !compact}
+            <button type="button" disabled={!mounted} on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
+            <button type="button" disabled={!mounted} on:click={openSettings} title="Settings (Z)" aria-label="Settings"><Settings aria-hidden="true" /></button>
+        {/if}
+        <div class="toolbar-access" hidden={compact}>
+            <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
+        </div>
+        {#if !compact}
             <button class="edit-control" type="button" disabled={!editReady}
                 on:pointerdown|preventDefault on:click={requestEdit}
                 title={edit ? (editing ? 'View (Esc)' : 'Edit (E)') : undefined} aria-label={editing ? 'View' : 'Edit'}>
@@ -433,20 +434,9 @@
                 {/if}
             </button>
         {/if}
-        {#if !compact}
-            <button type="button" disabled={!mounted} on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
-            <button type="button" disabled={!mounted} on:click={openSettings} title="Settings (Z)" aria-label="Settings"><Settings aria-hidden="true" /></button>
-        {/if}
-        <div class="toolbar-access" hidden={compact}>
-            <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
-        </div>
-        {#if !compact}
-            <button type="button" bind:this={hideToolbarButton} disabled={!mounted} on:click={toggleCollapsed}
-                title="Hide toolbar (T)" aria-label="Hide toolbar" aria-keyshortcuts="T"><PanelBottomClose aria-hidden="true" /></button>
-        {/if}
       </div>
     {#if !compact}
-        <button class="toolbar-restore" type="button" bind:this={showToolbarButton} disabled={!mounted}
+        <button class="toolbar-restore" type="button" disabled={!mounted}
             aria-label="Show toolbar" aria-keyshortcuts="T" on:click={toggleCollapsed}></button>
     {/if}
 </div>
