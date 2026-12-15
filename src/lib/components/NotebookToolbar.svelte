@@ -42,9 +42,9 @@
     let catalogRequest = 0;
     $: if (searchOpen && ready) loadSearchCatalog(owner);
     $: typedPath = searchTargetFor(searchQuery);
-    $: normalizedTarget = normalizePath(typedPath);
+    $: normalizedTarget = normalizePath(searchTargetFor(browseQuery ?? searchQuery));
     $: indexedPages = searchableNotes(pages);
-    $: createPath = owner && catalogReady && !loading && !matches.length &&
+    $: createPath = owner && catalogReady && !loading &&
         normalizedTarget && normalizedTarget !== '/' && !indexedPages.some(page => page.path === normalizedTarget)
         ? normalizedTarget : null;
     $: candidates = owner ? indexedPages : visiblePaths;
@@ -166,8 +166,10 @@
 
     function submitSearch() {
         if (!typedPath) return;
-        if (createPath) startCreate();
-        else openSearchTarget(matches[activeResult]?.path ?? typedPath);
+        const selectedPage = matches[activeResult]?.path;
+        if (selectedPage) openSearchTarget(selectedPage);
+        else if (createPath) startCreate();
+        else openSearchTarget(typedPath);
     }
 
     function resetSearchBrowsing() {
@@ -299,13 +301,12 @@
                     <a href={pageHref(result.path)} class:keyboard-active={index === activeResult}
                         data-sveltekit-reload={needsDocumentNavigation(pageHref(result.path)) ? '' : undefined}
                         on:click={closeSearch}>{searchLabel(result.path)}</a>
-                {:else}
-                    {#if createPath}
-                        <button class="create-result" type="button" on:click={startCreate}>Create</button>
-                    {:else}
-                        <p role="status">{loading ? 'Searching…' : 'No matches'}</p>
-                    {/if}
                 {/each}
+                {#if createPath}
+                    <button class="create-result" type="button" on:click={startCreate}>Create</button>
+                {:else if !matches.length}
+                    <p role="status">{loading ? 'Searching…' : 'No matches'}</p>
+                {/if}
             </nav>
             <span class="search-announcement" aria-live="polite">{searchLabel(matches[activeResult]?.path)}</span>
         {/if}
@@ -394,7 +395,7 @@
     }
     .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; text-decoration: none; }
     .create-result { display: block; width: 100%; padding: .6rem 1rem; border: 0;
-        font: inherit; color: inherit; text-align: left; background: none; cursor: pointer; }
+        font: inherit; font-weight: 700; color: inherit; text-align: left; background: none; cursor: pointer; }
     .matches.mouse-moved .create-result:hover, .create-result:focus-visible { background: #8882; }
     .matches p { margin: 0; padding: .6rem 1rem; }
     .matches.mouse-moved a:hover, .matches a:focus-visible, .matches a.keyboard-active { background: #8882; }
