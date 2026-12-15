@@ -1174,27 +1174,29 @@
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
     .edit-gutter {
-        position: absolute; left: max(0px, calc((100% - var(--notebook-width)) / 2 - 58px));
-        width: min(64px, calc((100% - var(--notebook-width)) / 2 + 6px));
+        position: absolute; left: max(0px, calc((100% - var(--notebook-width)) / 2 - 70px));
+        width: min(76px, calc((100% - var(--notebook-width)) / 2 + 6px));
     }
     .edit-gutter.grabbable { cursor: grab; }
     .edit-grip { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 18px); }
-    .edit-grip.has-reference { left: calc((100% - var(--notebook-width)) / 2 - 38px); width: 20px; }
-    .edit-delete-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 58px);
+    .edit-grip.has-reference { left: calc((100% - var(--notebook-width)) / 2 - 45px); width: 20px; }
+    .edit-delete-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 70px);
         display: grid; place-items: center; width: 18px; height: 1.3em; font-size: var(--font-size);
         border: 0; padding: 0; background: transparent; color: #777; cursor: pointer; }
     .edit-delete-line:hover { color: var(--black); }
     .edit-grip { display: grid; place-items: center; width: 24px; height: 1.3em; font-size: var(--font-size);
         border: 0; padding: 0; background: transparent; color: #777; cursor: grab; touch-action: none; }
     @media (max-width: 1040px) {
-        .edit-area { --note-edge: calc((100% - var(--notebook-width)) / 2); }
-        .edit-delete-line { left: max(0px, calc(var(--note-edge) - 36px)); width: 12px; }
-        .edit-grip { left: max(12px, calc(var(--note-edge) - 18px)); width: 12px; }
-        .edit-grip.has-reference { left: max(12px, calc(var(--note-edge) - 24px)); width: 12px; }
-        .variable-shortcut { left: max(24px, calc(var(--note-edge) - 12px)); width: 12px; }
-    }
-    @media (max-width: 520px) {
-        .edit-area > textarea#editor { padding-left: max(10px, calc(36px - (100vw - var(--notebook-width)) / 2)); }
+        .edit-area {
+            --note-edge: calc((100% - var(--notebook-width)) / 2);
+            --gutter-start: max(2px, calc(var(--note-edge) - 56px));
+        }
+        .edit-gutter { left: var(--gutter-start); width: max(54px, calc(var(--note-edge) - var(--gutter-start) + 6px)); }
+        .edit-delete-line { left: var(--gutter-start); width: 14px; }
+        .edit-grip { left: max(calc(var(--gutter-start) + 19px), calc(var(--note-edge) - 18px)); width: 14px; }
+        .edit-grip.has-reference { left: calc(var(--gutter-start) + 19px); width: 14px; }
+        .variable-shortcut { left: calc(var(--gutter-start) + 38px); width: 14px; }
+        .edit-area > textarea#editor { padding-left: max(10px, calc(62px - 5vw)); }
     }
     .drop-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 13px); }
     .drop-line { width: var(--notebook-width); border-top: 2px solid currentColor; pointer-events: none; font-size: var(--font-size); }
