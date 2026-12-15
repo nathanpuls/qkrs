@@ -11,7 +11,7 @@
     export let owner = false;
     export let ready = false;
     export let searchOpen = false;
-    export let searchOnly = false;
+    export let autoSearch = false;
     export let compact = false;
     export let historyAction = null;
     export let showHistoryIcon = false;
@@ -52,13 +52,13 @@
     $: normalizedTarget = normalizePath(searchTargetFor(browseQuery ?? searchQuery));
     $: indexedPages = searchableNotes(pages);
     $: createPath = owner && catalogReady && !loading &&
-        normalizedTarget && normalizedTarget !== '/' && (!searchOnly || normalizedTarget !== '/s') && !indexedPages.some(page => page.path === normalizedTarget)
+        normalizedTarget && normalizedTarget !== '/' && !indexedPages.some(page => page.path === normalizedTarget)
         ? normalizedTarget : null;
     // Keep the original matches while the arrow keys preview their paths.
     $: query = searchQueryFor(browseQuery ?? searchQuery);
     $: checkExactPath(searchOpen && (!owner || !catalogReady) && query && normalizedTarget !== '/' ? normalizedTarget : null);
     $: candidates = withExactPage(owner && catalogReady ? indexedPages : visiblePaths, exactPage);
-    $: matches = findPages(searchOnly ? candidates.filter(page => page.path !== '/s') : candidates, query);
+    $: matches = findPages(candidates, query);
     $: if (activeResult >= matches.length) activeResult = -1;
     $: if (!owner) pages = [];
     let searchForm;
@@ -72,11 +72,15 @@
     const copyTimers = {};
     const copyAttempts = { content: 0, link: 0 };
     let mounted = false;
+    let autoSearchOpened = false;
+    $: if (mounted && autoSearch && !autoSearchOpened) {
+        autoSearchOpened = true;
+        void openSearch();
+    }
     $: editReady = mounted && ready && !editPending && Boolean(edit);
 
     onMount(() => {
         mounted = true;
-        if (searchOnly) void openSearch();
         try { collapsed = localStorage.getItem(collapseKey) === '1'; } catch { /* Storage is optional. */ }
         document.documentElement.classList.toggle('qk-toolbar-collapsed', collapsed);
         return () => {
@@ -155,14 +159,7 @@
         }, 120);
     }
 
-    function clearSearchEntry() {
-        searchQuery = '';
-        resetSearchBrowsing();
-        search?.focus();
-    }
-
     function closeSearch() {
-        if (searchOnly) return;
         ++catalogRequest;
         cancelExactPath();
         searchOpen = false;
@@ -171,7 +168,7 @@
     }
 
     function dismissPanels(event) {
-        if (!searchOnly && searchOpen && !searchForm?.contains(event.target) &&
+        if (searchOpen && !searchForm?.contains(event.target) &&
             !searchButton?.contains(event.target)) closeSearch();
     }
 
@@ -186,7 +183,6 @@
     }
 
     function openSearchTarget(target) {
-        if (searchOnly && target === '/s') return;
         if (target.startsWith('//') || /[\\?#]/.test(target)) return;
         closeSearch();
         const href = pageHref(target);
@@ -310,10 +306,6 @@
             return;
         }
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-        if (searchOnly) {
-            if (event.key === 'Escape') clearSearchEntry();
-            return;
-        }
         if (event.key === 'Escape') {
             if (qrOpen) qrOpen = false;
             else if (searchOpen) closeSearch();
@@ -364,16 +356,12 @@
 
 {#if searchOpen}
     <form id="topSearchContainer" role="search" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
-        <!-- svelte-ignore a11y-autofocus -->
         <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
-            placeholder="Search" aria-label="Page name" autocomplete="off" autofocus={searchOnly}
+            placeholder="Search" aria-label="Page name" autocomplete="off"
             on:keydown={searchKey} on:input={resetSearchBrowsing} />
-        {#if !searchOnly || searchQuery}
-            <button id="clearSearchBtn" type="button" aria-label={searchOnly ? 'Clear search' : 'Close search'}
-                on:click={searchOnly ? clearSearchEntry : closeSearch}>
-                <X size="1em" aria-hidden="true" />
-            </button>
-        {/if}
+        <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={closeSearch}>
+            <X size="1em" aria-hidden="true" />
+        </button>
         {#if query}
             <nav aria-label="Search results" class="matches" class:mouse-moved={searchHover} bind:this={searchResults}>
                 {#each matches as result, index (result.path)}
@@ -396,11 +384,6 @@
     </form>
 {/if}
 
-{#if searchOnly}
-    <div class="standalone-search-access" hidden={owner}>
-        <OwnerAccess bind:owner bind:ready />
-    </div>
-{:else}
 <div id={compact ? 'htmlTools' : 'bottomBar'} class:compact class:collapsed={!compact && collapsed}>
       <div class="toolbar-main">
         {#if !compact}
@@ -440,7 +423,6 @@
             aria-label="Show toolbar" aria-keyshortcuts="T" on:click={toggleCollapsed}></button>
     {/if}
 </div>
-{/if}
 {#if notice}<div class="notebook-toast" role="status">{notice}</div>{/if}
 
 {#if qrOpen}
@@ -456,14 +438,6 @@
 {/if}
 
 <style>
-    .standalone-search-access {
-        position: fixed; left: 16px; bottom: max(12px, env(safe-area-inset-bottom));
-    }
-    .standalone-search-access :global(button) {
-        border: 0; background: transparent; color: var(--light-gray);
-        padding: 8px; font: inherit; font-size: .85rem; cursor: pointer;
-    }
-    .standalone-search-access :global(button:hover) { color: var(--black); }
     #topSearchContainer {
         --search-radius: 12px;
         border: 1px solid #a7a7a7; border-radius: var(--search-radius);
