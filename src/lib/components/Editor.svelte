@@ -622,7 +622,7 @@
             if (!content?.matches('.page-grid-content') || !height || !content.clientHeight) return;
             const available = content.clientHeight;
             // Shrink compact widgets. Long documents are previews only;
-            // use the tile title to open the rest at its original size.
+            // open the tile to see the rest at its original size.
             const compact = height <= 340;
             const widthScale = Math.min(1, content.clientWidth / Math.max(1, frame.offsetWidth));
             const frameHeight = compact ? height + 3 : available / widthScale;
@@ -700,6 +700,13 @@
             }
         }
         function resizeNoteSnippet(event) {
+            if (event.origin === 'null' && event.data?.type === 'qkrs:grid-open') {
+                if (editing || searchOpen) return;
+                const frame = [...node.querySelectorAll('.page-grid-content iframe[data-grid-document]')]
+                    .find(frame => frame.contentWindow === event.source);
+                frame?.closest('.page-grid-tile')?.querySelector(':scope > .page-grid-link')?.click();
+                return;
+            }
             const height = event.data?.height;
             const embedded = event.data?.type === 'qkrs:embedded-height';
             if (event.origin !== 'null' || (!embedded && event.data?.type !== 'qkrs:snippet-height') ||
@@ -1290,6 +1297,7 @@
     }
     .note-view :global(.page-grid) {
         display: grid;
+        container-type: inline-size;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 12px;
         margin-block: .75em;
@@ -1300,24 +1308,22 @@
         min-width: 0;
         min-height: 0;
         display: grid;
-        grid-template-rows: auto minmax(0, 1fr);
-        gap: .4rem;
-        padding: .75rem;
+        position: relative;
+        grid-template-rows: minmax(0, 1fr);
+        padding: .7rem;
         border: 1px solid color-mix(in srgb, var(--black) 15%, transparent);
         border-radius: 10px;
         overflow: hidden;
     }
     @media (max-width: 560px) {
         .note-view :global(.page-grid) { gap: 6px; }
-        .note-view :global(.page-grid-tile) { padding: 5px; gap: 3px; border-radius: 7px; }
-        .note-view :global(.page-grid-link) { font-size: .72rem; }
-        .note-view :global(.page-grid-content) { font-size: .72rem; }
+        .note-view :global(.page-grid-tile) { padding: 5px; border-radius: 7px; }
         .note-view :global(.page-grid-content ul) { padding-inline-start: .55rem; }
         .note-view :global(.page-grid-content > .note-variable > iframe.embedded-note-html:only-child) { width: max(100%, 180px); }
-        .note-view :global(.page-grid-content iframe[data-note-snippet]) { zoom: .62; margin-block: 2px !important; }
+        .note-view :global(.page-grid-content iframe[data-note-snippet]) { zoom: .79; margin-block: 2px !important; }
     }
     @media (max-width: 365px) {
-        .note-view :global(.page-grid-content iframe[data-note-snippet]) { zoom: .52; }
+        .note-view :global(.page-grid-content iframe[data-note-snippet]) { zoom: .68; }
     }
     .note-view :global(.page-grid-tile[data-tile-dark]) {
         color-scheme: dark;
@@ -1326,21 +1332,24 @@
         background: var(--bg); color: var(--black);
     }
     .note-view :global(.page-grid-link) {
-        justify-self: start;
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        color: inherit;
-        font-size: .85em;
-        font-weight: 650;
+        position: absolute; inset: 0; z-index: 1;
+        cursor: pointer;
     }
+    .note-view :global(.page-grid-link:focus-visible) { outline: 2px solid currentColor; outline-offset: -3px; }
     .note-view :global(.page-grid-content) {
-        min-width: 0;
-        min-height: 0;
+        position: relative; z-index: 2; pointer-events: none;
+        min-width: 0; min-height: 0;
         overflow: clip;
         overflow-wrap: anywhere;
+        font-size: clamp(.9rem, 4.6cqw, 1.7rem);
+        line-height: 1.22;
     }
+    .note-view :global(.page-grid-content :is(a, input, label, button, summary, audio, iframe[data-grid-document])) {
+        pointer-events: auto;
+    }
+    .note-view :global(.page-grid-content :is(h1, h2, h3)) { font-size: 1.12em; margin: 0 0 .3em; }
+    .note-view :global(.page-grid-content :is(p, ul, ol)) { margin-block: .2em; }
+    .note-view :global(.page-grid-content:has(iframe[data-note-snippet])) { display: grid; align-content: center; }
     .note-view :global(.page-grid-content > .note-variable:has(> :is(iframe.embedded-note-html, img):only-child)) {
         height: 100%;
         position: relative;
