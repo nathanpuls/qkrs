@@ -1121,14 +1121,8 @@
         display: flex; flex-direction: column;
     }
     .note-view :global(.variable-popover:not([data-preview-ready])) { visibility: hidden; }
-    .note-view :global(.variable-popover-link) {
-        position: absolute; top: -12px; right: -12px; z-index: 1;
-        display: grid; place-items: center; width: 24px; height: 24px;
-        color: #111; background: #fff; border-radius: 50%;
-        box-shadow: 0 1px 5px #0002; text-decoration: none;
-    }
     .note-view :global(.variable-popover-copy-status:not(:empty)) {
-        position: absolute; right: 17px; top: -10px; z-index: 1;
+        position: absolute; right: 8px; top: -10px; z-index: 1;
         background: var(--bg); color: var(--black); border-radius: 4px;
         box-shadow: 0 1px 5px #0002; padding: 2px 6px;
         font-size: .75rem; white-space: nowrap; pointer-events: none;

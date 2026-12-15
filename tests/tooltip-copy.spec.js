@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 const db = name => 'http://127.0.0.1:9000/notes/' + name + '.json?ns=demo-qkrs-default-rtdb';
 const headers = { Authorization: 'Bearer owner' };
 
-test('C copies the current live cell, with a thin scrollbar and corner arrow', async ({ page, request, context }) => {
+test('C copies the current live cell, with a thin scrollbar and no corner controls', async ({ page, request, context }) => {
     const fixture = ('Long sample with <plain text>\n').repeat(45);
     expect((await request.put(db('tooltip-copy-demo'), { headers, data: { content: '$$tooltip-copy-live' } })).ok()).toBeTruthy();
     expect((await request.put(db('tooltip-copy-live'), { headers, data: { content: '@trigger-inbox' } })).ok()).toBeTruthy();
@@ -28,7 +28,7 @@ test('C copies the current live cell, with a thin scrollbar and corner arrow', a
     await expect(body).toHaveCSS('scrollbar-color', 'rgb(168, 168, 168) rgba(0, 0, 0, 0)');
     expect(await body.evaluate(el => el.scrollHeight > el.clientHeight)).toBeTruthy();
     await expect(preview.getByRole('button', { name: /copy/i })).toHaveCount(0);
-    await expect(preview.getByRole('link', { name: 'Open Tooltip copy live page' })).toBeVisible();
+    await expect(preview.getByRole('link')).toHaveCount(0);
     await page.keyboard.press('c');
     await expect(preview.getByRole('status')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(fixture);
@@ -37,7 +37,7 @@ test('C copies the current live cell, with a thin scrollbar and corner arrow', a
     await expect(preview).toBeHidden();
 });
 
-test('the preview corner stays open and C, O, and Right Arrow act on the preview', async ({ page, request, context }) => {
+test('C, O, and Right Arrow act on a preview without corner controls', async ({ page, request, context }) => {
     const note = '$$tooltip-keys-source';
     const source = '**A preview, not the current page**';
     expect((await request.put(db('tooltip-keys-page'), { headers, data: { content: note } })).ok()).toBeTruthy();
@@ -48,7 +48,7 @@ test('the preview corner stays open and C, O, and Right Arrow act on the preview
     const preview = page.getByRole('region', { name: 'Tooltip keys source' });
     await expect(preview).toBeVisible();
     const rect = await preview.boundingBox();
-    await page.mouse.move(rect.x + rect.width - 12, rect.y - 18);
+    await page.mouse.move(rect.x + rect.width - 12, rect.y + 8);
     await page.waitForTimeout(300);
     await expect(preview).toBeVisible();
     await page.keyboard.press('c');
@@ -69,7 +69,7 @@ test('the preview corner stays open and C, O, and Right Arrow act on the preview
     await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover();
     await expect(preview).toBeVisible();
     const reopened = await preview.boundingBox();
-    await page.mouse.move(reopened.x + reopened.width - 12, reopened.y - 18);
+    await page.mouse.move(reopened.x + reopened.width - 12, reopened.y + 8);
     await page.mouse.move(1, 1);
     await expect(preview).toBeHidden();
     await page.keyboard.press('c');
@@ -174,7 +174,7 @@ test('tooltip Copy follows whole-page aliases, preserves mixed notes, and stops 
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mixedLive);
 });
 
-test('a slow move directly right from a short preview label can reach the corner actions', async ({ page, request }) => {
+test('a slow move directly right from a short preview label keeps the preview open', async ({ page, request }) => {
     for (const [name, content] of [
         ['tooltip-crossing', '$$clip'],
         ['clip', '<!doctype html><h1>Video preview</h1>']
@@ -186,15 +186,13 @@ test('a slow move directly right from a short preview label can reach the corner
     await expect(panel).toBeVisible();
     const a = await label.boundingBox();
     const b = await panel.boundingBox();
-    const arrow = panel.getByRole('link', { name: 'Open Clip page' });
-    const corner = await arrow.boundingBox();
     const middle = (a.x + a.width + b.x + b.width) / 2;
     await page.mouse.move(middle, a.y + a.height / 2, { steps: 8 });
     await page.waitForTimeout(275);
     await expect(panel).toBeVisible();
-    await page.mouse.move(corner.x + corner.width / 2, a.y + a.height / 2, { steps: 8 });
-    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
-    await expect(arrow).toBeVisible();
+    await page.mouse.move(b.x + b.width - 4, a.y + a.height / 2, { steps: 8 });
+    await page.mouse.move(b.x + b.width - 4, b.y + 6);
+    await expect(panel).toBeVisible();
     await page.mouse.move(1, 1);
     await expect(panel).toBeHidden();
 });

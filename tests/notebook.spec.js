@@ -1106,15 +1106,11 @@ test('a tooltip link previews on hover, navigates on click, and dismisses outsid
     const source = page.getByRole('textbox', { name: 'Page source' });
     await expect(source).toHaveCount(0);
     await toggle.hover();
-    const openPage = preview.getByRole('link', { name: 'Open Popover source page' });
-    await expect(openPage).toBeVisible();
-    const shadow = await openPage.evaluate(link => getComputedStyle(link).boxShadow);
-    await openPage.hover();
-    await expect(openPage).toHaveCSS('box-shadow', shadow);
-    await expect(openPage).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(preview.getByRole('link', { name: 'Open Popover source page' })).toHaveCount(0);
     const body = preview.locator('.variable-popover-body');
+    await expect(body).toBeVisible();
     expect((await body.boundingBox()).y).toBe((await preview.boundingBox()).y);
-    await openPage.click();
+    await toggle.click();
     await expect(page).toHaveURL('/popover-source');
     await expect(page.getByText('Another domain')).toBeVisible();
 
@@ -1138,14 +1134,13 @@ test('a hover preview stays open across the gap but closes when the pointer leav
     await page.goto('/leave-demo');
     const trigger = page.getByRole('link', { name: 'Hover demo', exact: true });
     const preview = page.getByRole('region', { name: 'Hover demo' });
-    const arrow = preview.getByRole('link', { name: 'Open Hover demo page' });
     const outside = page.getByRole('heading', { name: 'Outside heading' });
     await trigger.hover();
     await expect(preview).toBeVisible();
     const grip = await trigger.boundingBox();
     const panel = await preview.boundingBox();
     await page.mouse.move(grip.x + 5, (grip.y + grip.height + panel.y) / 2);
-    await arrow.hover();
+    await preview.hover();
     await expect(preview).toBeVisible();
     await outside.hover();
     await expect(preview).toHaveCount(0);
@@ -1204,7 +1199,7 @@ test('a comic preview shows the entire image without a scrollbar', async ({ page
         await page.goto('/comic-demo');
         await page.getByRole('link', { name: 'Bad rudolph test', exact: true }).hover();
         await expect(page.locator('.variable-popover:popover-open img')).toHaveCount(1);
-        await expect(page.locator('.variable-popover:popover-open .variable-popover-link')).toBeHidden();
+        await expect(page.locator('.variable-popover:popover-open')).toBeHidden();
         releaseImage();
         const preview = page.getByRole('region', { name: 'Bad rudolph test' });
         const image = preview.getByRole('img');
@@ -1225,16 +1220,9 @@ test('a comic preview shows the entire image without a scrollbar', async ({ page
         expect(metrics.horizontalOverflow).toBeLessThanOrEqual(1);
         expect(metrics.panelBottom).toBeLessThan(viewport.height);
         expect(metrics.imageHeight).toBeGreaterThan(250);
-        const arrow = preview.getByRole('link', { name: 'Open Bad rudolph test page' });
-        await expect(arrow).toBeInViewport();
-        const arrowPosition = await arrow.boundingBox();
         const panelPosition = await preview.boundingBox();
-        expect(arrowPosition.x + arrowPosition.width / 2).toBeCloseTo(panelPosition.x + panelPosition.width);
-        expect(arrowPosition.y + arrowPosition.height / 2).toBeCloseTo(panelPosition.y);
-        expect(arrowPosition.x + arrowPosition.width).toBeLessThan(viewport.width);
+        expect(panelPosition.x + panelPosition.width).toBeLessThan(viewport.width);
         expect((await image.boundingBox()).y - panelPosition.y).toBeCloseTo(8);
-        await expect(arrow).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-        await expect(arrow).toHaveCSS('border-radius', '50%');
     }
 });
 
@@ -2135,7 +2123,7 @@ test('nested variable paths resolve the child in View, preview, and editor compl
     await page.getByRole('link', { name: 'Var nested parent/js', exact: true }).hover();
     const preview = page.getByRole('region', { name: 'Var nested parent/js' });
     await expect(preview.getByRole('heading', { name: 'Actual child content' })).toBeVisible();
-    await expect(preview.getByRole('link', { name: 'Open Var nested parent/js page' })).toHaveAttribute('href', '/var-nested-parent/js');
+    await expect(page.getByRole('link', { name: 'Var nested parent/js', exact: true })).toHaveAttribute('href', '/var-nested-parent/js');
     await page.mouse.move(1, 1);
     await expect(preview).toBeHidden();
     await signIn(page, OWNER_EMAIL);
