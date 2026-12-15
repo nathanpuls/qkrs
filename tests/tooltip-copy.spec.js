@@ -214,7 +214,7 @@ test('a dark page previews in dark mode without changing the surrounding page', 
     await expect(page).toHaveURL('/tip-dark-target');
 });
 
-test('desktop previews sit right of a vertical list, with a stacked fallback on narrow screens', async ({ page, request }) => {
+test('previews go under the full source label and keep their offset', async ({ page, request }) => {
     for (const [name, content] of [
         ['side-host', '+side-one\n\n+side-substantially-longer-link\n\n+side-three'],
         ['side-one', '<!doctype html><h1>First preview</h1>'],
@@ -228,7 +228,7 @@ test('desktop previews sit right of a vertical list, with a stacked fallback on 
     const two = page.getByRole('link', { name: 'Side substantially longer link', exact: true });
     const preview = page.getByRole('region', { name: 'Side one', exact: true });
     await one.hover({ position: { x: 6, y: 8 } });
-    await expect(preview).toHaveAttribute('data-preview-placement', 'side');
+    await expect(preview).toHaveAttribute('data-preview-placement', 'below');
     const bounds = await preview.boundingBox();
     const first = await one.boundingBox();
     const second = await two.boundingBox();
@@ -239,18 +239,21 @@ test('desktop previews sit right of a vertical list, with a stacked fallback on 
         return 5.5 * ctx.measureText('0').width;
     });
     expect(bounds.x - first.x).toBeCloseTo(inset, 0);
+    expect(bounds.y).toBeGreaterThan(first.y + first.height);
     expect(bounds.x).toBeGreaterThan(second.x + 16);
     // The beginning of each link remains reachable even when the label is long.
     await two.hover({ position: { x: 6, y: second.height / 2 } });
     const secondPreview = page.getByRole('region', { name: 'Side substantially longer link' });
     await expect(secondPreview).toBeVisible();
-    expect((await secondPreview.boundingBox()).x - second.x).toBeCloseTo(inset, 0);
+    const secondBounds = await secondPreview.boundingBox();
+    expect(secondBounds.x - second.x).toBeCloseTo(inset, 0);
+    expect(secondBounds.y).toBeGreaterThan(second.y + second.height);
     await two.click({ position: { x: 6, y: second.height / 2 } });
     await expect(page).toHaveURL('/side-substantially-longer-link');
 
     await page.setViewportSize({ width: 390, height: 720 });
     await page.goto('/side-host');
     await one.hover({ position: { x: 6, y: 8 } });
-    await expect(preview).toHaveAttribute('data-preview-placement', 'stacked');
+    await expect(preview).toHaveAttribute('data-preview-placement', 'below');
     await expect(preview).toBeInViewport();
 });

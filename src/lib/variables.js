@@ -170,15 +170,14 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 const bounds = panel.getBoundingClientRect();
                 const ready = panel.hasAttribute('data-preview-ready');
                 const anchor = trigger.getBoundingClientRect();
-                // Keep the short bridge between the label and its preview hoverable.
-                const beside = ready && panel.dataset.previewPlacement === 'side' &&
-                    event.clientX >= anchor.left - 4 && event.clientX <= bounds.left + 6 &&
-                    event.clientY >= anchor.top - 4 && event.clientY <= anchor.bottom + 4;
-                const acrossTop = ready && bounds.top >= anchor.bottom &&
+                // Bridge the trigger and the offset preview without intercepting clicks.
+                const opensAbove = bounds.bottom <= anchor.top;
+                const bridge = ready &&
                     event.clientX >= Math.min(anchor.left, bounds.left) - 4 &&
-                    event.clientX <= bounds.right + 4 &&
-                    event.clientY >= anchor.top - 4 && event.clientY <= bounds.top + 6;
-                if (containsHover(target) || beside || acrossTop) {
+                    event.clientX <= Math.max(anchor.right, bounds.right) + 4 &&
+                    event.clientY >= (opensAbove ? bounds.bottom : anchor.top) - 4 &&
+                    event.clientY <= (opensAbove ? anchor.bottom : bounds.top) + 6;
+                if (containsHover(target) || bridge) {
                     clearTimeout(leaveTimer);
                     leaveTimer = undefined;
                 } else if (leaveTimer === undefined) {
@@ -231,17 +230,17 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 const width = document.documentElement.clientWidth;
                 const height = document.documentElement.clientHeight;
                 const panelWidth = panel.offsetWidth;
-                const panelHeight = panel.offsetHeight;
-                // Keep the start of every source link exposed, regardless of label length.
-                const sideX = anchor.left + previewInset(trigger);
-                const side = width > 440 && sideX + panelWidth + gap <= width;
-                const x = side ? sideX : Math.max(gap, Math.min(anchor.left, width - panelWidth - gap));
-                const below = height - anchor.bottom;
-                const y = side ? anchor.top : below < panelHeight + gap && anchor.top > below
-                    ? anchor.top - panelHeight - gap : anchor.bottom + gap;
-                panel.dataset.previewPlacement = side ? 'side' : 'stacked';
+                const x = Math.max(gap, Math.min(anchor.left + previewInset(trigger), width - panelWidth - gap));
+                const below = Math.max(0, height - anchor.bottom - 2 * gap);
+                const above = Math.max(0, anchor.top - 2 * gap);
+                const preferredHeight = Math.min(height * .75, height - 16,
+                    Math.max(panel.offsetHeight, body.scrollHeight));
+                const opensAbove = below < preferredHeight && above > below;
+                const maxHeight = Math.max(1, Math.min(height * .75, height - 16, opensAbove ? above : below));
+                panel.style.maxHeight = maxHeight + 'px';
+                panel.dataset.previewPlacement = opensAbove ? 'above' : 'below';
                 panel.style.left = x + 'px';
-                panel.style.top = Math.max(gap, Math.min(y, height - panelHeight - gap)) + 'px';
+                panel.style.top = (opensAbove ? anchor.top - panel.offsetHeight - gap : anchor.bottom + gap) + 'px';
             };
             const observer = new ResizeObserver(position);
             const stopOpen = () => {
