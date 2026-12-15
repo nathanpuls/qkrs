@@ -49,8 +49,7 @@
     let viewNotice = '';
     let gridNoticeTimer;
     let noticeElement;
-    $: gridNotice = (appearance.grid || viewUndo?.grid) &&
-        ['Grid reordered.', 'Previous page restored.', 'Change redone.'].includes(viewNotice);
+    $: gridNotice = Boolean(viewUndo?.grid && viewNotice === 'Grid reordered.');
     $: armGridNotice(gridNotice, viewNotice, viewUndo);
     let drag = null;
     let recovery = null;
@@ -215,6 +214,7 @@
         await prepareHistory();
         if (!active || !owner || editing || saving || recovery || dirty) return;
         const before = content;
+        const gridHistory = appearance.grid;
         timeline.record(before);
         const target = timeline.entries[timeline.index + delta];
         if (!target) return;
@@ -232,7 +232,7 @@
             timeline.move(delta);
             persist();
             viewUndo = null;
-            viewNotice = delta < 0 ? 'Previous page restored.' : 'Change redone.';
+            viewNotice = gridHistory ? '' : delta < 0 ? 'Previous page restored.' : 'Change redone.';
         } catch {
             if (!active) return;
             content = saved ?? before;
@@ -1216,7 +1216,7 @@
             const added = task === 'image' || task === 'attachment';
             viewUndo = undo || (task && !added && !gridChange) ? null : { before, after: next, grid: gridChange };
             viewNotice = added ? (task === 'image' ? 'Image added.' : 'Added to page.') :
-                undo ? 'Previous page restored.' : gridChange ? 'Grid reordered.' : task ? '' : 'Page replaced.';
+                undo ? (gridChange ? '' : 'Previous page restored.') : gridChange ? 'Grid reordered.' : task ? '' : 'Page replaced.';
         } catch {
             if (!active) return;
             content = gridChange ? (saved ?? before) : before;
