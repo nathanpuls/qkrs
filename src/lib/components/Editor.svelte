@@ -47,6 +47,11 @@
     let active = false;
     let viewUndo = null;
     let viewNotice = '';
+    let gridNoticeTimer;
+    let noticeElement;
+    $: gridNotice = (appearance.grid || viewUndo?.grid) &&
+        ['Grid reordered.', 'Previous page restored.', 'Change redone.'].includes(viewNotice);
+    $: armGridNotice(gridNotice, viewNotice, viewUndo);
     let drag = null;
     let recovery = null;
     let editingBase = null;
@@ -152,6 +157,7 @@
             viewport?.removeEventListener('resize', editorViewportResize);
             viewport?.removeEventListener('scroll', scheduleMenu);
             cancelAnimationFrame(menuFrame);
+            clearTimeout(gridNoticeTimer);
             flush().catch(() => {});
         };
     });
@@ -889,7 +895,20 @@
         openEditor();
     }
 
+    function pauseGridNotice() {
+        clearTimeout(gridNoticeTimer);
+    }
+
+    function armGridNotice(show) {
+        pauseGridNotice();
+        if (show && typeof window !== 'undefined') gridNoticeTimer = setTimeout(() => {
+            if (noticeElement?.matches(':hover, :focus-within')) return;
+            clearPasteNotice();
+        }, 6000);
+    }
+
     function clearPasteNotice() {
+        pauseGridNotice();
         viewUndo = null;
         viewNotice = '';
     }
@@ -1329,7 +1348,8 @@
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
     {#if owner && !editing && (viewUndo || viewNotice)}
-        <div class="paste-notice">
+        <div class="paste-notice" class:grid-notice={gridNotice} bind:this={noticeElement}
+            on:pointerleave={() => armGridNotice(gridNotice)} on:focusout={() => armGridNotice(gridNotice)}>
             <span role="status">{viewNotice}</span>
             {#if viewUndo}
                 <button type="button" disabled={saving} on:click={() => saveFromView(viewUndo.before, true)}>Undo</button>
@@ -1622,6 +1642,10 @@
         position: fixed; z-index: 10000; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom));
         display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; max-width: calc(100vw - 24px);
         background: #fff; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;
+    }
+    .paste-notice.grid-notice {
+        right: calc(12px + env(safe-area-inset-right));
+        bottom: calc(12px + env(safe-area-inset-bottom));
     }
     .paste-notice button { background: none; border: none; color: inherit; cursor: pointer; font: inherit; min-height: 32px; }
     .paste-notice button:first-of-type:not(:last-of-type) { text-decoration: underline; }
