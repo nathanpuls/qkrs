@@ -2148,3 +2148,30 @@ test('nested variable paths resolve the child in View, preview, and editor compl
     await source.press('Enter');
     await expect(source).toHaveValue('$var-nested-parent/js');
 });
+
+test('Escape returns to the same running HTML widget after editing', async ({ page, request }) => {
+    const child = '<div id="timer">Countdown widget</div>\n<script>document.body.dataset.instance = String(Math.random());</script>';
+    const parent = '# Countdown\n\n$escape-countdown/js\n\n- [ ] Get cookies ready';
+    expect((await request.put(dbUrl('notes/escape-countdown'), {
+        headers, data: { content: parent, js: { content: child } }
+    })).ok()).toBeTruthy();
+    await page.goto('/flat');
+    await signIn(page, OWNER_EMAIL);
+    for (const [path, expected] of [['/escape-countdown', parent], ['/escape-countdown/js', child]]) {
+        await page.goto(path);
+        const iframe = page.locator('iframe[title="Embedded HTML snippet"]');
+        const body = page.frameLocator('iframe[title="Embedded HTML snippet"]').locator('body');
+        await expect(iframe).toBeVisible();
+        await expect(body).toHaveAttribute('data-instance', /.+/);
+        const id = await body.getAttribute('data-instance');
+        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        const field = page.getByRole('textbox', { name: 'Page source' });
+        await expect(field).toHaveValue(expected);
+        await expect(iframe).toBeHidden();
+        await field.press('Escape');
+        await expect(field).toHaveCount(0);
+        await expect(iframe).toBeVisible();
+        await expect(body).toHaveAttribute('data-instance', id);
+        await expect(page.locator('#staticContentViewer')).not.toContainText('document.body.dataset.instance');
+    }
+});

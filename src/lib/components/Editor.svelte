@@ -83,7 +83,12 @@
     $: htmlSource = inheritedView ? syncedContent : content;
     $: htmlPage = !editing && typeof htmlSource === 'string' && standaloneHtml(htmlSource);
     $: showBreadcrumbs = path !== '/' && !viewPending && (editing || !appearance.hideBreadcrumbs);
-    $: rendered = !editing && (inheritedView || !htmlPage) ? renderNote(content, path, owner) : '';
+    let rendered = '';
+    let noteViewer;
+    let preserveViewer = false;
+    // Keep the already-rendered preview stable while editing. Re-render once
+    // on return to View only if the saved source actually changed.
+    $: if (!editing) rendered = inheritedView || !htmlPage ? renderNote(content, path, owner) : '';
 
     function editFromFrame(event) {
         if (event.origin === 'null' && event.source === standaloneFrame?.contentWindow &&
@@ -302,6 +307,11 @@
         timeline.endGroup();
         beforeEdit = null;
         editingBase = saved;
+        preserveViewer = Boolean(noteViewer?.querySelector('iframe[data-note-snippet]'));
+        if (preserveViewer) {
+            noteViewer.querySelectorAll('.variable-popover:popover-open').forEach(panel => panel.hidePopover());
+            noteViewer.querySelectorAll('audio').forEach(audio => audio.pause());
+        }
         editing = true;
         await tick();
         rememberEditorViewport();
@@ -590,15 +600,23 @@
             for (const frame of node.querySelectorAll('iframe[data-note-snippet]')) {
                 if (frame.contentWindow === event.source) {
                     frame.style.height = height + 'px';
+                    frame.setAttribute('data-snippet-ready', '');
                     break;
                 }
             }
         }
+        function finishSnippetLoad(event) {
+            if (event.target.matches?.('iframe[data-note-snippet]')) {
+                event.target.setAttribute('data-snippet-ready', '');
+            }
+        }
         window.addEventListener('message', resizeNoteSnippet);
+        node.addEventListener('load', finishSnippetLoad, true);
         node.addEventListener('play', pauseOtherTracks, true);
         update(markup);
         return { update, destroy: () => {
             window.removeEventListener('message', resizeNoteSnippet);
+            node.removeEventListener('load', finishSnippetLoad, true);
             node.removeEventListener('play', pauseOtherTracks, true);
             imageObserver?.disconnect();
             cleanup();
@@ -985,10 +1003,10 @@
                 srcdoc={isolatedDocument(htmlSource, { editNonce: owner ? editNonce : null, scriptless: inheritedView })}></iframe>
             {#if owner}<button class="standalone-edit" type="button" on:click={toggleEditor}>Edit page</button>{/if}
         {/if}
-        {#if inheritedView || !htmlPage}
-            <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-            <div id="staticContentViewer" class="note-view" hidden={htmlPage} style:--leading-lines={leadingLines} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
-        {/if}
+    {/if}
+    {#if (!editing || preserveViewer) && (inheritedView || !htmlPage)}
+        <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+        <div id="staticContentViewer" bind:this={noteViewer} class="note-view" hidden={editing || htmlPage} style:--leading-lines={leadingLines} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
     {/if}
 
     {#if owner && preview}
@@ -1185,7 +1203,8 @@
     }
     .standalone :global(#htmlTools), .standalone :global(#topSearchContainer),
     .view-pending :global(#bottomBar), .view-pending :global(#topSearchContainer) { display: none !important; }
-    .standalone #staticContentViewer[hidden] { display: none; }
+    #staticContentViewer[hidden] { display: none; }
+    .note-view :global(iframe[data-note-snippet]:not([data-snippet-ready])) { visibility: hidden; }
     iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
     .standalone-edit {
         position: fixed; z-index: 3; bottom: 12px; right: 12px;

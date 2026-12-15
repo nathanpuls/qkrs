@@ -256,7 +256,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 const checkReady = () => {
                     if (!current() || panel.hasAttribute('data-preview-ready')) return;
                     if (body.hasAttribute('data-note-loading') ||
-                        body.querySelector('[data-note-loading], [data-embedded-loading]')) return;
+                        body.querySelector('[data-note-loading], [data-embedded-loading], iframe[data-note-snippet]:not([data-snippet-ready])')) return;
                     const image = body.querySelector(':scope > img[data-note-image]:only-child');
                     if (image && !image.complete && !decoded.has(image)) {
                         image.loading = 'eager';
@@ -268,7 +268,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 };
                 pendingObserver = new MutationObserver(checkReady);
                 pendingObserver.observe(body, { subtree: true, childList: true, attributes: true,
-                    attributeFilter: ['data-note-loading', 'data-embedded-loading'] });
+                    attributeFilter: ['data-note-loading', 'data-embedded-loading', 'data-snippet-ready'] });
                 pendingTimer = setTimeout(() => {
                     if (!current()) return;
                     // An unresolved network load should not leave an unusable popup.
