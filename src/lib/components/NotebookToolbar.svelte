@@ -173,6 +173,8 @@
     }
 
     function toggleCollapsed() {
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && focused.closest('#bottomBar')) focused.blur();
         collapsed = !collapsed;
         document.documentElement.classList.toggle('qk-toolbar-collapsed', collapsed);
         try { localStorage.setItem(collapseKey, collapsed ? '1' : '0'); } catch { /* Applies for this visit. */ }
@@ -266,6 +268,10 @@
         try {
             await navigator.clipboard.writeText(value);
             if (!mounted || attempt !== copyAttempts[target]) return;
+            if (collapsed || compact) {
+                showNotice(target === 'link' ? 'Copied link' : 'Copied content');
+                return;
+            }
             clearTimeout(noticeTimer);
             notice = '';
             copied[target] = true;
