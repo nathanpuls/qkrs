@@ -277,11 +277,11 @@
             const word = query.slice(1);
             return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)));
         }
-        if (query.startsWith('$')) {
-            const popover = query.startsWith('$$');
-            const lookup = popover ? query.slice(1) : query;
+        if (query.startsWith('$') || query.startsWith('+')) {
+            const marker = query.startsWith('$$') ? '$$' : query[0];
+            const lookup = '$' + query.slice(marker.length);
             return pages.filter(value => value.startsWith(lookup))
-                .map(value => ({ key: value, label: value.slice(1), insertion: popover ? '$' + value : value }));
+                .map(value => ({ key: value, label: value.slice(1), insertion: marker + value.slice(1) }));
         }
 
         const paths = pages.filter(value => value.startsWith('/'));
