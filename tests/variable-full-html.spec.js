@@ -173,14 +173,16 @@ test('authored HTML runs inside compact tooltip previews, but Sheet HTML stays p
     await expect(live).toHaveAttribute('sandbox', 'allow-scripts');
     expect(await live.getAttribute('allow')).toBeNull();
     await expect(live.contentFrame().locator('#clock')).toHaveText('Clock running');
-    await expect(live).toHaveCSS('height', '220px');
+    expect((await live.boundingBox()).height).toBeLessThan(100);
+    await expect.poll(() => live.contentFrame().locator('html').evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
 
     await page.mouse.move(1, 1);
     await expect(authored).toBeHidden();
     await page.getByRole('link', { name: 'Clock tooltip synced', exact: true }).hover();
     const synced = page.getByRole('region', { name: 'Clock tooltip synced', exact: true });
     const passive = synced.locator('iframe');
-    await expect(passive).toHaveAttribute('sandbox', '');
+    await expect(passive).toHaveAttribute('sandbox', 'allow-scripts');
+    await expect(passive).toHaveAttribute('srcdoc', /script-src 'nonce-/);
     expect(await passive.getAttribute('allow')).toBeNull();
     await expect(passive.contentFrame().locator('#clock')).toHaveText('Starting…');
 });

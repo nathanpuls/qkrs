@@ -302,9 +302,62 @@ function keepFrameFragmentsLocal(source) {
     return parts.join('') + source.slice(end);
 }
 
-export function isolatedDocument(source, { editNonce = null, scriptless = false, locationNonce = null } = {}) {
+// Limit the bridge to layout information. Scriptless documents get a fresh
+// CSP nonce for this script only; their own scripts remain blocked.
+function embeddedSizing(nonce) {
+    return `<script nonce="${nonce}">
+(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+        const body = document.body;
+        if (!body) return;
+        const range = document.createRange();
+        const px = value => parseFloat(value) || 0;
+        let previous;
+        let queued;
+        function measure() {
+            queued = false;
+            if (body.querySelector('[data-qkrs-pending]') || body.hasAttribute('data-qkrs-pending')) return;
+            const style = getComputedStyle(body);
+            // Measure the content, not the viewport-sized body. This also
+            // works for centered widgets using min-height:100vh.
+            range.selectNodeContents(body);
+            const content = range.getBoundingClientRect();
+            const vertical = ['marginTop', 'marginBottom', 'paddingTop', 'paddingBottom',
+                'borderTopWidth', 'borderBottomWidth'].reduce((sum, key) => sum + Math.max(0, px(style[key])), 0);
+            const bounds = body.getBoundingClientRect();
+            const viewportBody = px(style.minHeight) >= innerHeight - 1 || Math.abs(bounds.height - innerHeight) < 1;
+            const lastBlock = [...body.children].reverse().find(node => node.getClientRects().length);
+            const tail = lastBlock ? Math.max(0, px(getComputedStyle(lastBlock).marginBottom)) : 0;
+            const naturalBottom = viewportBody ? 0 :
+                Math.max(bounds.bottom + px(style.marginBottom), content.bottom + tail) + scrollY;
+            const overflow = Math.max(body.scrollHeight, document.documentElement.scrollHeight);
+            const height = Math.min(32000, Math.max(32, Math.ceil(content.height + vertical), Math.ceil(naturalBottom),
+                overflow > innerHeight + 1 ? Math.ceil(overflow) : 0));
+            if (height !== previous) {
+                previous = height;
+                parent.postMessage({ type: 'qkrs:embedded-height', height }, '*');
+            }
+        }
+        function schedule() {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(measure);
+        }
+        new MutationObserver(schedule).observe(body, { attributes: true, childList: true, characterData: true, subtree: true });
+        new ResizeObserver(schedule).observe(body);
+        addEventListener('resize', schedule);
+        addEventListener('load', schedule, true);
+        document.fonts?.ready.then(schedule);
+        schedule();
+    }, { once: true });
+})();
+</script>`;
+}
+
+export function isolatedDocument(source, { editNonce = null, scriptless = false, locationNonce = null, fitNonce = null } = {}) {
     // Put the policy before any user markup. The iframe also has an opaque origin.
-    const scriptPolicy = scriptless ? (editNonce ? "'nonce-" + editNonce + "'" : "'none'") : "'unsafe-inline' https:";
+    const nonces = [editNonce, fitNonce].filter(Boolean).map(nonce => "'nonce-" + nonce + "'");
+    const scriptPolicy = scriptless ? (nonces.join(' ') || "'none'") : "'unsafe-inline' https:";
     // Authored scripts can call public HTTPS APIs, subject to endpoint CORS.
     // Synced HTML remains scriptless and cannot initiate fetch requests.
     const connectionPolicy = scriptless ? '' : 'connect-src https:; ';
@@ -314,6 +367,7 @@ export function isolatedDocument(source, { editNonce = null, scriptless = false,
     const bridge = editNonce ? '<script nonce="' + editNonce + '">addEventListener("keydown",e=>{if(e.key==="e"&&!e.repeat&&!e.defaultPrevented&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.closest?.("input,textarea,select,button,a,[contenteditable]")){e.preventDefault();parent.postMessage("qkrs:standalone-edit","*")}})</script>' : '';
     return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + theme + bridge +
         (!scriptless && locationNonce ? frameLocationScript(locationNonce) : '') +
+        (fitNonce ? embeddedSizing(fitNonce) : '') +
         keepFrameFragmentsLocal(appearance.source.trimStart().replace(/^<!doctype\s+html\s*>/i, ''));
 }
 
