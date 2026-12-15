@@ -221,3 +221,12 @@ export function installNoteHtml(markdown, isolate) {
     });
     markdown.renderer.rules.safe_note_html = (tokens, index) => tokens[index].content;
 }
+
+// The shared spreadsheet is not an executable HTML source. Only the
+// notebook's allowlisted, non-executable HTML fragments may render as markup.
+export function inboxHtml(source) {
+    if (!/^\s*</.test(source)) return null;
+    const root = parseFragment(source, { sourceCodeLocationInfo: true });
+    const output = root.childNodes.map(child => serialize(child, false, true));
+    return output.some(child => child === null) ? null : output.join('');
+}
