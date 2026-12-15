@@ -634,6 +634,7 @@
                 if (frame) fitTileDocument(frame, Number(frame.dataset.embeddedHeight));
             }
         });
+        let originalLink;
         function fitSingleImage() {
             let part = node;
             while (part) {
@@ -643,10 +644,27 @@
                 part = children.length === 1 && children[0].nodeType === 1 ? children[0] : null;
                 if (!part?.matches('.note-variable[data-variable-block]')) break;
             }
-            node.classList.toggle('fit-home-image', Boolean(part?.matches('img[data-note-image]')));
+            const image = originalLink && part === originalLink ? part.firstElementChild : part;
+            const fits = Boolean(image?.matches('img[data-note-image]'));
+            node.classList.toggle('fit-single-image', fits);
+            if (originalLink && part !== originalLink) {
+                if (node.contains(originalLink)) originalLink.replaceWith(...originalLink.childNodes);
+                originalLink = null;
+            }
+            if (fits && !originalLink && image.getAttribute('src')) {
+                const link = document.createElement('a');
+                link.className = 'original-note-image';
+                link.href = image.src;
+                link.referrerPolicy = 'no-referrer';
+                link.setAttribute('aria-label', 'Open original image');
+                link.setAttribute('data-sveltekit-reload', '');
+                image.replaceWith(link);
+                link.append(image);
+                originalLink = link;
+            }
         }
-        const imageObserver = path === '/' ? new MutationObserver(fitSingleImage) : null;
-        imageObserver?.observe(node, { childList: true, subtree: true });
+        const imageObserver = new MutationObserver(fitSingleImage);
+        imageObserver.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
         function update({ markup, canToggleGridTasks }) {
             const patchOnly = previousOwner === canToggleGridTasks && patchTaskList(node, previousMarkup, markup);
             previousMarkup = markup;
@@ -667,7 +685,7 @@
             };
             const stopVariables = setupVariables(node, directInbox ? value => resolveDocument(value, true) : undefined,
                 variablePage ? resolveDocument : undefined, canToggleGridTasks);
-            if (imageObserver) fitSingleImage();
+            fitSingleImage();
             cleanup = () => {
                 gridObserver.disconnect();
                 stopVariables();
@@ -705,7 +723,7 @@
         return { update, destroy: () => {
             window.removeEventListener('message', resizeNoteSnippet);
             node.removeEventListener('play', pauseOtherTracks, true);
-            imageObserver?.disconnect();
+            imageObserver.disconnect();
             cleanup();
             hideVariableSearch();
         } };
@@ -1347,19 +1365,31 @@
         width: var(--preview-image-width); height: auto;
     }
 
-    /* Let a single homepage image use the viewport above the fixed toolbar. */
-    #editorWrapper:has(> :global(.fit-home-image)) {
-        width: 100%; margin: 0 auto;
+    /* A single image gets the space left between the breadcrumbs and toolbar,
+       including when an inline page reference supplies the image. */
+    #editorWrapper:has(> :global(.fit-single-image:not([hidden]))) {
+        display: grid;
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+        width: 100%; height: calc(100dvh - 65px - env(safe-area-inset-bottom)); margin: 0 auto;
     }
-    #staticContentViewer:global(.fit-home-image) {
+    #editorWrapper:has(> .page-heading):has(> :global(.fit-single-image:not([hidden]))) {
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+    #editorWrapper:has(> :global(.fit-single-image:not([hidden]))) > .page-heading {
+        width: var(--notebook-width); margin-inline: auto; padding-top: var(--notebook-top);
+    }
+    #staticContentViewer:global(.fit-single-image) {
         display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-        height: calc(100dvh - 65px - env(safe-area-inset-bottom));
         min-height: 0; margin: 0; padding: calc(4px + var(--leading-lines, 0) * 1lh) 10px 4px;
     }
-    #staticContentViewer:global(.fit-home-image) :global(.note-variable[data-variable-block]:not([hidden])) { display: contents; }
-    #staticContentViewer:global(.fit-home-image) :global(img[data-note-image]) {
+    #staticContentViewer:global(.fit-single-image) :global(.note-variable[data-variable-block]:not([hidden])) { display: contents; }
+    #staticContentViewer:global(.fit-single-image) :global(a.original-note-image) {
+        display: block; width: min(100%, var(--variable-image-width, 100%)); height: 100%;
+        min-height: 0; justify-self: center;
+    }
+    #staticContentViewer:global(.fit-single-image) :global(img[data-note-image]) {
         width: min(100%, var(--variable-image-width, 100%)); height: 100% !important; margin: 0 !important;
-        justify-self: center; object-fit: contain; object-position: center top;
+        min-height: 0; justify-self: center; object-fit: contain; object-position: center top;
     }
     .note-view :global(.note-variable[data-variable-width] img) { width: var(--variable-image-width); height: auto; }
     .note-view :global(.note-variable[data-note-loading]) { visibility: hidden; }
