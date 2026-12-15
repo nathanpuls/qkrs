@@ -1303,21 +1303,28 @@ test('touch needs a long press in the gutter before it can move a line', async (
         await editor.fill(source);
         const box = await page.locator('.edit-gutter').boundingBox();
         const height = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
-        const x = box.x + box.width / 2, y = box.y + 10;
+        expect(box.width).toBeGreaterThan(35);
+        const y = box.y + 10;
         const client = await context.newCDPSession(page);
-        const touch = (type, at = null) => client.send('Input.dispatchTouchEvent',{
+        const touch = (type, x, at = null) => client.send('Input.dispatchTouchEvent',{
             type, touchPoints: at === null ? [] : [{x,y:at}]
         });
-        await touch('touchStart',y);
-        await touch('touchMove',y + 2 * height);
+        const mid = box.x + box.width / 2;
+        await touch('touchStart',mid,y);
+        await touch('touchMove',mid,y + 2 * height);
         await touch('touchEnd');
         await expect(editor).toHaveValue(source);
-        await touch('touchStart',y);
-        await expect(page.locator('.edit-gutter')).toHaveCSS('cursor','grabbing');
-        await touch('touchMove',y + 2 * height);
-        await expect(page.locator('.drop-line')).toBeVisible();
-        await touch('touchEnd');
-        await expect(editor).toHaveValue('Second line\nThird line\nFirst line');
+        for (const offset of [.16, .32, .5, .68, .84]) {
+            await editor.fill(source);
+            const x = box.x + box.width * offset;
+            await touch('touchStart',x,y);
+            await touch('touchMove',x + 2,y + 6);
+            await expect(page.locator('.moving-line')).toBeVisible();
+            await touch('touchMove',mid,y + 2 * height);
+            await expect(page.locator('.drop-line')).toBeVisible();
+            await touch('touchEnd');
+            await expect(editor).toHaveValue('Second line\nThird line\nFirst line');
+        }
     } finally {
         await context.close();
     }
