@@ -2,7 +2,7 @@
     import { onMount, tick } from 'svelte';
     import { Check, Ellipsis, History, Copy, Link2, PanelBottomClose, Pencil, QrCode, Search, Settings, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
-    import { getOwnerPages } from '$lib/firebase.js';
+    import { getExactSearchPage, getOwnerPages } from '$lib/firebase.js';
     import { isAppPath, needsDocumentNavigation, normalizePath, pageHref, readablePath } from '$lib/notes.js';
     import { findPages, searchableNotes, searchQueryFor } from '$lib/search-pages.js';
     import OwnerAccess from './OwnerAccess.svelte';
@@ -40,6 +40,11 @@
     let loading = false;
     let catalogReady = false;
     let catalogRequest = 0;
+    let exactPage = null;
+    let exactLoading = false;
+    let exactRequest = 0;
+    let exactTimer;
+    let exactDeadline;
     $: if (searchOpen && ready) loadSearchCatalog(owner);
     $: typedPath = searchTargetFor(searchQuery);
     $: normalizedTarget = normalizePath(searchTargetFor(browseQuery ?? searchQuery));
@@ -47,9 +52,10 @@
     $: createPath = owner && catalogReady && !loading &&
         normalizedTarget && normalizedTarget !== '/' && !indexedPages.some(page => page.path === normalizedTarget)
         ? normalizedTarget : null;
-    $: candidates = owner ? indexedPages : visiblePaths;
     // Keep the original matches while the arrow keys preview their paths.
     $: query = searchQueryFor(browseQuery ?? searchQuery);
+    $: checkExactPath(searchOpen && (!owner || !catalogReady) && query && normalizedTarget !== '/' ? normalizedTarget : null);
+    $: candidates = withExactPage(owner && catalogReady ? indexedPages : visiblePaths, exactPage);
     $: matches = findPages(candidates, query);
     $: if (activeResult >= matches.length) activeResult = -1;
     $: if (!owner) pages = [];
@@ -76,6 +82,7 @@
         return () => {
             mounted = false;
             clearTimeout(noticeTimer);
+            cancelExactPath();
             Object.values(copyTimers).forEach(clearTimeout);
         };
     });
@@ -111,8 +118,47 @@
         }
     }
 
+    function withExactPage(catalog, exact) {
+        if (!exact || catalog.some(page => page.path === exact.path)) return catalog;
+        // The public probe is a path match only, never a full-text index.
+        return [...catalog, { path: exact.path, content: '' }];
+    }
+
+    function cancelExactPath() {
+        ++exactRequest;
+        clearTimeout(exactTimer);
+        clearTimeout(exactDeadline);
+        exactPage = null;
+        exactLoading = false;
+    }
+
+    function checkExactPath(target) {
+        cancelExactPath();
+        if (!target) return;
+        exactLoading = true;
+        const request = exactRequest;
+        exactTimer = setTimeout(async () => {
+            exactDeadline = setTimeout(() => {
+                if (request === exactRequest) cancelExactPath();
+            }, 5000);
+            try {
+                const note = await getExactSearchPage(target);
+                if (request !== exactRequest) return;
+                exactPage = note && searchableNotes([note]).length ? note : null;
+            } catch {
+                // Visible links remain usable if the one-page lookup fails.
+            } finally {
+                if (request === exactRequest) {
+                    clearTimeout(exactDeadline);
+                    exactLoading = false;
+                }
+            }
+        }, 120);
+    }
+
     function closeSearch() {
         ++catalogRequest;
+        cancelExactPath();
         searchOpen = false;
         searchQuery = '';
         resetSearchBrowsing();
@@ -316,7 +362,7 @@
                 {#if createPath}
                     <button class="create-result" type="button" on:click={startCreate}>Create</button>
                 {:else if !matches.length}
-                    <p role="status">{loading ? 'Searching…' : 'No matches'}</p>
+                    <p role="status">{loading || exactLoading ? 'Searching…' : 'No matches'}</p>
                 {/if}
             </nav>
             <span class="search-announcement" aria-live="polite">{searchLabel(matches[activeResult]?.path)}</span>
