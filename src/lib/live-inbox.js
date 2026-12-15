@@ -14,6 +14,15 @@ export function embeddedDocument(source, { scriptless = false } = {}) {
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('data-embedded-loading', '');
+    // Inline content should remain readable if a browser never reports its
+    // size. Hover previews still wait for their content before opening.
+    frame.addEventListener('load', () => {
+        setTimeout(() => {
+            if (frame.isConnected && !frame.closest('.variable-popover-body')) {
+                frame.removeAttribute('data-embedded-loading');
+            }
+        }, 500);
+    }, { once: true });
     frame.srcdoc = isolatedDocument(source, { scriptless, fitNonce: crypto.randomUUID() });
     return frame;
 }

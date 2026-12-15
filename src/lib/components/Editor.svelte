@@ -1230,7 +1230,7 @@
     .note-view :global(.embedded-note-html) {
         display: block; width: 100%; height: var(--embedded-height, min(13.75rem, 50dvh)); border: 0;
     }
-    .note-view :global(.embedded-note-html[data-embedded-loading]) { visibility: hidden; }
+    .note-view :global(.embedded-note-html[data-embedded-loading]) { opacity: 0; pointer-events: none; }
     .note-view :global(.variable-popover-body .embedded-note-html) {
         width: min(28rem, 68vw);
         height: min(var(--embedded-height, 13.75rem), max(1px, calc(var(--preview-height) - 18px)));
