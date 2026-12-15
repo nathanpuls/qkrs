@@ -7,7 +7,7 @@ export function readExpansionRules(source) {
     let prefix = '.';
     for (const line of (source ?? '').split(/\r?\n/, 200)) {
         const trimmed = line.trim();
-        const setting = /^prefix[ \t]*=[ \t]*(\S{1,12})$/iu.exec(trimmed);
+        const setting = /^prefix[ \t]*=[ \t]*(\S{0,12})$/iu.exec(trimmed);
         if (setting) {
             prefix = setting[1];
             continue;
