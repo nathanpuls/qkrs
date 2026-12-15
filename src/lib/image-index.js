@@ -28,9 +28,13 @@ function urlsInNote(content, path) {
     const nodes = [...doc.childNodes];
     while (nodes.length) {
         const node = nodes.pop();
-        if (node.tagName === 'img') {
-            const url = hrefForImage(node.attrs.find(attr => attr.name === 'src')?.value, path);
-            if (url) urls.add(url);
+        if (node.tagName === 'img' || node.tagName === 'a') {
+            const attr = node.tagName === 'img' ? 'src' : 'href';
+            const url = hrefForImage(node.attrs.find(value => value.name === attr)?.value, path);
+            // Some notes deliberately link to the file rather than embedding it.
+            const isStored = url?.startsWith(origin + '/x/images/') && installedImage.test(new URL(url).pathname);
+            const isPageImage = url?.startsWith(origin + '/x/page-images/');
+            if (url && (attr === 'src' || isStored || isPageImage)) urls.add(url);
         }
         if (node.childNodes) nodes.push(...node.childNodes);
     }
@@ -42,18 +46,25 @@ export function imageIndexEntries(pages, uploads) {
     for (const id of uploads) {
         if (!imageId.test(id)) continue;
         const url = origin + '/x/images/' + id + '.png';
-        entries.set(url, { url, paths: new Set(), fallback: 'Image ' + id.slice(0, 8) });
+        entries.set(url, { url, paths: new Set() });
     }
     for (const { path, content } of pages) {
+        if (path === '/x/images') continue;
         for (const url of urlsInNote(content, path)) {
             const entry = entries.get(url) ?? { url, paths: new Set() };
-            entry.paths.add(path === '/' ? 'Home' : path.slice(1));
+            entry.paths.add(path);
             entries.set(url, entry);
         }
     }
-    return [...entries.values()].map(({ url, paths, fallback }) => ({
-        key: url, url, text: [...paths].sort((a, b) => a.localeCompare(b)).join(' · ') || fallback
-    })).sort((a, b) => a.text.localeCompare(b.text) || a.url.localeCompare(b.url));
+    return [...entries.values()].map(({ url, paths }) => ({
+        url, sources: [...paths].map(path => ({ path, label: path === '/' ? 'Home' : path.slice(1) }))
+            .sort((a, b) => a.label.localeCompare(b.label))
+    })).sort((a, b) => {
+        const aLabel = a.sources[0]?.label;
+        const bLabel = b.sources[0]?.label;
+        return (aLabel && bLabel ? aLabel.localeCompare(bLabel) : Number(!aLabel) - Number(!bLabel))
+            || a.url.localeCompare(b.url);
+    });
 }
 
 export function bindImageIndexes(root, owner, path, load) {
@@ -75,11 +86,21 @@ export function bindImageIndexes(root, owner, path, load) {
             }
             const list = root.ownerDocument.createElement('ul');
             list.style.cssText = 'list-style:none;padding:0;margin:0';
+            let unlinked = 0;
             for (const entry of rows) {
                 const row = root.ownerDocument.createElement('li');
+                for (const source of entry.sources) {
+                    const pageLink = root.ownerDocument.createElement('a');
+                    pageLink.setAttribute('href', pageHref(source.path));
+                    pageLink.textContent = source.label;
+                    row.append(pageLink, ' · ');
+                }
                 const link = root.ownerDocument.createElement('a');
                 link.href = entry.url;
-                link.textContent = entry.text;
+                link.textContent = entry.sources.length ? 'Image' : 'Unlinked image ' + ++unlinked;
+                if (entry.sources.length) {
+                    link.setAttribute('aria-label', 'Open image for ' + entry.sources.map(({ label }) => label).join(', '));
+                }
                 link.setAttribute('data-sveltekit-reload', '');
                 row.append(link);
                 list.append(row);

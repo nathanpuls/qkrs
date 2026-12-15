@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { pageKey } from '../src/lib/notes.js';
 
-test('the owner image list shows one link per image without thumbnails', async ({ page, request }) => {
+test('the owner image list links to source notes and image files without thumbnails', async ({ page, request }) => {
     const id = 'e942f03c-b5cb-491f-90a9-d53330ce5834';
     const spare = 'a643b5c7-b59e-46ff-b800-34689af42eab';
     const db = 'http://127.0.0.1:9000/';
@@ -24,8 +24,13 @@ test('the owner image list shows one link per image without thumbnails', async (
         await signInForTest('owner@example.test');
     });
     const source = page.getByRole('link', { name: 'image-index-source', exact: true });
-    await expect(source).toHaveAttribute('href', image);
-    await expect(page.getByRole('link', { name: 'Image a643b5c7' })).toHaveAttribute('href', 'https://qk.rs/x/images/' + spare + '.png');
+    await expect(source).toHaveAttribute('href', path);
+    await expect(page.getByRole('link', { name: 'Open image for image-index-source' })).toHaveAttribute('href', image);
+    await source.click();
+    await expect(page).toHaveURL(path);
+    await page.goBack();
+    await expect(page).toHaveURL(indexPath);
+    await expect(page.getByRole('link', { name: /^Unlinked image/ }).and(page.locator('a[href$="' + spare + '.png"]'))).toHaveAttribute('href', 'https://qk.rs/x/images/' + spare + '.png');
     await expect(page.locator('#staticContentViewer img')).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.locator('textarea');
@@ -38,5 +43,5 @@ test('the owner image list shows one link per image without thumbnails', async (
     await expect(page.getByText('A regular note.', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByText('My images', { exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Image a643b5c7' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Unlinked image/ }).and(page.locator('a[href$="' + spare + '.png"]'))).toBeVisible();
 });
