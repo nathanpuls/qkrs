@@ -108,7 +108,10 @@ const snippetSizing = `<style>
 :where(a[href] img, button img) { cursor: pointer; }
 </style><script>
 (() => {
-    function start() {
+    async function start() {
+        // Let the widget render its first text with the intended metrics.
+        document.body?.getBoundingClientRect();
+        await document.fonts?.ready;
         const body = document.body;
         if (!body) return;
         let last = 0;
@@ -172,7 +175,7 @@ function isolatedSnippetAt(source, isolate) {
         previousSafe = !needsPreview && serialize(node, false, true) !== null;
     }
     if (!length || !needsPreview || errors.some(offset => offset < length)) return null;
-    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML snippet', '10rem', true) };
+    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML snippet', '32px', true) };
 }
 
 function documentAt(source, isolate) {
