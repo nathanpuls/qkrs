@@ -2319,3 +2319,29 @@ test('the x index links to commands, tooltip references and settings', async ({ 
     await expect(page.getByText('$$flat', {exact:true})).toHaveCount(0);
     await expect(page.getByText('$$not-a-tooltip', {exact:true})).toHaveCount(0);
 });
+
+test('editor gutter icons have separate hit areas even in a narrow window', async ({ page }) => {
+    await page.goto('/arrow-test');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const source = page.getByRole('textbox', { name: 'Page source' });
+    await source.fill('/dark');
+    const X = page.getByRole('button', { name: 'Delete line' });
+    const grip = page.getByRole('button', { name: 'Drag line' });
+    const arrow = page.getByRole('link', { name: 'Open page /dark' });
+    for (const width of [1280, 820, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        const gutter = await page.locator('.edit-gutter').boundingBox();
+        await page.mouse.move(0, 0);
+        await page.mouse.move(gutter.x + 4, gutter.y + 12);
+        const a = await X.boundingBox();
+        const b = await grip.boundingBox();
+        const c = await arrow.boundingBox();
+        expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(4);
+        expect(c.x - (b.x + b.width)).toBeGreaterThanOrEqual(4);
+        const textEdge = await source.evaluate(el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
+        expect(textEdge - (c.x + c.width)).toBeGreaterThanOrEqual(4);
+        await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2, { steps: 8 });
+        await expect(arrow).toBeVisible();
+    }
+});
