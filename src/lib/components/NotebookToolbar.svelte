@@ -15,6 +15,7 @@
     export let historyAction = null;
     export let showHistoryIcon = false;
     export let edit = null;
+    export let clearPage = null;
     export let editing = false;
     export let editPending = false;
     export let beforeSignOut = async () => {};
@@ -323,6 +324,14 @@
         }
         if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
         if (overflowOpen) return;
+        if (event.key === 'x' && owner && clearPage && !editing && !searchOpen && !qrOpen &&
+            !event.repeat && !event.shiftKey && !event.target?.closest?.('select, summary, audio, video, [role="button"], [role="menuitem"], [role="textbox"], [popover]') &&
+            !document.querySelector('[role="dialog"], .variable-popover:popover-open') &&
+            !window.getSelection()?.toString()) {
+            event.preventDefault();
+            clearPage();
+            return;
+        }
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
             if (editing || searchOpen || qrOpen || event.shiftKey || event.repeat || window.getSelection()?.toString()) return;
             event.preventDefault();

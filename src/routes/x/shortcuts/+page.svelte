@@ -30,6 +30,14 @@
         </li>
 
         <li class="shortcut-item">
+            <div class="icon-container"><CircleX aria-hidden="true" /></div>
+            <div class="shortcut-content">
+                <h3>Clear Page <span class="shortcut">X</span></h3>
+                <p>Clears the current page in View when you’re signed in. Use Undo or ⌘Z to restore it.</p>
+            </div>
+        </li>
+
+        <li class="shortcut-item">
             <div class="icon-container">
                 <Search aria-hidden="true" />
             </div>
