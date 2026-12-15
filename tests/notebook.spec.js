@@ -1405,10 +1405,20 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
 test('synced full HTML fills the page, blocks cell scripts, and preserves its editable marker', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/trigger-html-demo'), { headers, data: { content: '@trigger-inbox' } })).ok()).toBeTruthy();
     const cell = '<!doctype html><h1>Sheet document</h1><script>document.body.dataset.cellRan = "yes"</script>';
-    await page.route('**/x/trigger-inbox', route => route.fulfill({ json: { content: cell } }));
+    let release;
+    const responseGate = new Promise(resolve => { release = resolve; });
+    await page.route('**/x/trigger-inbox', async route => {
+        await responseGate;
+        await route.fulfill({ json: { content: cell } });
+    });
     await page.goto('/flat');
     await signIn(page, OWNER_EMAIL);
+    const inboxRequest = page.waitForRequest('**/x/trigger-inbox');
     await page.goto('/trigger-html-demo');
+    await inboxRequest;
+    await expect(page.locator('.page-heading')).toHaveCount(0);
+    await expect(page.locator('#bottomBar')).toBeHidden();
+    release();
     const iframe = page.locator('iframe[title="Standalone HTML page"]');
     const frame = page.frameLocator('iframe[title="Standalone HTML page"]');
     await expect(frame.getByRole('heading', { name: 'Sheet document' })).toBeVisible();

@@ -66,10 +66,16 @@
     $: editablePath = normalizePath(path) !== null;
     $: appearance = noteAppearance(content);
     let syncedContent;
+    let syncedSettled = false;
     let standaloneFrame;
     let editNonce;
     $: directInbox = appearance.source.trim() === liveInboxMarker;
-    $: if (!directInbox) syncedContent = undefined;
+    $: if (!directInbox) {
+        syncedContent = undefined;
+        syncedSettled = false;
+    }
+    // The notebook shell must not paint before we know which view owns the page.
+    $: viewPending = !editing && !problem && (!loaded || (directInbox && !syncedSettled));
     $: htmlSource = directInbox ? syncedContent : content;
     $: htmlPage = !editing && typeof htmlSource === 'string' && standaloneHtml(htmlSource);
     $: rendered = !editing && (directInbox || !htmlPage) ? renderNote(content, path, owner) : '';
@@ -525,7 +531,10 @@
             const players = Array.from(node.querySelectorAll('.note-audio'), target =>
                 mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
-            const stopVariables = setupVariables(node, value => { syncedContent = value; });
+            const stopVariables = setupVariables(node, value => {
+                if (typeof value === 'string') syncedContent = value;
+                syncedSettled = true;
+            });
             if (imageObserver) fitSingleImage();
             cleanup = () => { stopVariables(); players.forEach(component => unmount(component)); };
         }
@@ -870,8 +879,8 @@
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
-<main id="editorWrapper" class:standalone={htmlPage} class:dark-note={appearance.dark} data-note-loading={!loaded && !problem ? '' : undefined}>
-    {#if path !== '/' && !htmlPage}
+<main id="editorWrapper" class:standalone={htmlPage} class:view-pending={viewPending} class:dark-note={appearance.dark} data-note-loading={!loaded && !problem ? '' : undefined}>
+    {#if path !== '/' && !htmlPage && !viewPending}
         <div class="page-heading"><Breadcrumbs {path} /></div>
     {/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
@@ -1124,7 +1133,8 @@
         width: 100%; max-width: none; height: 100dvh; margin: 0; padding: 0;
         display: block;
     }
-    .standalone :global(#htmlTools) { display: none; }
+    .standalone :global(#htmlTools), .standalone :global(#topSearchContainer),
+    .view-pending :global(#bottomBar), .view-pending :global(#topSearchContainer) { display: none !important; }
     .standalone #staticContentViewer[hidden] { display: none; }
     iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; }
     .standalone-edit {
