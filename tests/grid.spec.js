@@ -207,6 +207,7 @@ test('owner can reorder tiles in View without moving comments and can undo', asy
     await page.keyboard.press('Meta+z');
     await expect.poll(async()=> (await (await request.get(db(host),{headers})).json()).content).toBe(source);
     await expect(tiles.first().getByRole('link')).toHaveAttribute('href',a);
+    await expect(page.getByText('Previous page restored.',{exact:true})).toHaveCount(0);
     await expect(page.getByRole('textbox',{name:'Page source'})).toHaveCount(0);
     await page.keyboard.press('Meta+Shift+z');
     await expect(tiles.first().getByRole('link')).toHaveAttribute('href',b);
