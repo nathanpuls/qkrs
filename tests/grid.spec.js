@@ -141,3 +141,20 @@ test('tile whitespace opens the note and embedded links keep their own destinati
     await page.mouse.click(box.x + box.width - 7, box.y + box.height - 7);
     await expect(page).toHaveURL(host + '/summary');
 });
+
+test('a video tile has one play affordance that opens the full player',async ({page,request})=>{
+    const host='/grid-play-fixture', target=host + '/video';
+    for(const [path,content] of [[host,'@grid\n=' + target.slice(1)],[target,'https://www.youtube.com/watch?v=Zyb1qHZh3VE']]) {
+        expect((await request.put(db(path), {headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    await page.route('https://www.youtube-nocookie.com/**', r=>r.fulfill({body:'Video iframe fixture'}));
+    await page.setViewportSize({width:390,height:690});
+    await page.goto(host);
+    const glyph=page.locator('.page-grid-play');
+    await expect(glyph).toBeVisible();
+    await expect(page.locator('iframe')).toHaveCount(0);
+    const box=await glyph.boundingBox();
+    await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+    await expect(page).toHaveURL(target);
+    await expect(page.getByTitle('YouTube video')).toBeVisible();
+});
