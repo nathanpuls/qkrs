@@ -73,7 +73,8 @@ test('the preview corner stays open and C and O act on the preview', async ({ pa
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(note);
 });
 
-test('nested live HTML tooltip waits for the cell and embedded frame before revealing', async ({ page, request }) => {
+test('nested live HTML tooltip waits for the cell and copies its original HTML', async ({ page, request, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     for (const [path, content] of [
         ['nested-tip-home', '$$nested-tip-inbox'],
         ['nested-tip-inbox', '$nested-tip-live'],
@@ -84,9 +85,10 @@ test('nested live HTML tooltip waits for the cell and embedded frame before reve
     const cellGate = new Promise(resolve => { releaseCell = resolve; });
     const imageGate = new Promise(resolve => { releaseImage = resolve; });
     const imageUrl = 'https://preview-assets.example.test/pixel.png';
+    const html = '<!doctype html><h1>Morning Coffee</h1><img src="' + imageUrl + '">';
     await page.route('**/x/trigger-inbox', async route => {
         await cellGate;
-        await route.fulfill({ json: { content: '<!doctype html><h1>Morning Coffee</h1><img src="' + imageUrl + '">' } });
+        await route.fulfill({ json: { content: html } });
     });
     await page.route(imageUrl, async route => {
         await imageGate;
@@ -109,8 +111,62 @@ test('nested live HTML tooltip waits for the cell and embedded frame before reve
         releaseImage();
         await expect(panel).toBeVisible();
         await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Morning Coffee' })).toBeVisible();
+        await panel.getByRole('button', { name: 'Copy Nested tip inbox content' }).click();
+        await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(html);
     } finally {
         releaseCell();
         releaseImage();
     }
+});
+
+test('tooltip Copy follows whole-page aliases, preserves mixed notes, and stops at cycles', async ({ page, request, context }) => {
+    const raw = '\n# The original\n\n**Not** rendered text.\n';
+    const mixed = '**My own intro**\n\n$copy-chain-bridge';
+    const mixedLive = '**Live intro**\n\n$copy-chain-live';
+    for (const [path, content] of Object.entries({
+        'copy-chain-home': '$$copy-chain-start\n\n$$copy-chain-mixed\n\n$$copy-chain-live-mixed\n\n$$copy-chain-cycle',
+        'copy-chain-start': '$copy-chain-bridge',
+        'copy-chain-bridge': '$copy-chain-original',
+        'copy-chain-original': raw,
+        'copy-chain-mixed': mixed,
+        'copy-chain-live-mixed': mixedLive,
+        'copy-chain-live': '@trigger-inbox',
+        'copy-chain-cycle': '$copy-chain-cycle-other',
+        'copy-chain-cycle-other': '$copy-chain-cycle'
+    })) expect((await request.put(db(path), { headers, data: { content } })).ok()).toBeTruthy();
+    await page.route('**/x/trigger-inbox', route => route.fulfill({ json: { content: 'A live cell' } }));
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/copy-chain-home');
+    const open = async label => {
+        await page.getByRole('button', { name: label, exact: true }).hover();
+        const panel = page.getByRole('region', { name: label, exact: true });
+        await expect(panel).toBeVisible();
+        return panel;
+    };
+
+    let panel = await open('Copy chain start');
+    await expect(panel.getByRole('heading', { name: 'The original' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Copy Copy chain start content' }).click();
+    await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(raw);
+    await page.keyboard.press('Escape');
+
+    panel = await open('Copy chain mixed');
+    await page.keyboard.press('c');
+    await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mixed);
+    await page.keyboard.press('Escape');
+
+    panel = await open('Copy chain live mixed');
+    await expect(panel.getByText('A live cell')).toBeVisible();
+    await page.keyboard.press('c');
+    await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mixedLive);
+    await page.keyboard.press('Escape');
+
+    panel = await open('Copy chain cycle');
+    await page.keyboard.press('c');
+    await expect(panel.getByRole('button', { name: 'Nothing copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(mixedLive);
 });
