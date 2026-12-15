@@ -4,7 +4,7 @@
     import PageIndex from '$lib/components/PageIndex.svelte';
 
     $: path = '/' + $page.params.slug.toLowerCase();
-    $: kind = ['/x/pages', '/x/hashtags', '/x/variables', '/x/tooltips'].includes(path) ? path.slice(3) : null;
+    $: kind = ['/x/pages', '/x/hashtags', '/x/variables', '/x/tooltips', '/x/images'].includes(path) ? path.slice(3) : null;
     $: isTag = path === '/x/hashtag' || path.startsWith('/x/hashtag/');
     $: tag = isTag ? ($page.url.searchParams.get('tag') ?? path.split('/')[3] ?? '').toLowerCase() : '';
 </script>

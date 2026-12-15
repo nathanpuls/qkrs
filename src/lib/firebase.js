@@ -156,6 +156,20 @@ export async function getOwnerPages() {
     return [...pages.values()].filter(page => !isXCopyStoragePath(page.path)).sort((a, b) => a.path.localeCompare(b.path));
 }
 
+// List keys only, never download the image blobs to build the index.
+export async function getOwnerImageIds() {
+    const user = auth?.currentUser;
+    if (!user) throw new Error('Sign in as the owner to list images.');
+    const origin = local ? 'http://127.0.0.1:9000' : firebaseConfig.databaseURL;
+    const url = new URL('/qkrsImages.json', origin);
+    if (local) url.searchParams.set('ns', 'demo-qkrs-default-rtdb');
+    url.searchParams.set('shallow', 'true');
+    url.searchParams.set('auth', await user.getIdToken());
+    const response = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' });
+    if (!response.ok || auth.currentUser !== user) throw new Error('Could not list images.');
+    return Object.keys(await response.json() ?? {});
+}
+
 export async function getTagPages(tag) {
     const [old, indexed] = await Promise.all([get(ref(db, 'notes')), get(ref(db, 'qkrsTags/' + tag))]);
     const candidates = new Map(legacyPages(old.val())

@@ -49,10 +49,10 @@ export function noteAppearance(source) {
 export const MAX_NOTE_SIZE = 500_000;
 export const isAppPath = path => path !== '/x' && path !== '/x/shortcuts' && /^\/x(?:\/|$)/i.test(path);
 const appPages = new Set(['/x/about', '/x/home', '/x/pages', '/x/hashtags',
-    '/x/variables', '/x/tooltips', '/x/commands', '/x/settings', '/x/mcp', '/x/approve', '/x/connections', '/x/oauth/authorize']);
+    '/x/variables', '/x/tooltips', '/x/images', '/x/commands', '/x/settings', '/x/mcp', '/x/approve', '/x/connections', '/x/oauth/authorize']);
 
 export function isVirtualAppPage(path) {
-    return ['/x/pages', '/x/hashtags', '/x/variables', '/x/tooltips'].includes(path) ||
+    return ['/x/pages', '/x/hashtags', '/x/variables', '/x/tooltips', '/x/images'].includes(path) ||
         /^\/x\/hashtag(?:\/[^/]+)?$/.test(path);
 }
 
