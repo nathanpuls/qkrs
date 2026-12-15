@@ -2,6 +2,7 @@
     import { mount, onMount, tick, unmount } from 'svelte';
     import { ArrowUpRight, GripVertical } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
+    import { patchTaskList } from '$lib/view-tasks.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
@@ -542,6 +543,7 @@
     }
 
     function renderViewer(node, markup) {
+        let previousMarkup;
         let cleanup = () => {};
         function fitSingleImage() {
             let part = node;
@@ -557,6 +559,9 @@
         const imageObserver = path === '/' ? new MutationObserver(fitSingleImage) : null;
         imageObserver?.observe(node, { childList: true, subtree: true });
         function update(markup) {
+            const patchOnly = patchTaskList(node, previousMarkup, markup);
+            previousMarkup = markup;
+            if (patchOnly) return;
             cleanup();
             node.innerHTML = markup;
             const players = Array.from(node.querySelectorAll('.note-audio'), target =>

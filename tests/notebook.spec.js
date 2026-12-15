@@ -2101,3 +2101,26 @@ test('plain clicks select complete editor references for deletion', async ({ pag
     await page.mouse.up();
     await expect.poll(selected).toMatch(/name and/);
 });
+
+test('checking tasks preserves the running HTML widget without reloading it', async ({ page, request }) => {
+    const source = '<div id="timer">Running timer</div>\n<script>document.body.dataset.instance = String(Math.random());</script>\n\n- [ ] Get cookies ready\n- [ ] Put presents out';
+    expect((await request.put(dbUrl('notes/check-with-embed'), { headers, data: { content: source } })).ok()).toBeTruthy();
+    await page.goto('/flat');
+    await signIn(page, OWNER_EMAIL);
+    await page.goto('/check-with-embed');
+    const inner = page.frameLocator('iframe[title="Embedded HTML snippet"]');
+    const body = inner.locator('body');
+    await expect(body).toHaveAttribute('data-instance', /.+/);
+    const instance = await body.getAttribute('data-instance');
+    const initial = page.getByRole('checkbox', { name: 'Mark task complete' }).first();
+    await initial.click();
+    const checked = page.getByRole('checkbox', { name: 'Mark task incomplete' });
+    await expect(checked).toBeChecked();
+    await expect(page.locator('label.task-done')).toHaveText('Get cookies ready');
+    await expect(body).toHaveAttribute('data-instance', instance);
+    await checked.click();
+    await expect(page.getByRole('checkbox', { name: 'Mark task complete' }).first()).not.toBeChecked();
+    await expect(body).toHaveAttribute('data-instance', instance);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
+});
