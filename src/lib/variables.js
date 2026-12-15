@@ -1,4 +1,3 @@
-import { bindLiveInboxes } from './live-inbox.js';
 import { pageHref, normalizePath, noteAppearance } from './notes.js';
 import { listenToNote } from './firebase.js';
 import { renderVariable, standaloneHtml } from './render-note.js';
@@ -6,7 +5,7 @@ import { renderVariable, standaloneHtml } from './render-note.js';
 let nextPopover = 0;
 
 export function setupVariables(container) {
-    const subscriptions = new Set([bindLiveInboxes(container)]);
+    const subscriptions = new Set();
     const previewTriggers = new WeakMap();
     let dismissPointer = null;
 
@@ -220,7 +219,7 @@ export function setupVariables(container) {
                     element.hasAttribute('data-variable-width'));
                 descendants = [...element.querySelectorAll('.note-variable')].map(child => hydrate(child, nextAncestry));
             }
-            descendants.push(bindLiveInboxes(element), ...oldChildren(element), ...attachPopovers(element, nextAncestry));
+            descendants.push(...oldChildren(element), ...attachPopovers(element, nextAncestry));
             ready();
         }, ready);
         return () => {
