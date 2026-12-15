@@ -4,7 +4,7 @@ import {readMagicRules,expandMagic} from '../src/lib/app-magic.js';
 
 test('App Magic only expands whole words in opted-in prose, not fenced code or URLs',()=>{
  const rules=readMagicRules('Bekah => wonderful\nnot a word => ignored');
- for(const [text,want] of [['@magic\nBekah ','@magic\nBekah (wonderful) '],['Bekah ',''],['@magic\nOtherBekah ',''],
+ for(const [text,want] of [['@magic\nBekah ','@magic\nBekah (wonderful) '],['@magic\nbekah ','@magic\nbekah (wonderful) '],['@magic\nBEKAH!','@magic\nBEKAH (wonderful)!'],['Bekah ',''],['@magic\nOtherBekah ',''],
    ['@magic\nhttps://Bekah ',''],['@magic\n```\nBekah ',''],['@magic\n`Bekah ','']]){
    expect(expandMagic(text,text.length,rules)?.text??'').toBe(want);
  }
@@ -19,18 +19,18 @@ test('typing with @magic inserts editable text, supports undo, and saves the exp
  for(const [path,content] of [['/@magic','Bekah => a beautiful, wonderful person'],['/magic-example-fixture','@magic\n'],['/no-magic-fixture','']]){
    expect((await request.put(db(path),{headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
  }
- for(const [path,initial,expanded] of [['/magic-example-fixture','@magic\n','Bekah (a beautiful, wonderful person) '],['/no-magic-fixture','','Bekah ']]){
+ for(const [path,initial,expanded] of [['/magic-example-fixture','@magic\n','bekah (a beautiful, wonderful person) '],['/no-magic-fixture','','Bekah ']]){
    await page.goto(path);
    await page.evaluate(async email=>{const {signInForTest}=await import('/src/lib/test/emulator-browser.js');await signInForTest(email)},owner);
    await page.getByRole('button',{name:'Edit',exact:true}).click();
    const input=page.getByRole('textbox',{name:'Page source'});
    await expect(input).toHaveValue(initial);
    await input.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
-   await input.pressSequentially('Bekah ',{delay:45});
+   await input.pressSequentially(initial ? 'bekah ' : 'Bekah ',{delay:45});
    await expect(input).toHaveValue(initial+expanded);
    if(initial){
      await input.press('Meta+z');
-     await expect(input).toHaveValue(initial+'Bekah ');
+     await expect(input).toHaveValue(initial+'bekah ');
      await input.press('Meta+Shift+z');
      await expect(input).toHaveValue(initial+expanded);
    }
