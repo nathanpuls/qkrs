@@ -1,7 +1,7 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
     import { goto } from '$app/navigation';
-    import { expandMagic, magicRulesPath, readMagicRules } from '$lib/app-magic.js';
+    import { expandText, expanderRulesPath, readExpansionRules } from '$lib/text-expander.js';
     import { ArrowUpRight } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
     import { patchTaskList } from '$lib/view-tasks.js';
@@ -56,9 +56,9 @@
     let drag = null;
     let recovery = null;
     let editingBase = null;
-    let magicRules;
-    let stopMagicRules;
-    $: syncMagicRules(active && owner && editing && path !== magicRulesPath && appearance.magic);
+    let expansionRules;
+    let stopExpansionRules;
+    $: syncExpansionRules(active && owner && path !== expanderRulesPath && appearance.textExpander);
     let writtenDraft = null;
     let reviewDraft = false;
     let saveConflict = false;
@@ -176,7 +176,7 @@
         viewport?.addEventListener('scroll', scheduleMenu);
         return () => {
             active = false;
-            syncMagicRules(false);
+            syncExpansionRules(false);
             stop();
             viewport?.removeEventListener('resize', editorViewportResize);
             viewport?.removeEventListener('scroll', scheduleMenu);
@@ -550,14 +550,14 @@
         selected = 0;
     }
 
-    function syncMagicRules(enabled) {
-        if (enabled && !stopMagicRules) {
-            stopMagicRules = listenToNote(magicRulesPath, source => { magicRules = readMagicRules(source); },
-                () => { magicRules = undefined; });
-        } else if (!enabled && stopMagicRules) {
-            stopMagicRules();
-            stopMagicRules = undefined;
-            magicRules = undefined;
+    function syncExpansionRules(enabled) {
+        if (enabled && !stopExpansionRules) {
+            stopExpansionRules = listenToNote(expanderRulesPath, source => { expansionRules = readExpansionRules(source); },
+                () => { expansionRules = undefined; });
+        } else if (!enabled && stopExpansionRules) {
+            stopExpansionRules();
+            stopExpansionRules = undefined;
+            expansionRules = undefined;
         }
     }
 
@@ -567,7 +567,7 @@
         if (event && !event.isComposing && (event.inputType === 'insertLineBreak' ||
             (event.inputType === 'insertText' && /^[\s.,!?;:]$/.test(event.data ?? ''))) &&
             editor.selectionStart === editor.selectionEnd && !standaloneHtml(content)) {
-            const expanded = expandMagic(content, editor.selectionStart, magicRules);
+            const expanded = expandText(content, editor.selectionStart, expansionRules);
             if (expanded) {
                 timeline.endGroup();
                 editor.value = content = expanded.text;

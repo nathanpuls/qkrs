@@ -5,17 +5,17 @@ export const pageCommands = [
         terms: ['dark mode'], description: 'Use a black background and white text on this page.' },
     { key: 'command:grid', insertion: '@grid',
         terms: ['grid'], description: 'Display consecutive =page lines as tiles. Reorder the lines in Edit to move the tiles.' },
-    { key: 'command:magic', insertion: '@magic',
-        terms: ['magic', 'text expansion'], description: 'Expand typed words using rules from /@magic.' },
+    { key: 'command:text-expander', insertion: '@text-expander',
+        terms: ['text-expander', 'expand'], description: 'Replace typed words using rules from /@text-expander.' },
     { key: 'command:earthquake', insertion: '@earthquake',
         terms: ['earthquake'], description: 'Shake the page briefly when it opens, unless Reduce Motion is enabled.' }
 ];
 
 // Page directives are allowed in groups at either end, outside fenced code.
-const directive = /^ {0,3}@(dark|hide-breadcrumbs|grid|magic|earthquake)[ \t]*$/;
+const directive = /^ {0,3}@(dark|hide-breadcrumbs|grid|text-expander|earthquake)[ \t]*$/;
 export function noteAppearance(source) {
-    const result = { dark: false, hideBreadcrumbs: false, grid: false, magic: false, earthquake: false, source, directiveLines: [] };
-    if (!/^ {0,3}@(dark|hide-breadcrumbs|grid|magic|earthquake)[ \t]*$/m.test(source)) return result;
+    const result = { dark: false, hideBreadcrumbs: false, grid: false, textExpander: false, earthquake: false, source, directiveLines: [] };
+    if (!/^ {0,3}@(dark|hide-breadcrumbs|grid|text-expander|earthquake)[ \t]*$/m.test(source)) return result;
     const lines = source.split(/\r\n|\n|\r/);
     const picked = new Set();
     const first = lines.findIndex(line => line.trim());
@@ -42,7 +42,7 @@ export function noteAppearance(source) {
     }
     if (!picked.size) return result;
     result.directiveLines = [...picked].sort((a, b) => a - b);
-    const flags = { dark: 'dark', 'hide-breadcrumbs': 'hideBreadcrumbs', grid: 'grid', magic: 'magic', earthquake: 'earthquake' };
+    const flags = { dark: 'dark', 'hide-breadcrumbs': 'hideBreadcrumbs', grid: 'grid', 'text-expander': 'textExpander', earthquake: 'earthquake' };
     for (const i of picked) result[flags[directive.exec(lines[i])[1]]] = true;
     result.source = lines.filter((_, i) => !picked.has(i)).join('\n');
     return result;
@@ -143,7 +143,7 @@ export function editableReferenceAt(text, caret) {
     if (ref) return ref;
     const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
     const rest = text.slice(lineStart);
-    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs|grid|magic|earthquake))[ \t]*(?=\r?$)/m.exec(rest);
+    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs|grid|text-expander|earthquake))[ \t]*(?=\r?$)/m.exec(rest);
     if (!match || match.index !== 0) return null;
     const start = lineStart + match[0].indexOf('@');
     const end = start + match[1].length;
