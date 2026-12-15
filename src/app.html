@@ -11,6 +11,8 @@
 			try {
 				if (localStorage.getItem('qkrs:toolbar-collapsed') === '1')
 					document.documentElement.classList.add('qk-toolbar-collapsed');
+				if (localStorage.getItem('qkrs:breadcrumbs') === 'hidden')
+					document.documentElement.classList.add('qk-hide-breadcrumbs');
 				if (localStorage.getItem('qkrs:font') === 'system')
 					document.documentElement.dataset.qkFont = 'system';
 			} catch {}

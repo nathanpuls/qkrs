@@ -165,26 +165,26 @@ test('the duck and toolbar keep essentials visible and persist collapse across r
     await expect(home).toHaveAttribute('href','/');
     await expect(home.locator('svg')).toBeVisible();
     await expect(home).toHaveText('');
-    const more = page.getByRole('button', {name:'More options'});
+    const hide = page.getByRole('button', {name:'Hide toolbar'});
     const search = page.getByRole('button', {name:'Search',exact:true});
     await expect(search).toBeVisible();
     await expect(page.getByRole('button', {name:'Copy content'})).toBeVisible();
     await expect(page.getByRole('button', {name:'Copy link'})).toBeVisible();
     await expect(page.getByRole('button', {name:'Edit',exact:true})).toBeVisible();
-    await expect(page.getByRole('button', {name:'QR code',exact:true})).toHaveCount(0);
-    await more.click();
-    await expect(page.getByRole('button', {name:'QR code',exact:true})).toBeVisible();
-    const menu = page.getByRole('group', {name:'Toolbar options'});
-    const bounds = await menu.boundingBox();
-    expect(bounds.x).toBeGreaterThan(0);
-    expect(bounds.x + bounds.width).toBeLessThan(390);
+    for (const name of ['QR code', 'Settings', 'Sign out', 'Hide toolbar']) {
+        const action = page.getByRole('button', {name, exact:true});
+        await expect(action).toBeVisible();
+        const bounds = await action.boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+    }
     await page.getByRole('button', {name:'Hide toolbar'}).click();
     await expect(search).toHaveCount(0);
     await expect(page.locator('#bottomBar')).toHaveClass(/collapsed/);
     await page.reload();
     await expect(page.locator('#bottomBar')).toHaveClass(/collapsed/);
     const show = page.getByRole('button', {name:'Show toolbar'});
-    await expect(more).toHaveCount(0);
+    await expect(hide).toHaveCount(0);
     await expect(show).toBeEnabled();
     await expect(show.locator('svg')).toBeHidden();
     await expect(show).toHaveCSS('cursor', 'pointer');
@@ -198,17 +198,14 @@ test('the duck and toolbar keep essentials visible and persist collapse across r
     await page.keyboard.press('t');
     await expect(show).toBeEnabled();
     await page.keyboard.press('t');
-    await expect(more).toBeVisible();
+    await expect(hide).toBeVisible();
     await search.click();
     const searchInput = page.getByRole('textbox', { name: 'Page name' });
     await searchInput.press('t');
     await expect(searchInput).toHaveValue('t');
-    await expect(more).toBeVisible();
+    await expect(hide).toBeVisible();
     await page.getByRole('button', {name:'Close search'}).click();
-    await more.click();
-    await expect(menu.getByRole('button', {name:'Sign out'}).locator('svg.lucide-log-out')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
+    await expect(page.getByRole('button', {name:'Sign out'}).locator('svg.lucide-log-out')).toBeVisible();
     await home.click();
     await expect(page).toHaveURL('/');
 });
@@ -309,8 +306,8 @@ test('a collapsed toolbar stays collapsed before the page scripts finish loading
         await expect(page.locator('html')).toHaveClass(/qk-toolbar-collapsed/);
         await expect(bar.locator('.toolbar-main')).toHaveCSS('display','none');
         await expect(bar).toHaveCSS('width','44px');
-        await expect(bar.getByRole('button',{name:'More options'})).toBeDisabled();
-        await expect(bar.locator('.toolbar-overflow > button svg')).toBeHidden();
+        await expect(bar.locator('.toolbar-restore')).toBeDisabled();
+        await expect(bar.locator('.toolbar-restore svg')).toBeHidden();
         await expect(bar.getByRole('button',{name:'Search',exact:true})).toHaveCount(0);
         releaseScripts();
         await expect(bar).toHaveClass(/collapsed/);
@@ -592,7 +589,6 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
     await expect(searchInput).toHaveValue('');
     await searchInput.press('Escape');
 
-    await page.getByRole('button', { name: 'More options' }).click();
     await page.getByRole('button', { name: 'QR code', exact: true }).click();
     const qr = page.getByRole('dialog', { name: 'QR code' });
     const close = qr.getByRole('button', { name: 'Close QR code' });
@@ -612,18 +608,16 @@ test('child shorthand, quiet breadcrumbs, the /x index, search dismissal and QR 
         '/x/connections', '/x/about', '/x/shortcuts', '/x/mcp']) {
         await page.goto(path);
         const toolbar = page.locator('#bottomBar');
-        for (const label of ['Search', 'Copy content', 'Copy link', 'More options']) {
+        for (const label of ['Search', 'Copy content', 'Copy link', 'Hide toolbar', 'Settings']) {
             await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
         }
         await expect(toolbar.locator('.edit-control')).toHaveCSS('visibility', 'hidden');
         await expect(toolbar.locator('.edit-control')).toBeDisabled();
         await expect(crumbs.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('title', 'Home (H)');
         await expect(toolbar.getByRole('button', { name: 'Copy link' })).toBeVisible();
-        await toolbar.getByRole('button', { name: 'More options' }).click();
         for (const label of ['QR code', 'Sign in with Google']) {
             await expect(toolbar.getByRole('button', { name: label, exact: true })).toBeVisible();
         }
-        await expect(toolbar.getByRole('group', {name:'Toolbar options'}).getByRole('button', {name:'Copy link'})).toHaveCount(0);
         await expect(crumbs.locator('h1')).toHaveText(/^[^A-Z]+$/);
         if (path !== '/x') {
             await expect(crumbs.getByRole('link', { name: 'x', exact: true })).toHaveAttribute('href', '/x');
@@ -757,7 +751,6 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await reopened.goto('/x/hashtags');
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
     await expect(reopened.getByRole('link', { name: '#hiring' })).toHaveCSS('font-size', noteSize);
-    await reopened.getByRole('button', { name: 'More options' }).click();
     await expect(reopened.locator('#bottomBar').getByRole('button', { name: 'Sign out' })).toBeVisible();
     await expect(reopened.locator('.edit-control')).toBeDisabled();
     await expect(reopened.getByRole('status')).toHaveCount(0);
@@ -1337,7 +1330,7 @@ test('slash offers new root and child paths before either exists', async ({ page
     const editor = page.getByRole('textbox', { name: 'Page source' });
     const menu = page.getByRole('group', { name: 'Page and variable suggestions' });
     await editor.fill('/');
-    await expect(menu.getByRole('button', { name: 'New root page…', exact: true })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'New root page…', exact: true })).toHaveCount(0);
     await menu.getByRole('button', { name: 'New child of /ideas…', exact: true }).click();
     await expect(editor).toHaveValue('/ideas/');
     await editor.fill('/brand-new-draft');
@@ -1393,7 +1386,6 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
             expect(bounds.y).toBeCloseTo(plainNote.y, 0);
         }
         await signIn(page, OWNER_EMAIL);
-        await expect(page.getByRole('button', { name: 'More options' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeEnabled();
         await page.getByRole('button', { name: 'Edit', exact: true }).click();
         const textarea = page.getByRole('textbox', { name: 'Page source' });
@@ -2091,7 +2083,7 @@ test('a dark note themes the page, toolbar, breadcrumbs and search but not other
         await expect(view).toHaveCSS('color', 'rgb(255, 255, 255)');
         await expect(page.getByRole('navigation', {name:'Breadcrumbs'})).toHaveCSS('color', 'rgb(255, 255, 255)');
         await expect(page.locator('#bottomBar')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
-        await expect(page.getByRole('button', {name:'More options'}).locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(page.getByRole('button', {name:'Hide toolbar'}).locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)');
         await page.getByRole('button', {name:'Search',exact:true}).click();
         await expect(page.getByRole('textbox', {name:'Page name'})).toHaveCSS('color', 'rgb(255, 255, 255)');
         await expect(page.locator('#topSearchContainer')).toHaveCSS('background-color', 'rgb(23, 23, 23)');
@@ -2366,7 +2358,6 @@ test('Z opens settings, both fonts apply notebook-wide, and the selection surviv
     await editor.press('z');
     await expect(page).toHaveURL('/example');
     await editor.press('Escape');
-    await page.getByRole('button', { name: 'More options' }).click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page).toHaveURL('/x/settings');
     await manrope.check();

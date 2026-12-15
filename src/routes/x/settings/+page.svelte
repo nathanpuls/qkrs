@@ -4,13 +4,18 @@
     import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
 
     let font = 'manrope';
+    let showBreadcrumbs = true;
     let main;
     onMount(() => {
-        const read = () => { font = document.documentElement.dataset.qkFont === 'system' ? 'system' : 'manrope'; };
+        const read = () => {
+            font = document.documentElement.dataset.qkFont === 'system' ? 'system' : 'manrope';
+            showBreadcrumbs = !document.documentElement.classList.contains('qk-hide-breadcrumbs');
+        };
         const watch = event => {
-            if (event.key !== 'qkrs:font' && event.key !== null) return;
-            if (event.newValue === 'system') document.documentElement.dataset.qkFont = 'system';
-            else delete document.documentElement.dataset.qkFont;
+            if (event.key === 'qkrs:font' || event.key === null) {
+                if (event.newValue === 'system') document.documentElement.dataset.qkFont = 'system';
+                else delete document.documentElement.dataset.qkFont;
+            }
             read();
         };
         read();
@@ -24,6 +29,11 @@
         else delete document.documentElement.dataset.qkFont;
         try { localStorage.setItem('qkrs:font', value); } catch {}
     }
+    function chooseBreadcrumbs(visible) {
+        showBreadcrumbs = visible;
+        document.documentElement.classList.toggle('qk-hide-breadcrumbs', !visible);
+        try { localStorage.setItem('qkrs:breadcrumbs', visible ? 'visible' : 'hidden'); } catch {}
+    }
 </script>
 
 <main id="editorWrapper" bind:this={main}>
@@ -33,6 +43,11 @@
         <label><input type="radio" name="notebook-font" checked={font === 'manrope'} on:change={() => choose('manrope')} /> Manrope</label>
         <label><input type="radio" name="notebook-font" checked={font === 'system'} on:change={() => choose('system')} /> System UI</label>
         <p>Saved in this browser.</p>
+    </fieldset>
+    <fieldset>
+        <legend>Top bar</legend>
+        <label><input type="checkbox" checked={showBreadcrumbs}
+            on:change={event => chooseBreadcrumbs(event.currentTarget.checked)} /> Show breadcrumbs and logo</label>
     </fieldset>
 </main>
 <NotebookToolbar copySource={() => main?.innerText ?? ''} />

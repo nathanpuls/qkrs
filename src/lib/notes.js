@@ -223,11 +223,8 @@ export function newPageLinkChoices(token, currentPath, paths) {
     const parent = normalizePath(currentPath);
     const canNest = parent && parent !== '/';
     if (token === '/') {
-        return [
-            { key: 'new:root', label: 'New root page…', insertion: '/', keepOpen: true },
-            ...(canNest ? [{ key: 'new:child', label: 'New child of ' + parent + '…',
-                insertion: parent + '/', keepOpen: true }] : [])
-        ];
+        return canNest ? [{ key: 'new:child', label: 'New child of ' + parent + '…',
+            insertion: parent + '/', keepOpen: true }] : [];
     }
     if (token.endsWith('/')) return [];
     const target = normalizePath(token);

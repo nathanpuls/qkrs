@@ -44,6 +44,17 @@
     let selected = 0;
     let menu;
     let menuFrame;
+    let lastMenuPointer;
+
+    function trackSuggestionPointer(event) {
+        if (event.pointerType !== 'mouse') return;
+        const { clientX, clientY } = event;
+        const moved = !lastMenuPointer || lastMenuPointer.x !== clientX || lastMenuPointer.y !== clientY;
+        lastMenuPointer = { x: clientX, y: clientY };
+        if (!menu || !moved) return;
+        const row = event.target?.closest?.('[data-choice-index]');
+        if (row?.parentElement === menu) selected = Number(row.dataset.choiceIndex);
+    }
     let active = false;
     let viewUndo = null;
     let clearHistory = false;
@@ -1362,7 +1373,7 @@
 
 <svelte:window on:message={editFromFrame} on:message={requestFrameLocation} on:keydown={historyKey} on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload}
     on:dragstart={event => { if (!event.defaultPrevented) localDrag = true; }} on:dragend={() => localDrag = false}
-    on:dragover={imageDragOver} on:drop={imageDrop} />
+    on:dragover={imageDragOver} on:drop={imageDrop} on:pointermove={trackSuggestionPointer} />
 
 <main id="editorWrapper" class:standalone={htmlPage} class:has-breadcrumbs={htmlPage && showBreadcrumbs} class:view-pending={viewPending} class:dark-note={appearance.dark} data-note-loading={!loaded && !problem ? '' : undefined}>
     {#if showBreadcrumbs}
@@ -1412,13 +1423,13 @@
             <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
                 {#each choices as choice, index (choice.key)}
                     {#if choice.openPath}
-                        <a class:selected={index === selected} aria-current={index === selected}
+                        <a data-choice-index={index} class:selected={index === selected} aria-current={index === selected}
                             href={pageHref(choice.openPath)} on:pointerdown|preventDefault
                             on:click={event => openSuggestion(event, choice.openPath)}>
                             <span>{choice.label}</span><ArrowUpRight size={14} aria-hidden="true" />
                         </a>
                     {:else}
-                        <div class="suggestion-row" class:selected={index === selected}>
+                        <div class="suggestion-row" data-choice-index={index} class:selected={index === selected}>
                             {#if choice.pagePath}
                                 <a href={pageHref(choice.pagePath)} aria-label={'Open ' + choice.label} on:pointerdown|preventDefault
                                     on:click={event => openSuggestion(event, choice.pagePath)}><ArrowUpRight size={13} aria-hidden="true" /></a>
@@ -1494,8 +1505,7 @@
     .dark-note .suggestions, .dark-note .suggestions button, .dark-note .suggestions a { background: var(--search); color: var(--black); }
     .dark-note .versions p, .dark-note :global(.task-done) { color: #bbb; }
     .dark-note .versions select, .dark-note .versions button,
-    .dark-note .suggestions .selected, .dark-note .suggestions .suggestion-row:hover,
-    .dark-note .suggestions > :is(button, a):hover { background: #333; color: #fff; }
+    .dark-note .suggestions .selected { background: #333; color: #fff; }
     .dark-note :global(.task-checkbox) { background: #111; border-color: #aaa; }
     .dark-note :global(.variable-popover) { outline: 1px solid #404040; }
 
@@ -1692,7 +1702,7 @@
         grid-template: minmax(0, 1fr) / minmax(0, 1fr);
         width: 100%; height: calc(100dvh - 65px - env(safe-area-inset-bottom)); margin: 0 auto;
     }
-    #editorWrapper:has(> .page-heading):has(> :global(.fit-single-image:not([hidden]))) {
+    :global(html:not(.qk-hide-breadcrumbs)) #editorWrapper:has(> .page-heading):has(> :global(.fit-single-image:not([hidden]))) {
         grid-template-rows: auto minmax(0, 1fr);
     }
     #editorWrapper:has(> :global(.fit-single-image:not([hidden]))) > .page-heading {
@@ -1767,7 +1777,7 @@
         width: 100%; max-width: none; height: 100dvh; margin: 0; padding: 0;
         display: block;
     }
-    #editorWrapper.standalone.has-breadcrumbs {
+    :global(html:not(.qk-hide-breadcrumbs)) #editorWrapper.standalone.has-breadcrumbs {
         display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
     }
     .standalone > .page-heading {
@@ -1820,8 +1830,8 @@
     .suggestion-row button { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .suggestions .suggestion-row :is(button, a) { background: transparent; color: inherit; font-weight: inherit; }
     .suggestions .suggestion-row a { padding-right: 5px; opacity: .62; }
-    .suggestions .suggestion-row a:hover { opacity: 1; }
-    .suggestions .selected, .suggestions .suggestion-row:hover, .suggestions > :is(button, a):hover {
+    .suggestions .suggestion-row.selected a { opacity: 1; }
+    .suggestions .selected {
         background: #f3f3f3; font-weight: 600;
     }
 </style>
