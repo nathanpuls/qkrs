@@ -18,11 +18,15 @@ test('inline code uses the note font and a muted background; fenced source copie
     expect(face).toContain('Manrope');
     const code = regular.locator('code');
     await expect(code).toHaveCSS('font-family', face);
-    await expect(code).toHaveCSS('background-color', 'rgb(241, 241, 241)');
-    await expect(page.locator('.note-view pre code')).toHaveCSS('font-family', /monospace/);
+    await expect(code).toHaveCSS('background-color', 'rgb(245, 245, 245)');
+    await expect(page.locator('.note-view pre code')).toHaveCSS('font-family', face);
     const block = page.locator('.note-view .note-code-block');
-    await expect(block).toHaveCSS('background-color', 'rgb(241, 241, 241)');
+    await expect(block).toHaveCSS('background-color', 'rgb(245, 245, 245)');
     const copy = block.getByRole('button', { name: 'Copy code' });
+    await expect(block).toHaveCSS('border-radius', '9px');
+    expect((await block.boundingBox()).y - (await regular.boundingBox()).y - (await regular.boundingBox()).height).toBeGreaterThan(4);
+    await copy.hover();
+    await expect(copy).toHaveCSS('background-color', 'rgb(245, 245, 245)');
     await copy.focus();
     await page.keyboard.press('Enter');
     await expect(block.getByRole('status')).toHaveText('Code copied');
@@ -32,7 +36,7 @@ test('inline code uses the note font and a muted background; fenced source copie
     const panel = page.getByRole('region', { name: 'Inline style preview' });
     const preview = panel.locator('p code');
     await expect(preview).toHaveCSS('font-family', face);
-    await expect(preview).toHaveCSS('background-color', 'rgb(241, 241, 241)');
+    await expect(preview).toHaveCSS('background-color', 'rgb(245, 245, 245)');
     const previewCopy = panel.getByRole('button', { name: 'Copy code', exact: true });
     const outerCopy = panel.getByRole('button', { name: 'Copy Inline style preview content' });
     expect((await previewCopy.boundingBox()).y).toBeGreaterThan((await outerCopy.boundingBox()).y + (await outerCopy.boundingBox()).height);

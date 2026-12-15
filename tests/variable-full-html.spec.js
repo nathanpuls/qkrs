@@ -56,3 +56,38 @@ test('an alias chain stays a normal note when the Sheet value is plain text', as
     await expect(page.locator('.page-heading')).toBeVisible();
     await expect(page.locator('iframe')).toHaveCount(0);
 });
+
+test('a mixed note reveals a refreshed widget only after its font and first size are ready', async ({ page, request }) => {
+    const font = 'https://widget-assets.test/slow.woff2';
+    const snippet = '<style>@font-face{font-family:Widget;src:url(' + font + ')}' +
+        'body{margin:0;font:18px Widget,sans-serif}</style>\n' +
+        '<div id="clock">Countdown ready</div><script>document.body.dataset.started="yes"</script>';
+    for (const [slug, content] of [
+        ['refresh-widget', '# Countdown\n\n$refresh-widget/clock\n\nChristmas plans'],
+        ['refresh-widget/clock', snippet]
+    ]) expect((await request.put(db(slug), { headers, data: { content } })).ok()).toBeTruthy();
+
+    for (let reload = 0; reload < 2; reload++) {
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        const handler = async route => {
+            await gate;
+            await route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
+        };
+        await page.route(font, handler);
+        const fontRequested = page.waitForRequest(font);
+        if (reload) await page.reload({ waitUntil: 'domcontentloaded' });
+        else await page.goto('/refresh-widget', { waitUntil: 'domcontentloaded' });
+        const widget = page.locator('iframe[data-note-snippet]');
+        try {
+            await fontRequested;
+            await expect(widget).toHaveCSS('visibility', 'hidden');
+            await expect(widget).toHaveCSS('height', '32px');
+        } finally {
+            release();
+        }
+        await expect(widget).toHaveAttribute('data-snippet-ready', '');
+        await expect(widget.contentFrame().getByText('Countdown ready')).toBeVisible();
+        await page.unroute(font, handler);
+    }
+});

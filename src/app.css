@@ -57,7 +57,7 @@
   --white: #FFFFFF;
   --black: #111111;
   --quiet-scroll-thumb: #a8a8a8;
-  --inline-code-bg: #f1f1f1;
+  --inline-code-bg: #f5f5f5;
   --primary: var(--black);
   --light-gray: #ccc;
   --dark-background: rgba(17, 17, 17, 0.95);
@@ -85,28 +85,36 @@
   --toolbar-more: #fff;
 }
 
-/* Inline code reads like the rest of the note; fenced blocks stay monospace. */
+/* Code uses the same typeface as the note. */
 .note-view code:not(pre code) {
   font: inherit;
   background: var(--inline-code-bg);
-  border-radius: .25em;
-  padding-inline: .23em;
+  border-radius: .32em;
+  padding-inline: .27em;
 }
 
 .note-view .note-code-block {
   position: relative;
   background: var(--inline-code-bg);
-  border-radius: 6px;
+  border-radius: 9px;
+  margin-bottom: 1em;
+}
+.note-view p + .note-code-block {
+  margin-top: .45em;
+}
+.note-view .note-code-block > pre,
+.note-view .note-code-block > pre > code {
+  font: inherit;
 }
 .note-view .note-code-block > pre {
-  margin: 0 0 1em;
-  padding: .65em 2.5em .65em .75em;
+  margin: 0;
+  padding: .8em 2.6em .8em .9em;
   overflow: auto;
 }
 .note-view .note-copy-code {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 9px;
+  right: 9px;
   display: grid;
   place-items: center;
   width: 25px;
@@ -118,7 +126,6 @@
   color: inherit;
   cursor: pointer;
 }
-.note-view .note-copy-code:hover { background: color-mix(in srgb, var(--inline-code-bg), currentColor 10%); }
 .note-view .note-copy-code:focus-visible { outline: 1px solid currentColor; outline-offset: 1px; }
 .note-view .note-code-status {
   position: absolute;

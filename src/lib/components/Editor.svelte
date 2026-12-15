@@ -605,18 +605,11 @@
                 }
             }
         }
-        function finishSnippetLoad(event) {
-            if (event.target.matches?.('iframe[data-note-snippet]')) {
-                event.target.setAttribute('data-snippet-ready', '');
-            }
-        }
         window.addEventListener('message', resizeNoteSnippet);
-        node.addEventListener('load', finishSnippetLoad, true);
         node.addEventListener('play', pauseOtherTracks, true);
         update(markup);
         return { update, destroy: () => {
             window.removeEventListener('message', resizeNoteSnippet);
-            node.removeEventListener('load', finishSnippetLoad, true);
             node.removeEventListener('play', pauseOtherTracks, true);
             imageObserver?.disconnect();
             cleanup();
