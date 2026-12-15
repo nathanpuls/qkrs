@@ -367,11 +367,13 @@ export function isolatedDocument(source, { editNonce = null, scriptless = false,
     const connectionPolicy = scriptless ? '' : 'connect-src https:; ';
     const policy = "default-src 'none'; script-src " + scriptPolicy + "; " + connectionPolicy + "style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
     const appearance = noteAppearance(source);
-    const clip = clipped ? '<style>html,body{overflow:clip!important}</style>' +
+    const tileControls = 'a,button,input,label,textarea,select,summary,video,audio,[role=button],[contenteditable]';
+    const clip = clipped ? '<style>html,body{overflow:clip!important}' +
+        '*:not(:is(' + tileControls + ')):not(:is(' + tileControls + ') *){cursor:pointer!important}</style>' +
         '<script' + (fitNonce ? ' nonce="' + fitNonce + '"' : '') + '>' +
         'document.documentElement.setAttribute("data-qkrs-grid","");' +
         'addEventListener("click",e=>{if(e.isTrusted&&!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&' +
-        '!e.target?.closest?.("a,button,input,label,textarea,select,summary,video,audio,[role=button],[contenteditable]"))' +
+        '!e.target?.closest?.("' + tileControls + '"))' +
         'parent.postMessage({type:"qkrs:grid-open"},"*")})</script>' : '';
     const theme = appearance.dark ? '<style>html,body{color-scheme:dark;background:#000;color:#fff}a{color:inherit}</style>' : '';
     const bridge = editNonce ? '<script nonce="' + editNonce + '">addEventListener("keydown",e=>{if(e.key==="e"&&!e.repeat&&!e.defaultPrevented&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.closest?.("input,textarea,select,button,a,[contenteditable]")){e.preventDefault();parent.postMessage("qkrs:standalone-edit","*")}})</script>' : '';

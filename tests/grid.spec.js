@@ -43,8 +43,12 @@ test('grid keeps page references in source order and renders live HTML tiles', a
     await expect(cards).toHaveCount(1);
     await expect(cards.first().locator('iframe').contentFrame().getByText('Live app')).toBeVisible();
     await expect(page.getByTitle('Standalone HTML page')).toHaveCount(0);
+    const liveFrame = cards.first().locator('iframe').contentFrame();
+    await expect(liveFrame.locator('html')).toHaveCSS('cursor', 'pointer');
+    await expect(liveFrame.getByText('Live app')).toHaveCSS('cursor', 'pointer');
     await cards.first().locator('iframe').contentFrame().getByText('Live app').click();
     await expect(page).toHaveURL(path => path.pathname === paths[0]);
+    await expect(page.getByTitle('Standalone HTML page').contentFrame().getByText('Live app')).toHaveCSS('cursor', 'auto');
 });
 
 test('grid fits compact HTML and tall images and keeps nested labels and dark styling', async ({ page, request }) => {
