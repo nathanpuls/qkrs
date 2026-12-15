@@ -12,7 +12,7 @@ export async function fetchInboxCell(fetcher, sheetId) {
     const sheet = new URL('https://docs.google.com/spreadsheets/d/' + sheetId + '/gviz/tq');
     sheet.search = new URLSearchParams({ gid: '136235642', range: 'B2', headers: '0', tqx: 'out:csv' }).toString();
     const response = await fetcher(sheet, {
-        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache', Accept: 'text/csv' },
         redirect: 'error',
         signal: AbortSignal.timeout(6000)
     });
