@@ -624,9 +624,10 @@
             // Shrink compact widgets. Long documents are previews only;
             // use the tile title to open the rest at its original size.
             const compact = height <= 340;
-            const frameHeight = compact ? height + 3 : available;
+            const widthScale = Math.min(1, content.clientWidth / Math.max(1, frame.offsetWidth));
+            const frameHeight = compact ? height + 3 : available / widthScale;
             frame.style.setProperty('--grid-frame-height', frameHeight + 'px');
-            frame.style.setProperty('--grid-frame-scale', Math.min(1, available / frameHeight));
+            frame.style.setProperty('--grid-frame-scale', Math.min(widthScale, available / frameHeight));
         }
         const gridObserver = new ResizeObserver(entries => {
             for (const { target } of entries) {
@@ -1289,7 +1290,7 @@
     }
     .note-view :global(.page-grid) {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, max(13.5rem, calc((100% - 24px) / 3))), 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 12px;
         margin-block: .75em;
     }
@@ -1305,6 +1306,18 @@
         border: 1px solid color-mix(in srgb, var(--black) 15%, transparent);
         border-radius: 10px;
         overflow: hidden;
+    }
+    @media (max-width: 560px) {
+        .note-view :global(.page-grid) { gap: 6px; }
+        .note-view :global(.page-grid-tile) { padding: 5px; gap: 3px; border-radius: 7px; }
+        .note-view :global(.page-grid-link) { font-size: .72rem; }
+        .note-view :global(.page-grid-content) { font-size: .72rem; }
+        .note-view :global(.page-grid-content ul) { padding-inline-start: .55rem; }
+        .note-view :global(.page-grid-content > .note-variable > iframe.embedded-note-html:only-child) { width: max(100%, 180px); }
+        .note-view :global(.page-grid-content iframe[data-note-snippet]) { zoom: .62; margin-block: 2px !important; }
+    }
+    @media (max-width: 365px) {
+        .note-view :global(.page-grid-content iframe[data-note-snippet]) { zoom: .52; }
     }
     .note-view :global(.page-grid-tile[data-tile-dark]) {
         color-scheme: dark;

@@ -31,7 +31,10 @@ test('grid keeps page references in source order and renders live HTML tiles', a
     const first = await cards.first().boundingBox();
     expect(Math.abs(first.width - first.height)).toBeLessThan(1);
     await page.setViewportSize({width:390,height:690});
-    expect(await columns()).toBe(1);
+    expect(await columns()).toBe(3);
+    const mobilePositions = await cards.evaluateAll(tiles => tiles.map(tile => tile.getBoundingClientRect().top));
+    expect(new Set(mobilePositions).size).toBe(3);
+    expect(await cards.last().boundingBox().then(box => box.y + box.height)).toBeLessThan(690);
     expect(await page.locator('html').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
     await save(host, note([...paths].reverse()));
     await expect(cards.first().getByRole('link')).toHaveAttribute('href', paths.at(-1));
