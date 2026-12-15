@@ -10,6 +10,8 @@ Use Option/Alt + ↑ or ↓ in Edit to move selected text by one source line at 
 
 Search filters owner page paths and content as you type. Signed-out readers can filter links on the current page. Enter still opens a path directly.
 
+The shortcuts at `/x/shortcuts` are a regular editable notebook page. Use backticks for keys and inline Lucide icons such as `:lucide-search:`, `:lucide-pencil:`, or `:lucide-copy:`. The other reserved app routes remain protected.
+
 ## Images and subdomains
 
 A standalone direct image URL, including an Unsplash photo URL, embeds in View. Pasted raster data is decoded and saved as a static PNG (5 MiB input and output, 16 megapixels maximum). This uses the existing Realtime Database. The `qkrsImages` rules protect production uploads. The verified owner can create immutable records, and a public reader with the random image URL can read that image. Listing is denied. Removing a link leaves the image available for history. Base64 adds about one third to storage size.

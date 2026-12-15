@@ -47,8 +47,8 @@ export function noteAppearance(source) {
 }
 
 export const MAX_NOTE_SIZE = 500_000;
-export const isAppPath = path => /^\/x(?:\/|$)/i.test(path);
-const appPages = new Set(['/x', '/x/about', '/x/shortcuts', '/x/home', '/x/pages', '/x/hashtags',
+export const isAppPath = path => path !== '/x/shortcuts' && /^\/x(?:\/|$)/i.test(path);
+const appPages = new Set(['/x', '/x/about', '/x/home', '/x/pages', '/x/hashtags',
     '/x/variables', '/x/tooltips', '/x/commands', '/x/settings', '/x/mcp', '/x/approve', '/x/connections', '/x/oauth/authorize']);
 
 export function isVirtualAppPage(path) {
