@@ -155,3 +155,32 @@ test('authored full HTML can fetch HTTPS data and use browser-approved location 
     await expect(frame.locator('#weather')).toBeEmpty();
     await expect(frame.locator('#location')).toBeEmpty();
 });
+
+test('authored HTML runs inside compact tooltip previews, but Sheet HTML stays passive', async ({ page, request }) => {
+    const html = '<!doctype html><html><body><p id="clock">Starting…</p>' +
+        '<script>document.getElementById("clock").textContent = "Clock running";</script></body></html>';
+    for (const [slug, content] of Object.entries({
+        'clock-tooltip-host': '+clock-tooltip-authored\n\n+clock-tooltip-synced',
+        'clock-tooltip-authored': html,
+        'clock-tooltip-synced': '@trigger-inbox'
+    })) expect((await request.put(db(slug), { headers, data: { content } })).ok()).toBeTruthy();
+
+    await page.route('**/x/trigger-inbox', route => route.fulfill({ json: { content: html } }));
+    await page.goto('/clock-tooltip-host');
+    await page.getByRole('link', { name: 'Clock tooltip authored', exact: true }).hover();
+    const authored = page.getByRole('region', { name: 'Clock tooltip authored', exact: true });
+    const live = authored.locator('iframe');
+    await expect(live).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(await live.getAttribute('allow')).toBeNull();
+    await expect(live.contentFrame().locator('#clock')).toHaveText('Clock running');
+    await expect(live).toHaveCSS('height', '220px');
+
+    await page.mouse.move(1, 1);
+    await expect(authored).toBeHidden();
+    await page.getByRole('link', { name: 'Clock tooltip synced', exact: true }).hover();
+    const synced = page.getByRole('region', { name: 'Clock tooltip synced', exact: true });
+    const passive = synced.locator('iframe');
+    await expect(passive).toHaveAttribute('sandbox', '');
+    expect(await passive.getAttribute('allow')).toBeNull();
+    await expect(passive.contentFrame().locator('#clock')).toHaveText('Starting…');
+});

@@ -7,15 +7,16 @@ export const liveInboxSource = node => inboxSources.get(node);
 export const liveInboxMarker = '@trigger-inbox';
 export const liveInboxMarkup = '<div data-trigger-inbox style="white-space:pre-wrap" aria-live="polite"></div>';
 
-export function embeddedDocument(source) {
+export function embeddedDocument(source, { livePreview = false } = {}) {
     const frame = document.createElement('iframe');
     frame.className = 'embedded-note-html';
+    if (livePreview) frame.setAttribute('data-live-preview', '');
     frame.title = 'Embedded HTML page';
-    frame.setAttribute('sandbox', '');
+    frame.setAttribute('sandbox', livePreview ? 'allow-scripts' : '');
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('data-embedded-loading', '');
     frame.addEventListener('load', () => frame.removeAttribute('data-embedded-loading'), { once: true });
-    frame.srcdoc = isolatedDocument(source, { scriptless: true });
+    frame.srcdoc = isolatedDocument(source, { scriptless: !livePreview });
     return frame;
 }
 
