@@ -1,5 +1,5 @@
 <script>
-    import { pageHref } from '$lib/notes.js';
+    import { isAppPath, pageHref } from '$lib/notes.js';
     import HomeIcon from './HomeIcon.svelte';
 
     export let path;
@@ -7,7 +7,7 @@
     $: parts = path.slice(1).split('/').filter(Boolean);
 </script>
 
-<nav class="breadcrumbs" aria-label="Breadcrumbs">
+<nav class="breadcrumbs" data-x-page={isAppPath(path) ? "" : undefined} aria-label="Breadcrumbs">
     {#if parts.length === 0}
         <h1>qk.rs</h1>
     {:else}

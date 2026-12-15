@@ -40,7 +40,7 @@ for (const viewport of [{ width: 1280, height: 780 }, { width: 390, height: 620 
             const box = document.createElement('div');
             box.className = 'note-variable';
             box.setAttribute('data-variable-block', '');
-            box.textContent = '$comic';
+            box.textContent = '=comic';
             window.testComic = node.querySelector('[data-note-image]');
             node.replaceChildren(box);
         });

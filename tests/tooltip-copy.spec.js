@@ -5,7 +5,7 @@ const headers = { Authorization: 'Bearer owner' };
 
 test('C copies the current live cell, with a thin scrollbar and no corner controls', async ({ page, request, context }) => {
     const fixture = ('Long sample with <plain text>\n').repeat(45);
-    expect((await request.put(db('tooltip-copy-demo'), { headers, data: { content: '$$tooltip-copy-live' } })).ok()).toBeTruthy();
+    expect((await request.put(db('tooltip-copy-demo'), { headers, data: { content: '+tooltip-copy-live' } })).ok()).toBeTruthy();
     expect((await request.put(db('tooltip-copy-live'), { headers, data: { content: '@trigger-inbox' } })).ok()).toBeTruthy();
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     let release;
@@ -38,7 +38,7 @@ test('C copies the current live cell, with a thin scrollbar and no corner contro
 });
 
 test('C, O, and Right Arrow act on a preview without corner controls', async ({ page, request, context }) => {
-    const note = '$$tooltip-keys-source';
+    const note = '+tooltip-keys-source';
     const source = '**A preview, not the current page**';
     expect((await request.put(db('tooltip-keys-page'), { headers, data: { content: note } })).ok()).toBeTruthy();
     expect((await request.put(db('tooltip-keys-source'), { headers, data: { content: source } })).ok()).toBeTruthy();
@@ -79,8 +79,8 @@ test('C, O, and Right Arrow act on a preview without corner controls', async ({ 
 test('nested live HTML tooltip waits for the cell and copies its original HTML', async ({ page, request, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     for (const [path, content] of [
-        ['nested-tip-home', '$$nested-tip-inbox'],
-        ['nested-tip-inbox', '$nested-tip-live'],
+        ['nested-tip-home', '+nested-tip-inbox'],
+        ['nested-tip-inbox', '=nested-tip-live'],
         ['nested-tip-live', '@trigger-inbox']
     ]) expect((await request.put(db(path), { headers, data: { content } })).ok()).toBeTruthy();
 
@@ -125,18 +125,18 @@ test('nested live HTML tooltip waits for the cell and copies its original HTML',
 
 test('tooltip Copy follows whole-page aliases, preserves mixed notes, and stops at cycles', async ({ page, request, context }) => {
     const raw = '\n# The original\n\n**Not** rendered text.\n';
-    const mixed = '**My own intro**\n\n$copy-chain-bridge';
-    const mixedLive = '**Live intro**\n\n$copy-chain-live';
+    const mixed = '**My own intro**\n\n=copy-chain-bridge';
+    const mixedLive = '**Live intro**\n\n=copy-chain-live';
     for (const [path, content] of Object.entries({
-        'copy-chain-home': '$$copy-chain-start\n\n$$copy-chain-mixed\n\n$$copy-chain-live-mixed\n\n$$copy-chain-cycle',
-        'copy-chain-start': '$copy-chain-bridge',
-        'copy-chain-bridge': '$copy-chain-original',
+        'copy-chain-home': '+copy-chain-start\n\n+copy-chain-mixed\n\n+copy-chain-live-mixed\n\n+copy-chain-cycle',
+        'copy-chain-start': '=copy-chain-bridge',
+        'copy-chain-bridge': '=copy-chain-original',
         'copy-chain-original': raw,
         'copy-chain-mixed': mixed,
         'copy-chain-live-mixed': mixedLive,
         'copy-chain-live': '@trigger-inbox',
-        'copy-chain-cycle': '$copy-chain-cycle-other',
-        'copy-chain-cycle-other': '$copy-chain-cycle'
+        'copy-chain-cycle': '=copy-chain-cycle-other',
+        'copy-chain-cycle-other': '=copy-chain-cycle'
     })) expect((await request.put(db(path), { headers, data: { content } })).ok()).toBeTruthy();
     await page.route('**/x/trigger-inbox', route => route.fulfill({ json: { content: 'A live cell' } }));
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -176,7 +176,7 @@ test('tooltip Copy follows whole-page aliases, preserves mixed notes, and stops 
 
 test('a slow move directly right from a short preview label keeps the preview open', async ({ page, request }) => {
     for (const [name, content] of [
-        ['tooltip-crossing', '$$clip'],
+        ['tooltip-crossing', '+clip'],
         ['clip', '<!doctype html><h1>Video preview</h1>']
     ]) expect((await request.put(db(name), { headers, data: { content } })).ok()).toBeTruthy();
     await page.goto('/tooltip-crossing');

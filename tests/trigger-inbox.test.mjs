@@ -23,7 +23,7 @@ test('the feed reads exactly Inbox B2 and preserves multiline HTML, commas and q
 test('direct and embedded views accept the same live marker without executing sheet content', () => {
     assert.match(renderNote('@trigger-inbox', '/trigger-search'), /data-trigger-inbox/);
     assert.match(renderVariable('@trigger-inbox', '/trigger-search', true), /data-trigger-inbox/);
-    assert.match(renderNote('$trigger-search', '/inbox'), /data-variable="trigger-search"/);
+    assert.match(renderNote('=trigger-search', '/inbox'), /data-variable="trigger-search"/);
     assert.match(inboxHtml('<details><summary>Case</summary><p>Note</p></details>'), /<summary>Case<\/summary>/);
     assert.equal(inboxHtml('<script>not executed</script>'), null);
     assert.doesNotMatch(inboxHtml('<p onclick="no()">Note</p>'), /onclick/);
