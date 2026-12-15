@@ -4,14 +4,16 @@ export const pageCommands = [
     { key: 'command:dark', label: 'Dark mode', insertion: '@dark',
         terms: ['dark mode'], description: 'Use a black background and white text on this page.' },
     { key: 'command:grid', label: 'Page grid', insertion: '@grid',
-        terms: ['grid'], description: 'Display consecutive =page lines as tiles. Reorder the lines in Edit to move the tiles.' }
+        terms: ['grid'], description: 'Display consecutive =page lines as tiles. Reorder the lines in Edit to move the tiles.' },
+    { key: 'command:magic', label: 'App Magic', insertion: '@magic',
+        terms: ['magic', 'text expansion'], description: 'Expand typed words using rules from /@magic.' }
 ];
 
 // Page directives are allowed in groups at either end, outside fenced code.
-const directive = /^ {0,3}@(dark|hide-breadcrumbs|grid)[ \t]*$/;
+const directive = /^ {0,3}@(dark|hide-breadcrumbs|grid|magic)[ \t]*$/;
 export function noteAppearance(source) {
-    const result = { dark: false, hideBreadcrumbs: false, grid: false, source, directiveLines: [] };
-    if (!/^ {0,3}@(dark|hide-breadcrumbs|grid)[ \t]*$/m.test(source)) return result;
+    const result = { dark: false, hideBreadcrumbs: false, grid: false, magic: false, source, directiveLines: [] };
+    if (!/^ {0,3}@(dark|hide-breadcrumbs|grid|magic)[ \t]*$/m.test(source)) return result;
     const lines = source.split(/\r\n|\n|\r/);
     const picked = new Set();
     const first = lines.findIndex(line => line.trim());
@@ -38,7 +40,7 @@ export function noteAppearance(source) {
     }
     if (!picked.size) return result;
     result.directiveLines = [...picked].sort((a, b) => a - b);
-    const flags = { dark: 'dark', 'hide-breadcrumbs': 'hideBreadcrumbs', grid: 'grid' };
+    const flags = { dark: 'dark', 'hide-breadcrumbs': 'hideBreadcrumbs', grid: 'grid', magic: 'magic' };
     for (const i of picked) result[flags[directive.exec(lines[i])[1]]] = true;
     result.source = lines.filter((_, i) => !picked.has(i)).join('\n');
     return result;
@@ -139,7 +141,7 @@ export function editableReferenceAt(text, caret) {
     if (ref) return ref;
     const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
     const rest = text.slice(lineStart);
-    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs|grid))[ \t]*(?=\r?$)/m.exec(rest);
+    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs|grid|magic))[ \t]*(?=\r?$)/m.exec(rest);
     if (!match || match.index !== 0) return null;
     const start = lineStart + match[0].indexOf('@');
     const end = start + match[1].length;
