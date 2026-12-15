@@ -13,7 +13,7 @@ export async function fetchInboxCell(fetcher, sheetId) {
     sheet.search = new URLSearchParams({ gid: '136235642', range: 'B2', headers: '0', tqx: 'out:csv' }).toString();
     const response = await fetcher(sheet, {
         headers: { 'Cache-Control': 'no-cache', Accept: 'text/csv' },
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(6000)
     });
     if (!response.ok || !/^text\/csv(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {

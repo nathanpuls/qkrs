@@ -6,7 +6,8 @@ import { renderNote, renderVariable } from '../src/lib/render-note.js';
 const fakeSheet = 'this_is_a_fake_spreadsheet_id';
 
 test('the feed reads exactly Inbox B2 and preserves multiline HTML, commas and quotes', async () => {
-    const result = await fetchInboxCell(async url => {
+    const result = await fetchInboxCell(async (url, options) => {
+        assert.equal(options.redirect, 'manual');
         const query = new URL(url).searchParams;
         assert.equal(query.get('gid'), '136235642');
         assert.equal(query.get('range'), 'B2');
