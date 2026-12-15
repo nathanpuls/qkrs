@@ -56,3 +56,22 @@ test('owners can edit X copy and display labels without changing generated links
     await page.goto('/_qkrs-ui/x/commands');
     await expect(page.getByText('This address is reserved for Quackers.')).toBeVisible();
 });
+
+test('the Hashtags index link looks like its neighbors, not like a tag', async ({ page, request }) => {
+    const path = '/x';
+    const url = 'http://127.0.0.1:9000/qkrsPages/' + encodeURIComponent(pageKey(path)) + '.json?ns=demo-qkrs-default-rtdb';
+    expect((await request.put(url, { headers: { Authorization: 'Bearer owner' }, data: {
+        path, content: '[Pages](/x/pages)\n[Hashtags](/x/hashtags)\n#sample', updatedAt: 1
+    } })).ok()).toBeTruthy();
+    await page.goto(path);
+    const note = page.locator('#staticContentViewer');
+    const pages = note.getByRole('link', { name: 'Pages', exact: true });
+    const hashtags = note.getByRole('link', { name: 'Hashtags', exact: true });
+    const style = await pages.evaluate(link => {
+        const css = getComputedStyle(link);
+        return { weight: css.fontWeight, decoration: css.textDecorationLine };
+    });
+    await expect(hashtags).toHaveCSS('font-weight', style.weight);
+    await expect(hashtags).toHaveCSS('text-decoration-line', style.decoration);
+    await expect(note.getByRole('link', { name: '#sample', exact: true })).toHaveCSS('font-weight', '600');
+});
