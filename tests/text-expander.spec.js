@@ -76,3 +76,27 @@ test('a plain equals rule inserts a real image reference',async ({page,request})
  await expect(page).toHaveURL('/@text-expander');
  await expect(page).toHaveTitle('@text-expander');
 });
+
+test('the completed Text Expander command shows an arrow to its rules',async ({page,request})=>{
+ const db=path=>'http://127.0.0.1:9000/qkrsPages/'+encodeURIComponent(pageKey(path))+'.json?ns=demo-qkrs-default-rtdb';
+ const headers={Authorization:'Bearer owner'}, owner='owner@example.test', host='/expander-arrow-fixture';
+ expect((await request.put('http://127.0.0.1:9000/qkrsConfig.json?ns=demo-qkrs-default-rtdb',
+   {headers,data:{ownerEmail:owner,ownerAccess:true}})).ok()).toBeTruthy();
+ for(const [path,content] of [[host,''],['/@text-expander','prefix = .']]){
+   expect((await request.put(db(path),{headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+ }
+ await page.goto(host);
+ await page.evaluate(async email=>{const {signInForTest}=await import('/src/lib/test/emulator-browser.js');await signInForTest(email)},owner);
+ await page.getByRole('button',{name:'Edit',exact:true}).click();
+ const input=page.getByRole('textbox',{name:'Page source'});
+ const choices=page.getByRole('group',{name:'Page and variable suggestions'});
+ await input.pressSequentially('@text');
+ await expect(choices.getByRole('button',{name:'@text-expander',exact:true})).toBeVisible();
+ await input.pressSequentially('-expander');
+ const link=choices.getByRole('link',{name:'@text-expander',exact:true});
+ await expect(link).toHaveAttribute('href','/@text-expander');
+ await expect(link.locator('svg')).toBeVisible();
+ await link.click();
+ await expect(page).toHaveURL('/@text-expander');
+ await expect.poll(async()=>(await (await request.get(db(host),{headers})).json())?.content).toBe('@text-expander');
+});

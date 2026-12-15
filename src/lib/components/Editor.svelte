@@ -383,7 +383,9 @@
         if (query.startsWith('@')) {
             const word = query.slice(1);
             return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)))
-                .map(choice => ({ ...choice, label: choice.insertion }));
+                .map(choice => ({ ...choice, label: choice.insertion,
+                    openPath: atEnd && query === '@text-expander' && choice.insertion === query && parent !== expanderRulesPath
+                        ? expanderRulesPath : undefined }));
         }
         if (/^[$+=]/.test(query)) {
             const marker = query.startsWith('$$') ? '$$' : query[0];
@@ -533,9 +535,11 @@
             const reference = editableReferenceAt(editor.value, editor.selectionStart);
             if (reference && tokenContainsPoint(editor, reference, event.clientX, event.clientY)) {
                 editor.setSelectionRange(reference.start, reference.end);
-                if (reference.path) {
-                    completion = { start: reference.start, end: reference.end,
-                        token: editor.value.slice(reference.start, reference.end), openReference: reference.path };
+                const token = editor.value.slice(reference.start, reference.end);
+                const target = reference.path ?? (token.toLowerCase() === '@text-expander' && path !== expanderRulesPath
+                    ? expanderRulesPath : null);
+                if (target) {
+                    completion = { start: reference.start, end: reference.end, token, openReference: target };
                     selected = 0;
                     return;
                 }
