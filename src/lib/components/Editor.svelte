@@ -1375,7 +1375,7 @@
     {/if}
     {#if (!editing || preserveViewer) && (inheritedView || !htmlPage)}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" bind:this={noteViewer} class="note-view" hidden={editing || htmlPage} style:--leading-lines={leadingLines} use:renderViewer={{ markup: rendered, canToggleGridTasks: owner }} on:click|capture={blockDragNavigation} on:click={viewClick} on:change={viewTaskChange}
+        <div id="staticContentViewer" bind:this={noteViewer} class="note-view" class:editable-view={owner && loaded && editablePath && !editing && !htmlPage} hidden={editing || htmlPage} style:--leading-lines={leadingLines} use:renderViewer={{ markup: rendered, canToggleGridTasks: owner }} on:click|capture={blockDragNavigation} on:click={viewClick} on:change={viewTaskChange}
             on:pointerdown={startTileDrag} on:pointermove={trackTileDrag} on:pointerup={finishTileDrag}
             on:pointercancel={clearTileDrag} on:lostpointercapture={clearTileDrag} on:dragstart={event => { if (tilePress) event.preventDefault(); }}
             on:contextmenu={event => { if (event.target.closest('.grid-drag-zone')) event.preventDefault(); }}></div>
@@ -1451,6 +1451,8 @@
         display: block; overflow-wrap: anywhere;
         padding-top: calc(10px + var(--leading-lines, 0) * 1lh);
     }
+    #staticContentViewer.editable-view { cursor: text; }
+    #staticContentViewer :global(.original-note-image img) { cursor: zoom-in; }
     #staticContentViewer :global(.variable-popover-trigger) {
         font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
         text-decoration: underline dotted; text-underline-offset: .16em;
