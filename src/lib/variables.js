@@ -1,3 +1,4 @@
+import { bindCodeCopies } from './note-code.js';
 import { bindLiveInboxes, embeddedDocument, liveInboxMarker, liveInboxSource } from './live-inbox.js';
 import { pageHref, normalizePath, noteAppearance } from './notes.js';
 import { listenToNote } from './firebase.js';
@@ -16,7 +17,7 @@ function singleBlockVariable(node) {
 }
 
 export function setupVariables(container, onDirectInbox, onAlias) {
-    const subscriptions = new Set([bindLiveInboxes(container, onDirectInbox, { renderFull: !onDirectInbox })]);
+    const subscriptions = new Set([bindCodeCopies(container), bindLiveInboxes(container, onDirectInbox, { renderFull: !onDirectInbox })]);
     const previewTriggers = new WeakMap();
     const openPreviews = new Map();
     const keyPreview = event => {

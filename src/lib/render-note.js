@@ -1,3 +1,4 @@
+import { codeBlockMarkup } from './note-code.js';
 import { liveInboxMarker, liveInboxMarkup } from './live-inbox.js';
 import { attachmentId, attachmentPath } from './attachment.js';
 import MarkdownIt from 'markdown-it';
@@ -9,6 +10,8 @@ import { installNoteHtml, noteAudioMarkup } from './note-html.js';
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
 const escape = markdown.utils.escapeHtml;
 installNoteHtml(markdown, isolatedDocument);
+const renderFence = markdown.renderer.rules.fence;
+markdown.renderer.rules.fence = (...args) => codeBlockMarkup(renderFence(...args));
 
 function youtubeId(url) {
     const host = url.hostname.toLowerCase();
