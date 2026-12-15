@@ -47,8 +47,8 @@ export function noteAppearance(source) {
 }
 
 export const MAX_NOTE_SIZE = 500_000;
-export const isAppPath = path => path !== '/x/shortcuts' && /^\/x(?:\/|$)/i.test(path);
-const appPages = new Set(['/x', '/x/about', '/x/home', '/x/pages', '/x/hashtags',
+export const isAppPath = path => path !== '/x' && path !== '/x/shortcuts' && /^\/x(?:\/|$)/i.test(path);
+const appPages = new Set(['/x/about', '/x/home', '/x/pages', '/x/hashtags',
     '/x/variables', '/x/tooltips', '/x/commands', '/x/settings', '/x/mcp', '/x/approve', '/x/connections', '/x/oauth/authorize']);
 
 export function isVirtualAppPage(path) {
@@ -93,7 +93,7 @@ export function pageHref(path) {
 export function sharePageUrl(href) {
     const url = new URL(href);
     const slug = /^\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/?$/i.exec(url.pathname)?.[1]?.toLowerCase();
-    if (url.origin !== 'https://qk.rs' || !slug || isAppPath('/' + slug)) return href;
+    if (url.origin !== 'https://qk.rs' || !slug || slug === 'x' || isAppPath('/' + slug)) return href;
     return 'https://' + slug + '.qk.rs' + (url.search || url.hash ? '/' + url.search + url.hash : '');
 }
 

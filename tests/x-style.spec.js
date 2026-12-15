@@ -14,7 +14,7 @@ test('X uses notebook typography and plain lists without changing note bullets',
         const style = getComputedStyle(el);
         return [style.fontFamily, style.fontSize, style.lineHeight];
     });
-    for (const path of ['/x', '/x/commands', '/x/about']) {
+    for (const path of ['/x/commands', '/x/about']) {
         await page.goto(path);
         const row = page.locator('ul li').first();
         await expect(row).toHaveCSS('list-style-type', 'none');

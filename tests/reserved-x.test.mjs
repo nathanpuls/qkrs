@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { normalizePath, needsDocumentNavigation } from '../src/lib/notes.js';
 import { renderNote } from '../src/lib/render-note.js';
 
-test('all X paths are reserved, without reserving ordinary notes beginning with x', () => {
-    for (const path of ['/x', '/X/', '/x/duck-favicon.svg', '/X/custom/Nested', 'x/notes']) {
+test('X application paths are reserved, without reserving ordinary notes beginning with x', () => {
+    for (const path of ['/x/duck-favicon.svg', '/X/custom/Nested', 'x/notes']) {
         assert.equal(normalizePath(path), null);
     }
-    for (const path of ['/', '/xmas', '/projects/x/notes']) assert.equal(normalizePath(path), path);
+    for (const path of ['/', '/x', '/x/shortcuts', '/xmas', '/projects/x/notes']) assert.equal(normalizePath(path), path);
     assert.equal(needsDocumentNavigation('/x/duck-favicon.svg'), true);
     assert.equal(needsDocumentNavigation('https://qk.rs/x/duck-favicon.svg'), true);
     assert.equal(needsDocumentNavigation('https://example.com/x/duck-favicon.svg'), false);
