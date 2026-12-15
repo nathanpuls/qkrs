@@ -195,7 +195,46 @@
             event.key.toLowerCase() !== 'z' || document.querySelector('dialog[open], [role="dialog"]')) return;
         if (event.target !== editor && event.target?.closest?.('input,textarea,select,[contenteditable],[role="textbox"]')) return;
         event.preventDefault();
-        step(event.shiftKey ? 1 : -1);
+        const delta = event.shiftKey ? 1 : -1;
+        if (!editing && (appearance.grid || viewUndo)) {
+            if (!tilePress) void stepInView(delta);
+        } else void step(delta);
+    }
+
+    async function stepInView(delta) {
+        if (saving) {
+            try { await writePromise; } catch { return; }
+        }
+        if (!active || !owner || editing || saving || recovery || dirty) return;
+        await prepareHistory();
+        if (!active || !owner || editing || saving || recovery || dirty) return;
+        const before = content;
+        timeline.record(before);
+        const target = timeline.entries[timeline.index + delta];
+        if (!target) return;
+        const next = target.text;
+        saving = true;
+        problem = '';
+        viewNotice = '';
+        const pending = saveNote(path, next, before);
+        writePromise = pending;
+        try {
+            await pending;
+            if (!active) return;
+            content = saved === before || saved === next ? next : (saved ?? '');
+            if (content !== next) return;
+            timeline.move(delta);
+            persist();
+            viewUndo = null;
+            viewNotice = delta < 0 ? 'Previous page restored.' : 'Change redone.';
+        } catch {
+            if (!active) return;
+            content = saved ?? before;
+            problem = 'Could not restore that version. Try again.';
+        } finally {
+            saving = false;
+            if (writePromise === pending) writePromise = Promise.resolve();
+        }
     }
 
     async function step(delta) {
@@ -901,7 +940,13 @@
         markers = editor ? sourceLinePositions(editor, rowsFor(editor.value).filter(row => row.value.trim())).map(row => ({
             ...row, movable: row.list || !row.parent
         })) : [];
-        cancelDrag();
+        if (linePress && linePress.source !== editor?.value) cancelDrag();
+        if (drag) {
+            const from = markers.find(row => row.index === drag.from.index);
+            const to = markers.find(row => row.index === drag.to.index);
+            if (from && to) drag = { ...drag, from, to };
+            else cancelDrag();
+        }
     }
 
     const markerAt = y => markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3);
@@ -934,7 +979,7 @@
         rememberGutterPointer(event);
         if (!linePress || event.pointerId !== linePress.id) return;
         if (!drag) {
-            if (Math.hypot(event.clientX - linePress.x, event.clientY - linePress.y) > 8) cancelDrag();
+            if (Math.hypot(event.clientX - linePress.x, event.clientY - linePress.y) > 15) cancelDrag();
             return;
         }
         const y = event.pageY;
@@ -945,15 +990,18 @@
 
     function startDrag(event) {
         if (!event.isPrimary || event.button !== 0 || linePress) return;
+        const hit = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < hit.left || event.clientX >= hit.right) return;
         const from = markerAt(event.pageY);
         if (!from?.movable) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        const press = linePress = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: null };
+        const press = linePress = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: null, source: editor.value };
         if (event.pointerType === 'touch') {
             press.timer = setTimeout(() => {
-                if (linePress === press && editing) drag = { from, to: from };
-            }, 350);
+                const current = markers.find(row => row.index === from.index && row.value === from.value);
+                if (linePress === press && editing && current) drag = { from: current, to: current, touch: true };
+            }, 250);
         } else {
             drag = { from, to: from };
         }
@@ -967,6 +1015,7 @@
 
     function finishDrag(event) {
         if (!linePress || event.pointerId !== linePress.id) return;
+        if (drag) trackPointer(event);
         const completed = drag;
         cancelDrag();
         if (!completed || completed.from === completed.to) return;
@@ -1203,12 +1252,17 @@
                 on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:pointerdown={editorPointerDown} on:click={editorClick} on:keydown={editorKey} on:keyup={editorKeyUp}
                 on:blur={finishEditorFocus}></textarea>
             {#if markers.length}
-                <div class="edit-gutter" class:dragging={drag} aria-hidden="true"
+                <button type="button" tabindex="-1" class="edit-gutter" class:dragging={drag} aria-hidden="true"
                     style:top={(markers[0].top - 3) + 'px'}
                     style:height={(markers.at(-1).top + markers.at(-1).height - markers[0].top) + 'px'}
                     on:pointerdown={startDrag} on:pointermove={trackPointer} on:pointerup={finishDrag}
                     on:pointerenter={rememberGutterPointer} on:pointerleave={clearGutterPointer}
-                    on:pointercancel={cancelDrag} on:lostpointercapture={cancelDrag} on:contextmenu|preventDefault></div>
+                    on:pointercancel={cancelDrag} on:lostpointercapture={cancelDrag} on:contextmenu|preventDefault
+                    on:click|preventDefault|stopPropagation={() => {}}></button>
+            {/if}
+            {#if drag?.touch}
+                <span class="moving-line" aria-hidden="true" style:top={(drag.from.top - 3) + 'px'}
+                    style:height={drag.from.height + 'px'}></span>
             {/if}
             {#if drag && drag.to !== drag.from}
                 <span class="drop-line" style:top={(drag.to.top + (drag.to.index > drag.from.index ? drag.to.height : 0)) + 'px'}></span>
@@ -1494,16 +1548,31 @@
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
+    #editorWrapper { --line-inset: 10px; }
     .edit-area { --note-edge: calc((100% - var(--notebook-width)) / 2); }
     .edit-gutter {
         position: absolute; z-index: 1; left: max(0px, calc(var(--note-edge) - 24px));
         width: min(30px, calc(var(--note-edge) + 6px));
-        touch-action: none; cursor: grab;
+        touch-action: none; cursor: grab; appearance: none; background: transparent; border: 0; padding: 0;
     }
     .edit-gutter.dragging { cursor: grabbing; }
-    .drop-line {
-        position: absolute; left: calc(var(--note-edge) + 10px); width: calc(var(--notebook-width) - 20px);
-        border-top: 2px solid currentColor; pointer-events: none; font-size: var(--font-size);
+    .drop-line, .moving-line {
+        position: absolute; left: calc(var(--note-edge) + var(--line-inset));
+        width: calc(var(--notebook-width) - var(--line-inset) - 10px);
+        pointer-events: none;
+    }
+    .drop-line { border-top: 2px solid currentColor; font-size: var(--font-size); }
+    .moving-line { background: color-mix(in srgb, currentColor 9%, transparent); border-radius: 3px; }
+    @media (pointer: coarse) and (max-width: 600px) {
+        #editorWrapper { --line-inset: 25px; }
+        .edit-area textarea#editor, #staticContentViewer:not(:global(.fit-single-image)):not(:has(> :global(.page-grid))) {
+            padding-left: var(--line-inset);
+        }
+        .edit-gutter {
+            left: max(4px, calc(var(--note-edge) + var(--line-inset) - 44px));
+            width: min(41px, calc(var(--note-edge) + var(--line-inset) - 7px));
+            -webkit-touch-callout: none;
+        }
     }
     .note-view :global(.task-checkbox) {
         appearance: none; position: relative; display: inline-block; box-sizing: border-box;
