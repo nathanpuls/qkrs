@@ -270,26 +270,29 @@ test('the pencil is not drawn before authorization or on signed-out pages', asyn
     await expect(page.locator('.edit-control svg.lucide-check')).toBeVisible();
 });
 
-test('the arrow opens a sized variable and a slash link from the left without leaving Edit', async ({page}) => {
+test('variable arrows open in the same tab and Back preserves the note', async ({page}) => {
     await page.goto('/reference-arrow-demo');
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button',{name:'Edit',exact:true}).click();
     const editor = page.getByRole('textbox',{name:'Page source'});
     await editor.fill('$$domains\n/pic\n$logo:300');
+    const box = await editor.boundingBox();
+    const lineHeight = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+    await page.mouse.move(box.x - 30, box.y + 10 + lineHeight * 2.5);
     const logo = page.getByRole('link',{name:'Open variable /logo'});
     await expect(logo).toBeVisible();
     await expect(logo).toHaveAttribute('href','/logo');
-    expect((await logo.boundingBox()).x).toBeLessThan((await editor.boundingBox()).x - 25);
-    await editor.press('ArrowUp');
-    const pic = page.getByRole('link',{name:'Open page /pic'});
-    await expect(pic).toHaveAttribute('href','/pic');
-    await editor.press('ArrowUp');
-    await expect(page.getByRole('link',{name:'Open variable /domains'})).toBeVisible();
-    await editor.press('ArrowDown');
-    const [tab] = await Promise.all([page.waitForEvent('popup'), pic.click()]);
-    await expect(tab).toHaveURL('/pic');
+    expect((await logo.boundingBox()).x).toBeLessThan(box.x - 25);
+    await expect(logo).not.toHaveAttribute('target', '_blank');
+    await logo.click();
+    await expect(page).toHaveURL('/logo');
+    expect(page.context().pages()).toHaveLength(1);
+    await page.goBack();
+    await expect(page).toHaveURL('/reference-arrow-demo');
+    const resume = page.getByRole('button', { name: 'Resume draft' });
+    if (await resume.isVisible()) await resume.click();
+    else await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(editor).toHaveValue('$$domains\n/pic\n$logo:300');
-    await tab.close();
 });
 
 test('a collapsed toolbar stays collapsed before the page scripts finish loading', async ({page}) => {
