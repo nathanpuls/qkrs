@@ -38,3 +38,27 @@ test('typing with @magic inserts editable text, supports undo, and saves the exp
    await expect.poll(async()=>(await (await request.get(db(path),{headers})).json())?.content).toBe(initial+expanded);
  }
 });
+
+test('a plain equals rule inserts a real image reference',async ({page,request})=>{
+ const db=path=>'http://127.0.0.1:9000/qkrsPages/'+encodeURIComponent(pageKey(path))+'.json?ns=demo-qkrs-default-rtdb';
+ const headers={Authorization:'Bearer owner'}, owner='owner@example.test';
+ const host='/magic-logo-fixture', image='https://example.test/magic-logo.svg';
+ expect((await request.put('http://127.0.0.1:9000/qkrsConfig.json?ns=demo-qkrs-default-rtdb',
+   {headers,data:{ownerEmail:owner,ownerAccess:true}})).ok()).toBeTruthy();
+ for(const [path,content] of [['/@magic','logo = $logo'],[host,'@magic\n'],['/logo',image]]){
+   expect((await request.put(db(path),{headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+ }
+ await page.route(image,r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><circle cx="15" cy="15" r="10"/></svg>'}));
+ await page.goto(host);
+ await page.evaluate(async email=>{const {signInForTest}=await import('/src/lib/test/emulator-browser.js');await signInForTest(email)},owner);
+ await page.getByRole('button',{name:'Edit',exact:true}).click();
+ const input=page.getByRole('textbox',{name:'Page source'});
+ await input.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
+ await input.pressSequentially('logo ',{delay:45});
+ await expect(input).toHaveValue('@magic\n$logo ');
+ await page.getByRole('button',{name:'View',exact:true}).click();
+ await expect(page.locator('#staticContentViewer img[data-note-image]')).toHaveAttribute('src',image);
+ await page.goto('/%40magic');
+ await expect(page).toHaveURL('/@magic');
+ await expect(page).toHaveTitle('@magic');
+});

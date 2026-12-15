@@ -527,13 +527,11 @@ markdown.renderer.rules.note_variable_block = (tokens, index) => {
         widthAttributes(meta.width) + '>' + escape(content) + '</div>\n';
 };
 
-export function renderVariable(source, path, block = false, sized = false, tasks, gridPreview = false) {
+export function renderVariable(source, path, block = false, _sized = false, tasks, gridPreview = false) {
     if (block || noteAppearance(source).source.trim() === liveInboxMarker) return renderNote(source, path, tasks?.enabled, tasks?.prefix, gridPreview);
     const visible = withoutLineComments(source).text;
-    if (sized) {
-        const media = standaloneMedia(visible.trim());
-        if (media?.kind === 'image') return noteImageMarkup(media.src, true);
-    }
+    const media = standaloneMedia(visible.trim());
+    if (media?.kind === 'image') return noteImageMarkup(media.src, true);
     return markdown.renderInline(visible, { path });
 }
 

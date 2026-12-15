@@ -86,11 +86,11 @@ export function pageKey(path) {
 }
 
 export function pageHref(path) {
-    return path.split('/').map(encodeURIComponent).join('/');
+    return path.split('/').map(part => encodeURIComponent(part).replaceAll('%40', '@')).join('/');
 }
 
 export function readablePath(path) {
-    try { return decodeURI(path); } catch { return path; }
+    try { return decodeURI(path).replace(/%40/gi, '@'); } catch { return path; }
 }
 
 export function shorthandForPage(target) {
