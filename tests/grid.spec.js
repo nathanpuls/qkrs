@@ -184,11 +184,14 @@ test('owner can reorder tiles in View without moving comments and can undo', asy
     },owner);
     const zone=tiles.first().locator('.grid-drag-zone');
     await expect(zone).toBeVisible();
+    await expect(zone).toHaveCSS('cursor','grab');
+    await expect(tiles.first().getByRole('link')).toHaveCSS('cursor','pointer');
     const start=await zone.boundingBox(), end=await tiles.last().boundingBox();
     await page.mouse.move(start.x+start.width/2,start.y+6);
     await page.mouse.down();
     await page.mouse.move(end.x+end.width/2,end.y+20,{steps:10});
     await expect(tiles.last()).toHaveAttribute('data-grid-drop','');
+    await expect(zone).toHaveCSS('cursor','grabbing');
     await page.mouse.up();
     await expect.poll(async()=> (await (await request.get(db(host),{headers})).json()).content).toBe(moved);
     await expect(tiles.first().getByRole('link')).toHaveAttribute('href',b);

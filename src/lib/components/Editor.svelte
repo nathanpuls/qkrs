@@ -1448,10 +1448,11 @@
         position: absolute; inset: 0; z-index: 1;
         cursor: pointer;
     }
-    .note-view :global(.grid-drag-zone) {
+    #staticContentViewer :global(.grid-drag-zone) {
         position: absolute; inset: 0 0 auto; height: 16px; z-index: 3;
         cursor: grab; touch-action: none; -webkit-touch-callout: none;
     }
+    #staticContentViewer :global([data-grid-dragging] > :is(.grid-drag-zone, .page-grid-link)) { cursor: grabbing; }
     .note-view :global(.page-grid-tile[data-grid-dragging]) { opacity: .55; }
     .note-view :global(.page-grid-tile[data-grid-drop]) { outline: 2px solid currentColor; outline-offset: -3px; }
     .note-view :global(.page-grid-link:focus-visible) { outline: 2px solid currentColor; outline-offset: -3px; }
