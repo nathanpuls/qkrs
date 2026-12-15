@@ -102,6 +102,25 @@
     // on return to View only if the saved source actually changed.
     $: if (!editing) rendered = inheritedView || !htmlPage ? renderNote(content, path, owner) : '';
 
+    let earthquakePlayed = false;
+    $: playEarthquake(active && loaded && !viewPending && !editing && appearance.earthquake,
+        htmlPage ? standaloneFrame : noteViewer);
+
+    function playEarthquake(ready, target) {
+        if (!ready || !target || earthquakePlayed || typeof target.animate !== 'function') return;
+        earthquakePlayed = true;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const shake = target.animate([
+            { transform: 'none' },
+            { transform: 'translate(-4px, 2px) rotate(-.3deg)' },
+            { transform: 'translate(4px, -2px) rotate(.3deg)' },
+            { transform: 'translate(-3px, 1px)' },
+            { transform: 'translate(2px, -1px)' },
+            { transform: 'none' }
+        ], { duration: 420, easing: 'ease-out' });
+        shake.id = 'qk-earthquake';
+    }
+
     function editFromFrame(event) {
         if (event.origin === 'null' && event.source === standaloneFrame?.contentWindow &&
             event.data === 'qkrs:standalone-edit' && owner && loaded && editablePath && htmlPage) toggleEditor();

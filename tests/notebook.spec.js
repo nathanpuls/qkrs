@@ -2128,7 +2128,7 @@ test('Hide breadcrumbs autocomplete inserts @hide-breadcrumbs and keeps HTML edi
     await src.evaluate(el => el.setSelectionRange(0, 0));
     await src.pressSequentially('@');
     await expect(page.getByRole('group',{name:'Page and variable suggestions'}).getByRole('button'))
-        .toHaveText(['@hide-breadcrumbs','@dark','@grid','@magic']);
+        .toHaveText(['@hide-breadcrumbs','@dark','@grid','@magic','@earthquake']);
     await src.pressSequentially('h');
     await expect(page.getByRole('button', { name: '@hide-breadcrumbs', exact: true })).toBeVisible();
     await src.press('Enter');
