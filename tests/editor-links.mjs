@@ -54,7 +54,7 @@ test('edge routing preserves dedicated hosts and sends only missing paths to tem
             key => notes.get(key) ?? null, () => new Response(null));
         return response.headers.get('location');
     };
-    for (const host of ['x', 'note', 's', 't', 'other.host']) assert.equal(await run(host, '/a'), null);
+    for (const host of ['x', 'note', 't', 'other.host']) assert.equal(await run(host, '/a'), null);
     assert.equal(await run('n', '/a', 'POST'), null);
     assert.equal(await run('n', '/a/b?ref=x&ref=y'), 'https://nathanpuls.com/a/b?ref=x&ref=y');
     assert.equal(await run('n', '/page'), 'https://qk.rs/n/page');

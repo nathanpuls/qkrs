@@ -4,7 +4,7 @@ import { firebaseConfig } from '../src/lib/firebase-config.js';
 import { pageKey, legacyLocation, legacyContent } from '../src/lib/notes.js';
 import { subdomainTarget } from '../src/lib/subdomain.js';
 
-const dedicated = new Set(['note', 's', 't', 'x']);
+const dedicated = new Set(['note', 't', 'x']);
 const validMethod = method => method === 'GET' || method === 'HEAD';
 
 async function read(location) {

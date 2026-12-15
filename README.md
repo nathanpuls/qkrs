@@ -18,7 +18,7 @@ The subdomain handler checks for an exact current or legacy note before applying
 
 ### Wildcard Worker
 
-Cloudflare runs `workers/go-qkrs.js` separately from the Pages deployment. The route `*.qk.rs/*` points to `go-qkrs`. A more specific `*.qk.rs/` route disables Worker execution at bare roots so the original root rule can send requests to the existing trailing-hyphen endpoint. The Worker passes requests for dedicated hosts (`note`, `s`, `t`, `x`) through to their origins. Keep this list in sync when adding dedicated hosts.
+Cloudflare runs `workers/go-qkrs.js` separately from the Pages deployment. The route `*.qk.rs/*` points to `go-qkrs`. A more specific `*.qk.rs/` route disables Worker execution at bare roots so the original root rule can send requests to the existing trailing-hyphen endpoint. The Worker passes requests for dedicated hosts (`note`, `t`, `x`) through to their origins. Keep this list in sync when adding dedicated hosts.
 
 Run `node --test tests/subdomain.test.mjs` to verify both entry points. The **Deploy Quackers redirect Worker** workflow publishes a new Worker version without changing Cloudflare routes. Keep the workers.dev endpoint enabled for the root rule.
 

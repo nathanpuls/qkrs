@@ -34,7 +34,9 @@ test('nested paths still honor exact notes and existing redirect templates', asy
 });
 
 test('dedicated hosts and non-navigation methods are not changed', async () => {
-    assert.equal(await location(workerRoot + '/s-', { '/s': 'example.org' }), 'https://qk.rs/s');
-    assert.equal((await run('https://s.qk.rs/a', {})).status, 200);
+    assert.equal(await location(workerRoot + '/s-', { '/s': '/search' }), 'https://qk.rs/search');
+    assert.equal(await location('https://s.qk.rs/', { '/s': '/search' }), 'https://qk.rs/search');
+    assert.equal(await location(workerRoot + '/s-', { '/s': 'Ordinary note' }), 'https://qk.rs/s');
+    assert.equal((await run('https://t.qk.rs/a', {})).status, 200);
     assert.equal((await run('https://v.qk.rs/', {}, 'POST')).status, 200);
 });
