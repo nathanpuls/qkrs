@@ -1,14 +1,13 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
     import { goto } from '$app/navigation';
-    import { expandText, expanderRulesPath, readExpansionRules } from '$lib/text-expander.js';
     import { ArrowUpRight } from '@lucide/svelte';
-    import { getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
+    import { getExactSearchPage, getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
     import { patchTaskList } from '$lib/view-tasks.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageCommands, pageHref, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
+    import { MAX_NOTE_SIZE, editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageCommands, pageHref, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
@@ -56,9 +55,6 @@
     let drag = null;
     let recovery = null;
     let editingBase = null;
-    let expansionRules;
-    let stopExpansionRules;
-    $: syncExpansionRules(active && owner && path !== expanderRulesPath && appearance.textExpander);
     let writtenDraft = null;
     let reviewDraft = false;
     let saveConflict = false;
@@ -176,7 +172,6 @@
         viewport?.addEventListener('scroll', scheduleMenu);
         return () => {
             active = false;
-            syncExpansionRules(false);
             stop();
             viewport?.removeEventListener('resize', editorViewportResize);
             viewport?.removeEventListener('scroll', scheduleMenu);
@@ -383,11 +378,9 @@
         if (query.startsWith('@')) {
             const word = query.slice(1);
             return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)))
-                .map(choice => ({ ...choice, label: choice.insertion,
-                    openPath: atEnd && query === '@text-expander' && choice.insertion === query && parent !== expanderRulesPath
-                        ? expanderRulesPath : undefined }));
+                .map(choice => ({ ...choice, label: choice.insertion }));
         }
-        if (/^[$+=]/.test(query)) {
+        if (/^[$+]/.test(query)) {
             const marker = query.startsWith('$$') ? '$$' : query[0];
             const lookup = '$' + query.slice(marker.length);
             const matches = pages.filter(value => value.startsWith(lookup));
@@ -398,18 +391,23 @@
                 });
         }
 
+        const marker = query[0];
+        const name = query.slice(1);
         const paths = pages.filter(value => value.startsWith('/'));
-        const existing = paths.map(target => {
-            const shorthand = shorthandForPage(target);
-            const destination = pageHref(target).replaceAll('(', '%28').replaceAll(')', '%29');
-            const linkText = target.slice(1).replace(/[\\\[\]*_`]/g, '\\$&');
-            return { key: target, label: target.slice(1), insertion: shorthand ?? '[' + linkText + '](' + destination + ')' };
-        }).filter(choice => choice.key.includes(query))
-            .sort((a, b) => Number(a.label.includes('/')) - Number(b.label.includes('/')));
+        const existing = paths.filter(target => target.slice(1).includes(name) &&
+            (marker !== '=' || variableNotePath(target.slice(1))) &&
+            (marker !== '.' || target !== parent))
+            .map(target => {
+                const label = target.slice(1);
+                if (marker === '.') return { key: target, label, snippetPath: target };
+                if (marker === '=') return { key: target, label, insertion: '=' + label };
+                const destination = pageHref(target).replaceAll('(', '%28').replaceAll(')', '%29');
+                const linkText = label.replace(/[\\\[\]*_`]/g, '\\$&');
+                return { key: target, label, insertion: shorthandForPage(target) ?? '[' + linkText + '](' + destination + ')' };
+            })
+            .sort((a, b) => Number(b.label === name) - Number(a.label === name) ||
+                Number(a.label.includes('/')) - Number(b.label.includes('/')));
         const newLinks = newPageLinkChoices(query, parent, paths);
-        if (!newLinks.length && existing.length === 1 && atEnd && existing[0].key === query) {
-            existing[0].openPath = query;
-        }
         return query === '/' ? [...newLinks, ...existing] : [...existing, ...newLinks];
     }
 
@@ -536,8 +534,7 @@
             if (reference && tokenContainsPoint(editor, reference, event.clientX, event.clientY)) {
                 editor.setSelectionRange(reference.start, reference.end);
                 const token = editor.value.slice(reference.start, reference.end);
-                const target = reference.path ?? (token.toLowerCase() === '@text-expander' && path !== expanderRulesPath
-                    ? expanderRulesPath : null);
+                const target = reference.path;
                 if (target) {
                     completion = { start: reference.start, end: reference.end, token, openReference: target };
                     selected = 0;
@@ -554,30 +551,9 @@
         selected = 0;
     }
 
-    function syncExpansionRules(enabled) {
-        if (enabled && !stopExpansionRules) {
-            stopExpansionRules = listenToNote(expanderRulesPath, source => { expansionRules = readExpansionRules(source); },
-                () => { expansionRules = undefined; });
-        } else if (!enabled && stopExpansionRules) {
-            stopExpansionRules();
-            stopExpansionRules = undefined;
-            expansionRules = undefined;
-        }
-    }
-
     function onInput(event, replay = false) {
         if (event) content = event.currentTarget.value;
         if (!replay) timeline.record(content, editor.selectionStart, event ? beforeEdit : null);
-        if (event?.inputType === 'insertText' && !event.isComposing &&
-            editor.selectionStart === editor.selectionEnd && !standaloneHtml(content)) {
-            const expanded = expandText(content, editor.selectionStart, expansionRules);
-            if (expanded) {
-                timeline.endGroup();
-                editor.value = content = expanded.text;
-                editor.setSelectionRange(expanded.caret, expanded.caret);
-                timeline.record(content, expanded.caret);
-            }
-        }
         beforeEdit = null;
         dirty = true;
         problem = '';
@@ -667,10 +643,42 @@
 
     async function choose(choice) {
         if (!completion || !editor) return;
-        const { start, end, token } = completion;
-        const suffix = content.slice(end).match(token[0] === '/' ? /^[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*/u :
-            token[0] === '$' ? /^[\p{L}\p{N}\p{M}\p{Extended_Pictographic}\u200d_/-]*/u : /^[\w-]*/)?.[0] ?? '';
-        content = content.slice(0, start) + choice.insertion + content.slice(end + suffix.length);
+        const match = completion;
+        const { start, end, token } = match;
+        const suffix = content.slice(end).match(token[0] === '/' || token[0] === '.'
+            ? /^[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*/u
+            : /^[\p{L}\p{N}\p{M}\p{Extended_Pictographic}\u200d_/-]*/u)?.[0] ?? '';
+        const rest = content.slice(end + suffix.length);
+        if (choice.snippetPath) {
+            const input = editor;
+            const original = content;
+            const caret = editor.selectionStart;
+            completion = null;
+            try {
+                const page = await getExactSearchPage(choice.snippetPath);
+                if (!active || !editing || !owner || editor !== input || content !== original ||
+                    editor.selectionStart !== caret || editor.selectionEnd !== caret || completion) return;
+                if (!page?.content.trim()) {
+                    problem = 'That page is empty.';
+                    return;
+                }
+                const snippet = page.content;
+                const space = !/[\r\n]/.test(snippet) && !/\s$/.test(snippet) && !/^[\s.,!?;:)]/.test(rest) ? ' ' : '';
+                const text = original.slice(0, start) + snippet + space + rest;
+                if (text.length > MAX_NOTE_SIZE) {
+                    problem = 'This snippet would make the page too long.';
+                    return;
+                }
+                const nextCaret = start + snippet.length + space.length;
+                timeline.endGroup();
+                applyChange({ text, start: nextCaret, end: nextCaret });
+            } catch {
+                if (active && editing && editor === input && content === original) problem = 'Could not load that snippet.';
+            }
+            return;
+        }
+        if (!choice.insertion) return;
+        content = content.slice(0, start) + choice.insertion + rest;
         await tick();
         editor?.focus({ preventScroll: true });
         editor?.setSelectionRange(start + choice.insertion.length, start + choice.insertion.length);
@@ -689,7 +697,8 @@
             return;
         }
         if (!choices.length || !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(key)) return;
-        if (key === 'Enter' && (completion.openReference || choices[selected]?.insertion === completion.token)) {
+        if (key === 'Enter' && (completion.openReference || choices[selected]?.openPath ||
+            (!/^[.=]/.test(completion.token) && choices[selected]?.insertion === completion.token))) {
             completion = null;
             return;
         }
@@ -1380,6 +1389,13 @@
                             on:click={event => openSuggestion(event, choice.openPath)}>
                             <span>{choice.label}</span><ArrowUpRight size={14} aria-hidden="true" />
                         </a>
+                    {:else if choice.snippetPath}
+                        <div class="snippet-choice" class:selected={index === selected}>
+                            <button type="button" aria-current={index === selected} on:pointerdown|preventDefault
+                                on:click={() => choose(choice)}>{choice.label}</button>
+                            <a href={pageHref(choice.snippetPath)} aria-label={'Open ' + choice.label} on:pointerdown|preventDefault
+                                on:click={event => openSuggestion(event, choice.snippetPath)}><ArrowUpRight size={14} aria-hidden="true" /></a>
+                        </div>
                     {:else}
                         <button type="button" class:selected={index === selected} aria-current={index === selected}
                             on:pointerdown|preventDefault
@@ -1669,8 +1685,9 @@
     }
     .note-view :global(.note-variable[data-variable-width] img) { width: var(--variable-image-width); height: auto; }
     .note-view :global(.note-variable[data-note-loading]) { visibility: hidden; }
-    .note-view > :global(p) { margin: 0; }
-    .note-view > :global(p + p) { margin-top: 1.5em; }
+    /* Embedded Markdown uses the same paragraph rhythm as its source page. */
+    .note-view > :global(p), .note-view :global(.note-variable[data-variable-block] > p) { margin: 0; }
+    .note-view > :global(p + p), .note-view :global(.note-variable[data-variable-block] > p + p) { margin-top: 1.5em; }
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
@@ -1770,5 +1787,8 @@
     /* Keep the label, arrow and padding part of a single tap target. */
     .suggestions a > span, .suggestions a > :global(svg) { pointer-events: none; }
     .suggestions a > :global(svg) { flex: none; }
+    .snippet-choice { display: flex; }
+    .snippet-choice button { flex: 1; }
+    .suggestions .snippet-choice :is(button, a) { background: transparent; color: inherit; }
     .suggestions .selected, .suggestions :is(button, a):hover { background: #f3f3f3; font-weight: 600; }
 </style>

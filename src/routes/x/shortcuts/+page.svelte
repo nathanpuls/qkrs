@@ -22,7 +22,8 @@
                 <p>
                     Opens the editor when the notebook owner is signed in.
                     Text saves automatically. Escape and reopen to resume your selection.
-                    Type / for page links, or use a backslash before a link to display plain text.
+                    Type <code>.</code> to paste another page’s text, <code>/</code> to insert a link, or <code>=</code> to embed a live reference.
+                    Press Enter to use the selected page, or Space to keep typing.
                     In Edit mode, use Alt or Option with ↑ or ↓ to move a paragraph, list item with its children, or selected text.
                 </p>
             </div>

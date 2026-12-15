@@ -5,17 +5,15 @@ export const pageCommands = [
         terms: ['dark mode'], description: 'Use a black background and white text on this page.' },
     { key: 'command:grid', insertion: '@grid',
         terms: ['grid'], description: 'Display consecutive =page lines as tiles. Reorder the lines in Edit to move the tiles.' },
-    { key: 'command:text-expander', insertion: '@text-expander',
-        terms: ['text-expander', 'expand'], description: 'Replace typed words using rules from /@text-expander.' },
     { key: 'command:earthquake', insertion: '@earthquake',
         terms: ['earthquake'], description: 'Shake the page briefly when it opens, unless Reduce Motion is enabled.' }
 ];
 
 // Page directives are allowed in groups at either end, outside fenced code.
-const directive = /^ {0,3}@(dark|hide-breadcrumbs|grid|text-expander|earthquake)[ \t]*$/;
+const directive = /^ {0,3}@(dark|hide-breadcrumbs|grid|earthquake)[ \t]*$/;
 export function noteAppearance(source) {
-    const result = { dark: false, hideBreadcrumbs: false, grid: false, textExpander: false, earthquake: false, source, directiveLines: [] };
-    if (!/^ {0,3}@(dark|hide-breadcrumbs|grid|text-expander|earthquake)[ \t]*$/m.test(source)) return result;
+    const result = { dark: false, hideBreadcrumbs: false, grid: false, earthquake: false, source, directiveLines: [] };
+    if (!/^ {0,3}@(dark|hide-breadcrumbs|grid|earthquake)[ \t]*$/m.test(source)) return result;
     const lines = source.split(/\r\n|\n|\r/);
     const picked = new Set();
     const first = lines.findIndex(line => line.trim());
@@ -42,7 +40,7 @@ export function noteAppearance(source) {
     }
     if (!picked.size) return result;
     result.directiveLines = [...picked].sort((a, b) => a - b);
-    const flags = { dark: 'dark', 'hide-breadcrumbs': 'hideBreadcrumbs', grid: 'grid', 'text-expander': 'textExpander', earthquake: 'earthquake' };
+    const flags = { dark: 'dark', 'hide-breadcrumbs': 'hideBreadcrumbs', grid: 'grid', earthquake: 'earthquake' };
     for (const i of picked) result[flags[directive.exec(lines[i])[1]]] = true;
     result.source = lines.filter((_, i) => !picked.has(i)).join('\n');
     return result;
@@ -143,7 +141,7 @@ export function editableReferenceAt(text, caret) {
     if (ref) return ref;
     const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
     const rest = text.slice(lineStart);
-    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs|grid|text-expander|earthquake))[ \t]*(?=\r?$)/m.exec(rest);
+    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs|grid|earthquake))[ \t]*(?=\r?$)/m.exec(rest);
     if (!match || match.index !== 0) return null;
     const start = lineStart + match[0].indexOf('@');
     const end = start + match[1].length;
@@ -193,9 +191,30 @@ export function getCompletion(text, caret) {
     const prefix = text.slice(0, caret);
     const command = /(?:^|\r?\n) {0,3}(@[A-Za-z-]*)$/.exec(prefix);
     if (command) return { start: caret - command[1].length, end: caret, token: command[1] };
-    const match = prefix.match(new RegExp(String.raw`(?:^|\s)(/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?${variableNamePattern}/?|[+=](?:${variableNamePattern}/?)?)$`, 'u'));
+    const match = prefix.match(new RegExp(String.raw`(?:^|\s)(/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?${variableNamePattern}/?|[+=](?:${variableNamePattern}/?)?|\.[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*)$`, 'u'));
     if (!match) return null;
-    return { start: caret - match[1].length, end: caret, token: match[1] };
+    const start = caret - match[1].length;
+    if (match[1].startsWith('.') && !allowsSnippet(prefix.slice(0, start))) return null;
+    return { start, end: caret, token: match[1] };
+}
+
+// Dot is a picker in ordinary Markdown, not a shortcut inside code or comments.
+function allowsSnippet(before) {
+    const lines = before.split('\n');
+    const line = lines.pop();
+    let fence = null;
+    for (const text of lines) {
+        const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text);
+        if (!marker) continue;
+        if (fence) {
+            if (marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+        } else if (marker[1][0] !== '`' || !marker[2].includes('`')) fence = marker[1];
+    }
+    return !fence && !/^(?: {4}|\t|\s*\/\/)/.test(line) &&
+        (line.match(/`+/g)?.length ?? 0) % 2 === 0 &&
+        line.lastIndexOf('[') <= line.lastIndexOf(']') &&
+        before.lastIndexOf('/*') <= before.lastIndexOf('*/') &&
+        !/^\s*(?:<!doctype\s+html\b|<html[\s>])/i.test(before);
 }
 
 
