@@ -16,7 +16,7 @@ test('C copies the current live cell, with a thin scrollbar and no corner contro
     });
     await page.goto('/tooltip-copy-demo');
     const requested = page.waitForRequest('**/x/trigger-inbox');
-    await page.getByRole('link', { name: 'Tooltip copy live', exact: true }).hover();
+    await page.getByRole('link', { name: 'Tooltip copy live', exact: true }).hover({ position: { x: 6, y: 8 } });
     await requested;
     const panel = page.locator('.variable-popover:popover-open');
     await expect(panel).toBeHidden();
@@ -44,7 +44,7 @@ test('C, O, and Right Arrow act on a preview without corner controls', async ({ 
     expect((await request.put(db('tooltip-keys-source'), { headers, data: { content: source } })).ok()).toBeTruthy();
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/tooltip-keys-page');
-    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover();
+    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover({ position: { x: 6, y: 8 } });
     const preview = page.getByRole('region', { name: 'Tooltip keys source' });
     await expect(preview).toBeVisible();
     const rect = await preview.boundingBox();
@@ -59,14 +59,14 @@ test('C, O, and Right Arrow act on a preview without corner controls', async ({ 
     expect(context.pages()).toHaveLength(1);
     await page.goBack();
     await expect(page).toHaveURL('/tooltip-keys-page');
-    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover();
+    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover({ position: { x: 6, y: 8 } });
     await expect(preview).toBeVisible();
     await page.keyboard.press('ArrowRight');
     await expect(page).toHaveURL('/tooltip-keys-source');
     expect(context.pages()).toHaveLength(1);
     await page.goBack();
     await expect(page).toHaveURL('/tooltip-keys-page');
-    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover();
+    await page.getByRole('link', { name: 'Tooltip keys source', exact: true }).hover({ position: { x: 6, y: 8 } });
     await expect(preview).toBeVisible();
     const reopened = await preview.boundingBox();
     await page.mouse.move(reopened.x + reopened.width - 12, reopened.y + 8);
@@ -101,7 +101,7 @@ test('nested live HTML tooltip waits for the cell and copies its original HTML',
     try {
         await page.goto('/nested-tip-home');
         const requested = page.waitForRequest('**/x/trigger-inbox');
-        await page.getByRole('link', { name: 'Nested tip inbox', exact: true }).hover();
+        await page.getByRole('link', { name: 'Nested tip inbox', exact: true }).hover({ position: { x: 6, y: 8 } });
         await requested;
         const panel = page.locator('.variable-popover:popover-open');
         await expect(panel).toBeAttached();
@@ -142,7 +142,7 @@ test('tooltip Copy follows whole-page aliases, preserves mixed notes, and stops 
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/copy-chain-home');
     const open = async label => {
-        await page.getByRole('link', { name: label, exact: true }).hover();
+        await page.getByRole('link', { name: label, exact: true }).hover({ position: { x: 6, y: 8 } });
         const panel = page.getByRole('region', { name: label, exact: true });
         await expect(panel).toBeVisible();
         return panel;
@@ -181,7 +181,7 @@ test('a slow move directly right from a short preview label keeps the preview op
     ]) expect((await request.put(db(name), { headers, data: { content } })).ok()).toBeTruthy();
     await page.goto('/tooltip-crossing');
     const label = page.getByRole('link', { name: 'Clip', exact: true });
-    await label.hover();
+    await label.hover({ position: { x: 6, y: 8 } });
     const panel = page.getByRole('region', { name: 'Clip' });
     await expect(panel).toBeVisible();
     const a = await label.boundingBox();
@@ -204,13 +204,13 @@ test('a dark page previews in dark mode without changing the surrounding page', 
     ]) expect((await request.put(db(name), { headers, data: { content } })).ok()).toBeTruthy();
     await page.goto('/tip-dark-host');
     const link = page.getByRole('link', { name: 'Tip dark target', exact: true });
-    await link.hover();
+    await link.hover({ position: { x: 6, y: 8 } });
     const panel = page.getByRole('region', { name: 'Tip dark target' });
     await expect(panel).toHaveCSS('background-color', 'rgb(0, 0, 0)');
     await expect(panel.getByRole('heading', { name: 'After hours' })).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(panel.getByRole('link', { name: 'Back', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await link.click();
+    await link.click({ position: { x: 6, y: 8 } });
     await expect(page).toHaveURL('/tip-dark-target');
 });
 
@@ -227,21 +227,30 @@ test('desktop previews sit right of a vertical list, with a stacked fallback on 
     const one = page.getByRole('link', { name: 'Side one', exact: true });
     const two = page.getByRole('link', { name: 'Side substantially longer link', exact: true });
     const preview = page.getByRole('region', { name: 'Side one', exact: true });
-    await one.hover();
+    await one.hover({ position: { x: 6, y: 8 } });
     await expect(preview).toHaveAttribute('data-preview-placement', 'side');
     const bounds = await preview.boundingBox();
     const first = await one.boundingBox();
     const second = await two.boundingBox();
-    const previousGap = second.x + second.width + 10 - (first.x + first.width);
-    expect(bounds.x - first.x - first.width).toBeCloseTo(previousGap / 3, 0);
+    const inset = await one.evaluate(link => {
+        const style = getComputedStyle(link);
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = style.fontStyle + ' ' + style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+        return 5.5 * ctx.measureText('0').width;
+    });
+    expect(bounds.x - first.x).toBeCloseTo(inset, 0);
     expect(bounds.x).toBeGreaterThan(second.x + 16);
-    // Approach the exposed left edge, as when moving down a list.
+    // The beginning of each link remains reachable even when the label is long.
     await two.hover({ position: { x: 6, y: second.height / 2 } });
-    await expect(page.getByRole('region', { name: 'Side substantially longer link' })).toBeVisible();
+    const secondPreview = page.getByRole('region', { name: 'Side substantially longer link' });
+    await expect(secondPreview).toBeVisible();
+    expect((await secondPreview.boundingBox()).x - second.x).toBeCloseTo(inset, 0);
+    await two.click({ position: { x: 6, y: second.height / 2 } });
+    await expect(page).toHaveURL('/side-substantially-longer-link');
 
     await page.setViewportSize({ width: 390, height: 720 });
     await page.goto('/side-host');
-    await one.hover();
+    await one.hover({ position: { x: 6, y: 8 } });
     await expect(preview).toHaveAttribute('data-preview-placement', 'stacked');
     await expect(preview).toBeInViewport();
 });
