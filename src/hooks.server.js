@@ -8,7 +8,8 @@ export async function handle({ event, resolve }) {
     const subdomain = event.url.hostname.match(/^([a-z0-9-]+)\.qk\.rs$/)?.[1];
     if (subdomain && (event.request.method === 'GET' || event.request.method === 'HEAD')) {
         const target = await subdomainTarget(event.url, subdomain, path => readPublicNote(path, fetch));
-        redirect(event.url.pathname === '/' ? 308 : 302, target);
+        event.setHeaders({ 'Cache-Control': 'no-store' });
+        redirect(302, target);
     }
     const oauth = await handleMcpOAuth(event);
     if (oauth) return oauth;
