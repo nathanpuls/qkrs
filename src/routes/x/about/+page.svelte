@@ -76,7 +76,7 @@
 
 <style>
     /* Scope styles to this component or use module css. Since it's a page, we can put it in <style> */
-    :global(body) {
+    :global(body):has(.container) {
         background: #ffffff;
         color: #111111;
         margin: 0;

@@ -148,7 +148,7 @@
 
 
 <style>
-    :global(body) {
+    :global(body):has(.container) {
         background: #ffffff;
         color: #111111;
         margin: 0;
