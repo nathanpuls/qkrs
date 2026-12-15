@@ -1,4 +1,5 @@
 import { frameLocationScript } from './frame-location.js';
+import { installNoteIcons } from './note-icons.js';
 import { codeBlockMarkup } from './note-code.js';
 import { liveInboxMarker, liveInboxMarkup } from './live-inbox.js';
 import { attachmentId, attachmentPath } from './attachment.js';
@@ -11,6 +12,7 @@ import { installNoteHtml, noteAudioMarkup } from './note-html.js';
 const markdown = MarkdownIt({ html: true, breaks: true }).disable('image');
 const escape = markdown.utils.escapeHtml;
 installNoteHtml(markdown, isolatedDocument);
+installNoteIcons(markdown);
 const renderFence = markdown.renderer.rules.fence;
 markdown.renderer.rules.fence = (...args) => codeBlockMarkup(renderFence(...args));
 

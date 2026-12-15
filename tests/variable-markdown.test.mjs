@@ -44,7 +44,8 @@ test('variables consume a complete nested path in block and inline views', () =>
     assert.match(renderNote('Before ' + ref + ' after', '/'), /data-variable="countdown-to-christmas\/js"/);
     assert.match(renderNote('+photos/elf:100', '/'), /data-note-popover="photos\/elf" data-preview-image-width="100"/);
     assert.deepEqual(noteReferences(ref + '\n\n+photos/elf').variables, new Set(['countdown-to-christmas/js', 'photos/elf']));
-    assert.doesNotMatch(renderNote('=x/shortcuts', '/'), /data-variable/);
+    assert.match(renderNote('=x/shortcuts', '/'), /data-variable="x\/shortcuts"/);
+    assert.doesNotMatch(renderNote('=x/settings', '/'), /data-variable/);
 });
 
 test('equals includes notes inline or as standalone aliases without changing redirects or Markdown', async () => {
