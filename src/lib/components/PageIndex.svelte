@@ -4,7 +4,7 @@
     import { noteReferences } from '$lib/render-note.js';
     import { pageHref } from '$lib/notes.js';
     import Breadcrumbs from './Breadcrumbs.svelte';
-    import NotebookToolbar from './NotebookToolbar.svelte';
+    import XCopy from './XCopy.svelte';
 
     export let kind;
     export let tag = '';
@@ -13,46 +13,58 @@
     const sort = values => [...values].sort((a, b) => a.localeCompare(b));
     let owner = false;
     let ready = false;
-    let results;
+    let fields = [];
+    const introductions = {
+        tooltips: 'Use +page to preview on hover and open on click. You can also press → or O to open, or C to copy the source.',
+        variables: 'Use =page to show a page inline.'
+    };
     $: publicView = kind === 'tag';
     $: path = '/x/' + (publicView ? 'hashtag' : kind);
-    $: label = publicView ? (tag ? '#' + tag : 'Hashtag') : null;
+    $: breadcrumbLabel = publicView ? (tag ? '#' + tag : 'Hashtag') : null;
+    $: copyPath = publicView && validTag.test(tag) ? path + '/' + tag : path;
     $: read = browser && (publicView || owner) ? load(kind, tag) : null;
+    $: updateFields(read);
+
+    function updateFields(pending) {
+        fields = [];
+        pending?.then(entries => {
+            if (read === pending) fields = entries;
+        }).catch(() => {});
+    }
+    const entryForPage = ({ path }) => ({ key: path, text: path === '/' ? 'Home' : path.slice(1), path });
 
     async function load(kind, tag) {
-        if (kind === 'tag') return validTag.test(tag) ? getTagPages(tag) : [];
+        if (kind === 'tag') return validTag.test(tag) ? (await getTagPages(tag)).map(entryForPage) : [];
         const pages = await getOwnerPages();
-        if (kind === 'pages') return pages;
+        if (kind === 'pages') return pages.map(entryForPage);
         const values = new Set();
         for (const { content } of pages) {
             for (const value of noteReferences(content)[kind === 'hashtags' ? 'tags' : kind === 'tooltips' ? 'tooltips' : 'variables']) values.add(value);
         }
-        const paths = new Set(pages.map(page => page.path));
-        return sort(values).map(name => ({
-            name: kind === 'hashtags' ? '#' + name : kind === 'tooltips' ? '+' + name : '=' + name,
-            path: kind === 'hashtags' ? '/x/hashtag/' + name : paths.has('/' + name) ? '/' + name : null
-        }));
+        return sort(values).map(name => {
+            const path = kind === 'hashtags' ? '/x/hashtag/' + name : '/' + name;
+            const text = (kind === 'hashtags' ? '#' : kind === 'tooltips' ? '+' : '=') + name;
+            return { key: path, path, text };
+        });
     }
-
-    const pageLabel = path => path === '/' ? 'Home' : path.slice(1);
 </script>
 
 <main id="editorWrapper" data-note-loading={!publicView && !ready ? '' : undefined}>
-    <Breadcrumbs {path} {label} />
+    <Breadcrumbs {path} label={breadcrumbLabel} />
     <div class="index-content">
-        {#if kind === 'tooltips'}<p>Use <code>+page</code> to preview on hover and open on click. You can also press → or O to open, or C to copy the source.</p>{/if}
-        {#if kind === 'variables'}<p>Use <code>=page</code> to show a page inline.</p>{/if}
+        <XCopy path={copyPath} {fields} bind:owner bind:ready introDefault={introductions[kind] ?? ''} let:label>
+            <svelte:fragment slot="intro">
+                {#if kind === 'tooltips'}<p>Use <code>+page</code> to preview on hover and open on click. You can also press → or O to open, or C to copy the source.</p>{/if}
+                {#if kind === 'variables'}<p>Use <code>=page</code> to show a page inline.</p>{/if}
+            </svelte:fragment>
         {#if read}
             {#await read}
                 <p data-note-loading>Loading…</p>
             {:then entries}
                 {#if entries.length}
-                    <ul bind:this={results}>
-                        {#each entries as entry (entry.name ?? entry.path)}
-                            <li>
-                                {#if entry.path}<a href={pageHref(entry.path)}>{entry.name ?? pageLabel(entry.path)}</a>
-                                {:else}{entry.name}{/if}
-                            </li>
+                    <ul>
+                        {#each entries as entry (entry.key)}
+                            <li><a href={pageHref(entry.path)}>{label(entry.key, entry.text)}</a></li>
                         {/each}
                     </ul>
                 {:else}
@@ -65,10 +77,9 @@
         {#if !publicView}
             {#if ready && !owner}<p>Sign in to view this index.</p>{/if}
         {/if}
+        </XCopy>
     </div>
 </main>
-
-<NotebookToolbar bind:owner bind:ready copySource={() => results?.innerText ?? ''} />
 
 <style>
     .index-content { padding-inline: 10px; }

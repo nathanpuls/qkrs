@@ -1,22 +1,24 @@
 <script>
-    import { pageCommands } from '$lib/notes.js';
+    import { pageCommands, pageHref } from '$lib/notes.js';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-    import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
-    let main;
+    import XCopy from '$lib/components/XCopy.svelte';
+
+    const commands = [...pageCommands.map(command => command.insertion), '@trigger-inbox']
+        .map(text => ({ key: '/' + text, text }));
 </script>
 
-<main id="editorWrapper" bind:this={main}>
+<main id="editorWrapper">
     <Breadcrumbs path="/x/commands" />
     <section aria-label="Page commands">
-        <ul>
-            {#each pageCommands as command (command.key)}
-                <li><code>{command.insertion}</code></li>
-            {/each}
-            <li><code>@trigger-inbox</code></li>
-        </ul>
+        <XCopy path="/x/commands" fields={commands} let:label>
+            <ul>
+                {#each commands as command (command.key)}
+                    <li><a href={pageHref(command.key)}><code>{label(command.key, command.text)}</code></a></li>
+                {/each}
+            </ul>
+        </XCopy>
     </section>
 </main>
-<NotebookToolbar copySource={() => main?.innerText ?? ''} />
 
 <style>
     section { padding: .15rem 10px; }

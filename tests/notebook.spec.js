@@ -754,9 +754,8 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
     await expect(reopened.getByRole('link', { name: '#hiring' })).toHaveCSS('font-size', noteSize);
     await expect(reopened.locator('#bottomBar').getByRole('button', { name: 'Sign out' })).toBeVisible();
-    await expect(reopened.locator('.edit-control')).toBeDisabled();
+    await expect(reopened.getByRole('button', { name: 'Edit', exact: true })).toBeEnabled();
     await expect(reopened.getByRole('status')).toHaveCount(0);
-    await expect(reopened.locator('.edit-control')).toHaveCSS('visibility', 'hidden');
     expect(await reopened.locator('.edit-control').evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(0);
     await reopened.getByRole('button', { name: 'Sign out' }).click();
     await expect(reopened.getByText('Sign in to view this index.')).toBeVisible();

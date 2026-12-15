@@ -2,23 +2,24 @@
     import { ArrowLeftRight, CircleX, Copy, Link2, Pencil, QrCode, PanelBottomClose, Search, Settings } from '@lucide/svelte';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
     import HomeIcon from '$lib/components/HomeIcon.svelte';
-    import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
+    import XCopy from '$lib/components/XCopy.svelte';
 
-    let main;
+    const fields = ['Edit Page', 'Clear Page', 'Search Pages', 'Copy Content', 'Open Previewed Page', 'Copy Link', 'Go Home', 'Back and Forward', 'Toggle Toolbar', 'Settings', 'QR Code', 'Escape'].map(text => ({ key: text, text }));
 </script>
 
 <div class="notebook-heading">
     <Breadcrumbs path="/x/shortcuts" label="Keyboard Shortcuts" />
 </div>
 
-<div class="container" bind:this={main}>
+<div class="container">
+    <XCopy path="/x/shortcuts" {fields} let:label>
     <ul class="shortcut-list">
         <li class="shortcut-item">
             <div class="icon-container">
                 <Pencil aria-hidden="true" />
             </div>
             <div class="shortcut-content">
-                <h3>Edit Page <span class="shortcut">E</span></h3>
+                <h3>{label('Edit Page', 'Edit Page')} <span class="shortcut">E</span></h3>
                 <p>
                     Opens the editor when the notebook owner is signed in.
                     Text saves automatically. Escape and reopen to resume your selection.
@@ -32,7 +33,7 @@
         <li class="shortcut-item">
             <div class="icon-container"><CircleX aria-hidden="true" /></div>
             <div class="shortcut-content">
-                <h3>Clear Page <span class="shortcut">X</span></h3>
+                <h3>{label('Clear Page', 'Clear Page')} <span class="shortcut">X</span></h3>
                 <p>Clears the current page in View when you’re signed in. Use Undo or ⌘Z to restore it.</p>
             </div>
         </li>
@@ -42,7 +43,7 @@
                 <Search aria-hidden="true" />
             </div>
             <div class="shortcut-content">
-                <h3>Search Pages <span class="shortcut">S</span></h3>
+                <h3>{label('Search Pages', 'Search Pages')} <span class="shortcut">S</span></h3>
                 <p>
                     Press Enter to open the typed page. Press 1–9 to open a numbered result, or hold Shift to type a digit.
                 </p>
@@ -54,7 +55,7 @@
                 <Copy aria-hidden="true" />
             </div>
             <div class="shortcut-content">
-                <h3>Copy Content <span class="shortcut">C</span></h3>
+                <h3>{label('Copy Content', 'Copy Content')} <span class="shortcut">C</span></h3>
                 <p>
                     Copies the original page source to your
                     clipboard.
@@ -65,7 +66,7 @@
         <li class="shortcut-item">
             <div class="shortcut-icon"><Link2 aria-hidden="true" /></div>
             <div class="shortcut-content">
-                <h3>Open Previewed Page <span class="shortcut">O</span></h3>
+                <h3>{label('Open Previewed Page', 'Open Previewed Page')} <span class="shortcut">O</span></h3>
                 <p>While a preview is open, press → or O to open its page or C to copy its content.</p>
             </div>
         </li>
@@ -74,7 +75,7 @@
                 <Link2 aria-hidden="true" />
             </div>
             <div class="shortcut-content">
-                <h3>Copy Link <span class="shortcut">L</span></h3>
+                <h3>{label('Copy Link', 'Copy Link')} <span class="shortcut">L</span></h3>
                 <p>
                     Copies the current page's URL to your clipboard for instant
                     sharing.
@@ -87,7 +88,7 @@
                 <HomeIcon />
             </div>
             <div class="shortcut-content">
-                <h3>Go Home <span class="shortcut">H</span></h3>
+                <h3>{label('Go Home', 'Go Home')} <span class="shortcut">H</span></h3>
                 <p>
                     Navigates directly back to the home page. It may also be a
                     duck.
@@ -98,7 +99,7 @@
         <li class="shortcut-item">
             <div class="icon-container"><ArrowLeftRight aria-hidden="true" /></div>
             <div class="shortcut-content">
-                <h3>Back and Forward <span class="shortcut">← / →</span></h3>
+                <h3>{label('Back and Forward', 'Back and Forward')} <span class="shortcut">← / →</span></h3>
                 <p>Move through browser history in View mode. Arrows still behave normally while typing.</p>
             </div>
         </li>
@@ -106,7 +107,7 @@
         <li class="shortcut-item">
             <div class="icon-container"><PanelBottomClose aria-hidden="true" /></div>
             <div class="shortcut-content">
-                <h3>Toggle Toolbar <span class="shortcut">T</span></h3>
+                <h3>{label('Toggle Toolbar', 'Toggle Toolbar')} <span class="shortcut">T</span></h3>
                 <p>Hide or show the toolbar. Click the bottom center to bring it back.</p>
             </div>
         </li>
@@ -114,7 +115,7 @@
         <li class="shortcut-item">
             <div class="icon-container"><Settings aria-hidden="true" /></div>
             <div class="shortcut-content">
-                <h3>Settings <span class="shortcut">Z</span></h3>
+                <h3>{label('Settings', 'Settings')} <span class="shortcut">Z</span></h3>
                 <p>Switch between Manrope and System UI for this browser.</p>
             </div>
         </li>
@@ -122,7 +123,7 @@
         <li class="shortcut-item">
             <div class="icon-container"><QrCode aria-hidden="true" /></div>
             <div class="shortcut-content">
-                <h3>QR Code <span class="shortcut">Q</span></h3>
+                <h3>{label('QR Code', 'QR Code')} <span class="shortcut">Q</span></h3>
                 <p>Shows or hides the QR code for the page.</p>
             </div>
         </li>
@@ -132,11 +133,12 @@
                 <CircleX aria-hidden="true" />
             </div>
             <div class="shortcut-content">
-                <h3>Escape <span class="shortcut">Esc</span></h3>
+                <h3>{label('Escape', 'Escape')} <span class="shortcut">Esc</span></h3>
                 <p>Leaves the editor, search bar, or QR code modal.</p>
             </div>
         </li>
     </ul>
+    </XCopy>
 </div>
 
 <div id="pageFooter">
@@ -144,7 +146,6 @@
     <p style="margin: 0; font-size: inherit;"></p>
 </div>
 
-<NotebookToolbar copySource={() => main?.innerText ?? ''} />
 
 <style>
     :global(body) {

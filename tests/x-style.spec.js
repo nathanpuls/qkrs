@@ -29,3 +29,30 @@ test('X uses notebook typography and plain lists without changing note bullets',
     await expect(list.getByRole('listitem')).toHaveText(['@hide-breadcrumbs', '@dark', '@grid', '@earthquake', '@trigger-inbox']);
     await expect(page.getByText(/put a command on its own line/i)).toHaveCount(0);
 });
+
+test('owners can edit X copy and display labels without changing generated links', async ({ page, request }) => {
+    expect((await request.put('http://127.0.0.1:9000/qkrsConfig.json?ns=demo-qkrs-default-rtdb',
+        { headers: { Authorization: 'Bearer owner' }, data: { ownerAccess: true, ownerEmail: 'owner@example.test' } })).ok()).toBeTruthy();
+    await page.goto('/x/commands');
+    await expect(page.getByRole('link', { name: '@grid', exact: true })).toHaveAttribute('href', '/@grid');
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await page.evaluate(async () => {
+        const { signInForTest } = await import('/src/lib/test/emulator-browser.js');
+        await signInForTest('owner@example.test');
+    });
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByLabel('Text above').fill('My quick references');
+    await page.getByLabel('@grid', { exact: true }).fill('Nine tiles ↗');
+    await page.getByLabel('Text below').fill('End of my list');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const grid = page.getByRole('link', { name: 'Nine tiles ↗', exact: true });
+    await expect(grid).toHaveAttribute('href', '/@grid');
+    await expect(page.getByText('My quick references')).toBeVisible();
+    await expect(page.getByText('End of my list')).toBeVisible();
+    await page.reload();
+    await expect(grid).toBeVisible();
+    await page.goto('/x/pages');
+    await expect(page.getByRole('link', { name: /_qkrs-ui/ })).toHaveCount(0);
+    await page.goto('/_qkrs-ui/x/commands');
+    await expect(page.getByText('This address is reserved for Quackers.')).toBeVisible();
+});

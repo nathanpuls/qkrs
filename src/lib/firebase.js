@@ -7,6 +7,7 @@ import { firebaseConfig, emulatorConfig } from './firebase-config.js';
 import { legacyContent, legacyLocation, legacyPages, MAX_NOTE_SIZE, normalizePath, pageKey } from './notes.js';
 import { noteReferences } from './render-note.js';
 import { noteChanges } from './note-write.js';
+import { isXCopyStoragePath } from './x-copy.js';
 import { attachmentName, attachmentPath, attachmentId, MAX_ATTACHMENT_BYTES } from './attachment.js';
 
 const local = env.PUBLIC_QKRS_EMULATORS === '1';
@@ -137,7 +138,7 @@ async function saveUnchangedNote(path, content, expected) {
 // A reader who knows the full path can already open the note. Probe
 // that one record without granting access to the owner-only page catalog.
 export async function getExactSearchPage(path) {
-    if (!normalizePath(path)) return null;
+    if (!normalizePath(path) || isXCopyStoragePath(path)) return null;
     const current = legacyContent((await get(pageRef(path))).val());
     const old = legacyLocation(path);
     const content = current ?? (old ? legacyContent((await get(ref(db, old))).val()) : null);
@@ -152,7 +153,7 @@ export async function getOwnerPages() {
         const page = snap.val();
         if (normalizePath(page.path) === page.path && typeof page.content === 'string') pages.set(page.path, page);
     });
-    return [...pages.values()].sort((a, b) => a.path.localeCompare(b.path));
+    return [...pages.values()].filter(page => !isXCopyStoragePath(page.path)).sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export async function getTagPages(tag) {
