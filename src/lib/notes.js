@@ -1,11 +1,11 @@
 export const pageCommands = [
-    { key: 'command:hide-breadcrumbs', label: 'Hide breadcrumbs', insertion: '@hide-breadcrumbs',
+    { key: 'command:hide-breadcrumbs', insertion: '@hide-breadcrumbs',
         terms: ['hide-breadcrumbs'], description: 'Hide the breadcrumbs on this page.' },
-    { key: 'command:dark', label: 'Dark mode', insertion: '@dark',
+    { key: 'command:dark', insertion: '@dark',
         terms: ['dark mode'], description: 'Use a black background and white text on this page.' },
-    { key: 'command:grid', label: 'Page grid', insertion: '@grid',
+    { key: 'command:grid', insertion: '@grid',
         terms: ['grid'], description: 'Display consecutive =page lines as tiles. Reorder the lines in Edit to move the tiles.' },
-    { key: 'command:magic', label: 'App Magic', insertion: '@magic',
+    { key: 'command:magic', insertion: '@magic',
         terms: ['magic', 'text expansion'], description: 'Expand typed words using rules from /@magic.' }
 ];
 
