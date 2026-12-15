@@ -141,19 +141,17 @@
 
 <div id="pageFooter">
     <a href="/"><img src="/x/duck-favicon.svg" alt="qk.rs home" id="duckLogo" /></a>
-    <p style="margin: 0; font-size: 15px;"></p>
+    <p style="margin: 0; font-size: inherit;"></p>
 </div>
 
 <NotebookToolbar copySource={() => main?.innerText ?? ''} />
 
 <style>
     :global(body) {
-        font-family: var(--notebook-font);
         background: #ffffff;
         color: #111111;
         margin: 0;
         padding: 0 0 calc(65px + env(safe-area-inset-bottom));
-        line-height: 1.6;
         min-height: 100vh;
         display: flex;
         flex-direction: column;
@@ -194,12 +192,11 @@
 
     .shortcut-content {
         flex: 1;
-        font-size: 16px;
+        font-size: inherit;
     }
 
     .shortcut-content h3 {
         margin: 0 0 5px;
-        font-size: 18px;
         font-weight: 500;
         color: #111111;
     }

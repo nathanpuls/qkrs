@@ -64,7 +64,7 @@
 
 <div id="pageFooter">
     <a href="/"><img src="/x/duck-favicon.svg" alt="qk.rs home" id="duckLogo" /></a>
-    <p style="margin: 0; font-size: 15px;"></p>
+    <p style="margin: 0; font-size: inherit;"></p>
 </div>
 
 <NotebookToolbar copySource={() => main?.innerText ?? ''} />
@@ -72,12 +72,10 @@
 <style>
     /* Scope styles to this component or use module css. Since it's a page, we can put it in <style> */
     :global(body) {
-        font-family: var(--notebook-font);
         background: #ffffff;
         color: #111111;
         margin: 0;
         padding: 0 0 calc(65px + env(safe-area-inset-bottom));
-        line-height: 1.6;
         min-height: 100vh;
         display: flex;
         flex-direction: column;
@@ -89,7 +87,6 @@
         flex-grow: 1;
     }
     h2 {
-        font-size: 22px;
         color: #111111;
         margin-top: 35px;
         margin-bottom: 15px;
@@ -98,7 +95,7 @@
     }
     p,
     li {
-        font-size: 16px;
+        font-size: inherit;
         color: #4e4e4e;
     }
     .emphasis {
@@ -130,7 +127,7 @@
         padding: 2px 6px;
         border-radius: 4px;
         font-family: inherit;
-        font-size: 15px;
+        font-size: inherit;
         color: #111111;
         display: inline-block;
     }

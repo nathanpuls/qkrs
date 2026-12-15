@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { isolatedDocument, noteReferences, renderNote, renderVariable, standaloneHtml, toggleMarkdownTask } from '../src/lib/render-note.js';
 
-const note = '// private-looking but publicly stored #hidden $hidden\r\nFirst line\r\n  //hide this too\r\nLast line\r\n\r\nhttps://example.org\r\n\r\n```js\r\n// keep in sample code\r\n```\r\n\r\n#shown $shown';
+const note = '// private-looking but publicly stored #hidden =hidden\r\nFirst line\r\n  //hide this too\r\nLast line\r\n\r\nhttps://example.org\r\n\r\n```js\r\n// keep in sample code\r\n```\r\n\r\n#shown =shown';
 const html = renderNote(note, '/');
 assert.match(html, /First line<br>Last line/);
 assert.match(html, /href="https:\/\/example.org"/);
@@ -24,7 +24,7 @@ assert.ok(standaloneHtml(document));
 assert.match(isolatedDocument(document), /\/\/ JS comment/);
 
 
-const multiline = 'Start\r\n/* Hidden #secret $secret\r\n' + '```' + '\r\n*/\r\nEnd #shown $shown';
+const multiline = 'Start\r\n/* Hidden #secret =secret\r\n' + '```' + '\r\n*/\r\nEnd #shown =shown';
 assert.match(renderNote(multiline, '/'), /Start<br>End/);
 assert.doesNotMatch(renderNote(multiline, '/'), /Hidden|secret/);
 assert.deepEqual(noteReferences(multiline), { tags: new Set(['shown']), variables: new Set(['shown']), tooltips: new Set() });

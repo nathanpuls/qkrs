@@ -3,20 +3,20 @@ import assert from 'node:assert/strict';
 import { getCompletion } from '../src/lib/notes.js';
 import { renderNote, noteReferences } from '../src/lib/render-note.js';
 
-test('double dollars make a popover trigger, not an inline expansion', () => {
-    const source = '$$domains\n\n$domains\n\n$25 and $$25.\n\n`$$literal`';
+test('old dollar syntax is literal and not indexed or suggested', () => {
+    const source = '$domains\n\n$$domains\n\n%24domains\n\n$25 and $$25.';
     const markup = renderNote(source, '/');
-    assert.match(markup, /data-note-popover="domains"[^>]*>Domains/);
-    assert.match(markup, /data-variable="domains" data-variable-block/);
+    assert.match(markup, /\$domains/);
+    assert.match(markup, /\$\$domains/);
+    assert.match(markup, /%24domains/);
     assert.match(markup, /\$25 and \$\$25/);
-    assert.doesNotMatch(markup, /data-note-popover="literal"/);
-    assert.deepEqual([...noteReferences(source).variables], ['domains']);
-    assert.equal(getCompletion('See $$dom', 9)?.token, '$$dom');
+    assert.doesNotMatch(markup, /data-(?:variable|note-popover)/);
+    assert.deepEqual([...noteReferences(source).variables], []);
+    assert.equal(getCompletion('See $$dom', 9), null);
 });
 
-
 test('a valid preview width is consumed while invalid suffixes remain text', () => {
-    const markup = renderNote('See $$logo:100, $$logo:9000 and $$logo:20.5.', '/');
+    const markup = renderNote('See +logo:100, +logo:9000 and +logo:20.5.', '/');
     assert.match(markup, /data-note-popover="logo" data-preview-image-width="100"[^>]*>Logo<\/a>,/);
     assert.match(markup, /Logo<\/a>:9000/);
     assert.match(markup, /Logo<\/a>:20\.5/);
@@ -34,14 +34,4 @@ test('plus references are tooltips without changing Markdown bullets, code, or a
     assert.deepEqual([...noteReferences(source).tooltips], ['inbox', 'images/logo']);
     assert.equal(getCompletion('See +', 5)?.token, '+');
     assert.equal(getCompletion('See +in', 7)?.token, '+in');
-});
-
-test('migration replaces actual tooltip references but leaves other double dollars intact', async () => {
-    const { convertTooltipMarkers } = await import('../src/lib/tooltip-migration.js');
-    const source = '$$inbox\n\nSee $$images/logo:120.\n\n`$$inbox`\n\n// $$inbox\n\n```sh\necho $$shell\n```\n\n$$42';
-    const expected = '+inbox\n\nSee +images/logo:120.\n\n`$$inbox`\n\n// $$inbox\n\n```sh\necho $$shell\n```\n\n$$42';
-    assert.equal(convertTooltipMarkers(source, '/'), expected);
-    assert.equal(convertTooltipMarkers(expected, '/'), expected);
-    assert.equal(renderNote(expected, '/'), renderNote(source, '/'));
-    assert.equal(convertTooltipMarkers('<!doctype html><p>$$inbox</p>', '/'), '<!doctype html><p>$$inbox</p>');
 });

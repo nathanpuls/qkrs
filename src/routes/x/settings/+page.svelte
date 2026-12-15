@@ -57,5 +57,5 @@
     legend { font-weight: 650; padding: 0; margin: 0 0 .35rem; }
     label { display: flex; align-items: center; gap: .6rem; min-height: 40px; cursor: pointer; width: fit-content; }
     input { accent-color: var(--black); margin: 0; }
-    p { font-size: .88rem; color: #666; margin: .55rem 0 0; }
+    p { color: #666; margin: .55rem 0 0; }
 </style>

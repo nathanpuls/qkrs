@@ -666,3 +666,12 @@ a:focus {
 .notebook-toast button:first-of-type:not(:last-of-type) { text-decoration: underline; }
 
 html.qk-hide-breadcrumbs :is(.breadcrumbs, .page-heading, .notebook-heading) { display: none; }
+
+/* The app reference pages use the notebook's regular text rhythm. */
+body:has(.breadcrumbs[data-x-page]) :is(#editorWrapper, .notebook-heading ~ .container) {
+  font-family: var(--notebook-font);
+  font-size: var(--font-size);
+  line-height: 1.5;
+}
+body:has(.breadcrumbs[data-x-page]) ul { list-style: none; padding-inline-start: 0; }
+body:has(.breadcrumbs[data-x-page]) ul ul { padding-inline-start: 1em; }

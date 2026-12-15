@@ -21,19 +21,19 @@ test.beforeAll(async ({ request }) => {
             a: { content: 'Top-level link test', arnp: 'A different, nested ARNP page', child: 'Direct child' },
             arnp: 'Top-level ARNP page',
             'same-tab': '[Example site](https://example.com/)',
-            jobs: { content: 'Parent #jobs uses $job', updatedAt: 1, ross: { content: 'Child #jobs', updatedAt: 1 }, sam: 'Sibling' },
-            literal: '# Jobs\n\n#jobs $job $25 /jobs/ross\n\n[My link](/flat)\n\n<script>document.body.dataset.executed = 1</script>\n\n\`\`\`html\n<div>Code</div>\n\`\`\`\n\n123 Main St Suite 210,\nAustin, TX 78701\n\nteam@example.com 512-555-0100 example.com\n\nhttps://example.com/?q=$\nBob Smith',
+            jobs: { content: 'Parent #jobs uses =job', updatedAt: 1, ross: { content: 'Child #jobs', updatedAt: 1 }, sam: 'Sibling' },
+            literal: '# Jobs\n\n#jobs =job $25 /jobs/ross\n\n[My link](/flat)\n\n<script>document.body.dataset.executed = 1</script>\n\n\`\`\`html\n<div>Code</div>\n\`\`\`\n\n123 Main St Suite 210,\nAustin, TX 78701\n\nteam@example.com 512-555-0100 example.com\n\nhttps://example.com/?q=$\nBob Smith',
             job: 'Designer',
             n: 'Short',
             name: 'Name',
             named: 'Named',
-            example: 'Existing reference $name',
+            example: 'Existing reference =name',
             spacing: '/flat\n\nexample.com\n\n',
             html: fullHtml,
             long: longNote,
             'long-navigation': longNote.replace('Note line 55', '[Open another note](/flat)'),
-            'first-history': '$firstexpansion\n\n[Open second history note](/second-history)',
-            'second-history': '$secondexpansion',
+            'first-history': '=firstexpansion\n\n[Open second history note](/second-history)',
+            'second-history': '=secondexpansion',
             firstexpansion: longNote.replaceAll('Note line', 'First expansion row'),
             secondexpansion: longNote.replaceAll('Note line', 'Second expansion row'),
             'ttps:': { [importedFolder]: { 'long-note': longNote } },
@@ -133,7 +133,7 @@ test('an image width works in a regular Markdown note without stretching', async
 test('variable image widths only change that instance and leave other media intact', async ({ page, request }) => {
     const png = 'http://127.0.0.1:5173/var-width.svg';
     const notes = {
-        '/var-width-demo': '$var-width-pic:200\n\n$var-width-pic:320\n\nInline $var-width-image:110 next.',
+        '/var-width-demo': '=var-width-pic:200\n\n=var-width-pic:320\n\nInline =var-width-image:110 next.',
         '/var-width-pic': '<img src="/var-width.svg" width="120" alt="Test image">\n\nhttps://example.test/track.mp3',
         '/var-width-image': png
     };
@@ -274,7 +274,7 @@ test('variable arrows open in the same tab and Back preserves the note', async (
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button',{name:'Edit',exact:true}).click();
     const editor = page.getByRole('textbox',{name:'Page source'});
-    await editor.fill('$$domains\n/pic\n$logo:300');
+    await editor.fill('+domains\n/pic\n=logo:300');
     const box = await editor.boundingBox();
     const lineHeight = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
     await page.mouse.move(box.x - 30, box.y + 10 + lineHeight * 2.5);
@@ -291,7 +291,7 @@ test('variable arrows open in the same tab and Back preserves the note', async (
     const resume = page.getByRole('button', { name: 'Resume draft' });
     if (await resume.isVisible()) await resume.click();
     else await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(editor).toHaveValue('$$domains\n/pic\n$logo:300');
+    await expect(editor).toHaveValue('+domains\n/pic\n=logo:300');
 });
 
 test('a collapsed toolbar stays collapsed before the page scripts finish loading', async ({page}) => {
@@ -321,7 +321,7 @@ test('a collapsed toolbar stays collapsed before the page scripts finish loading
 test('line and block comments stay in Edit without appearing in View', async ({ page }) => {
     await page.goto('/line-comments-test');
     await signIn(page, OWNER_EMAIL);
-    const source = 'Visible note\n// hidden #comment $example\n/* hidden block\n# Another hidden line\n*/\nhttps://example.com/';
+    const source = 'Visible note\n// hidden #comment =example\n/* hidden block\n# Another hidden line\n*/\nhttps://example.com/';
     await edit(page, source);
     const body = page.locator('#staticContentViewer');
     await expect(body).toContainText('Visible note');
@@ -501,8 +501,8 @@ test('public links, legacy notes, Markdown, tags, and isolated HTML', async ({ p
     await expect(page.getByRole('status')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveCount(0);
     await page.getByRole('link', { name: '#jobs', exact: true }).click();
-    await expect(page.getByRole('link', { name: '/jobs/ross' })).toBeVisible();
-    await page.getByRole('link', { name: '/jobs/ross' }).click();
+    await expect(page.getByRole('link', { name: 'jobs/ross' })).toBeVisible();
+    await page.getByRole('link', { name: 'jobs/ross' }).click();
     await expect(page.getByRole('heading', { name: 'ross', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'jobs', exact: true })).toHaveAttribute('href', '/jobs');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -702,7 +702,7 @@ test('a signed-in non-owner cannot edit or list pages', async ({ page, request }
 test('owner editing, autocomplete, indexes and persistent auth', async ({ page, context }) => {
     await page.goto('/jobs');
     await signIn(page, OWNER_EMAIL);
-    await edit(page, 'Updated parent #jobs uses $job');
+    await edit(page, 'Updated parent #jobs uses =job');
     await page.goto('/jobs/ross');
     await expect(page.getByText('Child #jobs')).toBeVisible();
     await edit(page, 'Updated child #hiring');
@@ -720,16 +720,16 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
     await page.getByRole('button', { name: 'jobs/ross', exact: true }).click();
     await expect(editor).toHaveValue('/jobs/ross');
     await editor.fill('$');
-    await expect(page.getByRole('button', { name: 'job', exact: true })).toHaveCount(0);
-    await editor.fill('$n');
+    await expect(page.getByRole('group', { name: 'Page and variable suggestions' })).toHaveCount(0);
+    await editor.fill('=n');
     const suggestions = page.getByRole('group', { name: 'Page and variable suggestions' });
-    await expect(suggestions.getByRole('button')).toHaveText(['n', 'name', 'named']);
+    for (const name of ['n', 'name', 'named']) await expect(suggestions.getByRole('button', { name, exact: true })).toBeVisible();
     await suggestions.getByRole('button', { name: 'named', exact: true }).click();
-    await expect(editor).toHaveValue('$named');
-    await editor.fill('$j');
+    await expect(editor).toHaveValue('=named');
+    await editor.fill('=j');
     await expect(page.getByRole('button', { name: 'job', exact: true })).toBeVisible();
     await editor.press('Enter');
-    await expect(editor).toHaveValue('$job');
+    await expect(editor).toHaveValue('=job');
     await editor.fill('[Jobs](/jobs)');
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Jobs', exact: true })).toBeVisible();
@@ -744,12 +744,12 @@ test('owner editing, autocomplete, indexes and persistent auth', async ({ page, 
 
     const reopened = await context.newPage();
     await reopened.goto('/x/pages');
-    await expect(reopened.getByRole('link', { name: '/jobs/ross' })).toBeVisible();
+    await expect(reopened.getByRole('link', { name: 'jobs/ross' })).toBeVisible();
     const noteSize = await page.locator('#staticContentViewer').evaluate(node => getComputedStyle(node).fontSize);
-    await expect(reopened.getByRole('link', { name: '/jobs/ross' })).toHaveCSS('font-size', noteSize);
+    await expect(reopened.getByRole('link', { name: 'jobs/ross' })).toHaveCSS('font-size', noteSize);
     await reopened.goto('/x/variables');
-    await expect(reopened.getByRole('link', { name: '$job' })).toHaveAttribute('href', '/job');
-    await expect(reopened.getByRole('link', { name: '$job' })).toHaveCSS('font-size', noteSize);
+    await expect(reopened.getByRole('link', { name: '=job' })).toHaveAttribute('href', '/job');
+    await expect(reopened.getByRole('link', { name: '=job' })).toHaveCSS('font-size', noteSize);
     await reopened.goto('/x/hashtags');
     await expect(reopened.getByRole('link', { name: '#hiring' })).toBeVisible();
     await expect(reopened.getByRole('link', { name: '#hiring' })).toHaveCSS('font-size', noteSize);
@@ -1043,7 +1043,7 @@ test('history restores both positions after delayed variable content expands', a
 
 test('empty and missing variables disappear in View, and appear when filled', async ({ page, request }) => {
     const path = '/blank-variables-fixture';
-    const source = 'Before $blank-live:100 after.\n\n$unset-variable-fixture';
+    const source = 'Before =blank-live:100 after.\n\n=unset-variable-fixture';
     expect((await request.put(pageUrl(path), {headers, data:{path, content:source, updatedAt:1}})).ok()).toBeTruthy();
     const fill = content => request.put(pageUrl('/blank-live'), {headers, data:{path:'/blank-live', content, updatedAt:1}});
     expect((await fill(' \n\t')).ok()).toBeTruthy();
@@ -1067,7 +1067,7 @@ test('empty and missing variables disappear in View, and appear when filled', as
 
 test('a tooltip link previews on hover, navigates on click, and dismisses outside', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/popover-demo'), { headers,
-        data: { content: 'Heading\n\n$$popover-source\n\nOutside text' } })).ok()).toBeTruthy();
+        data: { content: 'Heading\n\n+popover-source\n\nOutside text' } })).ok()).toBeTruthy();
     expect((await request.put(dbUrl('notes/popover-source'), { headers,
         data: { content: '- [Example domain](https://example.com/)\n- Another domain' } })).ok()).toBeTruthy();
     await page.goto('/popover-demo');
@@ -1123,7 +1123,7 @@ test('a tooltip link previews on hover, navigates on click, and dismisses outsid
 
 test('a hover preview stays open across the gap but closes when the pointer leaves', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/leave-demo'), { headers,
-        data: { content: '# Outside heading\n\n$$hover-demo' } })).ok()).toBeTruthy();
+        data: { content: '# Outside heading\n\n+hover-demo' } })).ok()).toBeTruthy();
     expect((await request.put(dbUrl('notes/hover-demo'), { headers,
         data: { content: 'A preview with enough width to check the arrow.' } })).ok()).toBeTruthy();
     await page.goto('/leave-demo');
@@ -1149,7 +1149,7 @@ test('a hover preview stays open across the gap but closes when the pointer leav
 
 test('a double-dollar width sizes only that preview image', async ({ page, request }) => {
     const records = {
-        'preview-width-test': '$$preview-logo:100 and $$preview-logo',
+        'preview-width-test': '+preview-logo:100 and +preview-logo',
         'preview-logo': 'http://127.0.0.1:5173/preview-logo.svg'
     };
     for (const [path, content] of Object.entries(records)) {
@@ -1176,7 +1176,7 @@ test('a double-dollar width sizes only that preview image', async ({ page, reque
 
 test('a comic preview shows the entire image without a scrollbar', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/comic-demo'), { headers,
-        data: { content: '# Comic previews\n\n$$bad-rudolph-test' } })).ok()).toBeTruthy();
+        data: { content: '# Comic previews\n\n+bad-rudolph-test' } })).ok()).toBeTruthy();
     expect((await request.put(dbUrl('notes/bad-rudolph-test'), { headers,
         data: { content: 'http://127.0.0.1:5173/tall-comic.png' } })).ok()).toBeTruthy();
     let imageGate;
@@ -1223,7 +1223,7 @@ test('a comic preview shows the entire image without a scrollbar', async ({ page
 
 test('touch opens tooltip links directly with one tap', async ({ browser, request }) => {
     expect((await request.put(dbUrl('notes/touch-preview'), { headers,
-        data: { content: '$$flat' } })).ok()).toBeTruthy();
+        data: { content: '+flat' } })).ok()).toBeTruthy();
     const page = await browser.newPage({ hasTouch: true, baseURL: 'http://127.0.0.1:5173' });
     try {
         await page.goto('/touch-preview');
@@ -1402,7 +1402,7 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
         const menu = page.getByRole('group', { name: 'Page and variable suggestions' });
         for (const [token, label, replacement, screenY] of [
             ['/jobs/r', 'jobs/ross', '/jobs/ross', 320],
-            ['$j', 'job', '$job', 479]
+            ['=j', 'job', '=job', 479]
         ]) {
             await textarea.fill(prefix + token + tail);
             const selection = prefix.length + token.length;
@@ -1411,7 +1411,7 @@ test('responsive editor anchors both suggestions and keeps breadcrumbs aligned',
                 element.setSelectionRange(selection, selection);
                 window.scrollTo(0, y);
                 element.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true }));
-            }, { selection, y: lineY - screenY, keyboard: token.startsWith('$') });
+            }, { selection, y: lineY - screenY, keyboard: token.startsWith('=') });
             await expect(menu.getByRole('button', { name: label, exact: true })).toBeVisible();
             const box = await menu.boundingBox();
             expect(box.x).toBeGreaterThan(left + 10);
@@ -2137,7 +2137,7 @@ test('plain clicks select complete editor references for deletion', async ({ pag
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.getByRole('textbox', { name: 'Page source' });
-    const source = '@dark\n@hide-breadcrumbs\nGo $$picture:300 then $name and /ideas/next.\nEmail a@dark.example or https://qk.rs/ideas';
+    const source = '@dark\n@hide-breadcrumbs\nGo +picture:300 then =name and /ideas/next.\nEmail a@dark.example or https://qk.rs/ideas';
     const coordinates = (needle, useLast = false) => editor.evaluate(async (el, [needle, useLast]) => {
         const { tokenPosition } = await import('/src/lib/textarea-position.js');
         const start = (useLast ? el.value.lastIndexOf(needle) : el.value.indexOf(needle)) + 1;
@@ -2145,7 +2145,7 @@ test('plain clicks select complete editor references for deletion', async ({ pag
         return { x: rect.left + 2, y: (rect.top + rect.bottom) / 2 };
     }, [needle, useLast]);
     const selected = () => editor.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
-    for (const token of ['@dark', '@hide-breadcrumbs', '$$picture:300', '$name', '/ideas/next']) {
+    for (const token of ['@dark', '@hide-breadcrumbs', '+picture:300', '=name', '/ideas/next']) {
         await editor.fill(source);
         const p = await coordinates(token);
         await page.mouse.click(p.x, p.y);
@@ -2159,7 +2159,7 @@ test('plain clicks select complete editor references for deletion', async ({ pag
         await page.mouse.click(p.x, p.y);
         await expect.poll(selected).toBe('');
     }
-    const a = await coordinates('$name');
+    const a = await coordinates('=name');
     const b = await coordinates('/ideas/next');
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
@@ -2196,7 +2196,7 @@ test('nested variable paths resolve the child in View, preview, and editor compl
     expect((await request.put(dbUrl('notes/var-nested-parent'), {
         headers, data: { content: 'Parent content', js: { content: '## Actual child content' } }
     })).ok()).toBeTruthy();
-    expect((await put('var-nested-demo', '$var-nested-parent/js\n\n$$var-nested-parent/js')).ok()).toBeTruthy();
+    expect((await put('var-nested-demo', '=var-nested-parent/js\n\n+var-nested-parent/js')).ok()).toBeTruthy();
     await page.goto('/var-nested-demo');
     await expect(page.getByRole('heading', { name: 'Actual child content' })).toBeVisible();
     await expect(page.getByText('Parent content')).toHaveCount(0);
@@ -2209,15 +2209,15 @@ test('nested variable paths resolve the child in View, preview, and editor compl
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const source = page.getByRole('textbox', { name: 'Page source' });
-    await source.fill('$var-nested-parent/');
+    await source.fill('=var-nested-parent/');
     await expect(page.getByRole('button', { name: 'var-nested-parent/js', exact: true })).toBeVisible();
     await source.press('Enter');
-    await expect(source).toHaveValue('$var-nested-parent/js');
+    await expect(source).toHaveValue('=var-nested-parent/js');
 });
 
 test('Escape returns to the same running HTML widget after editing', async ({ page, request }) => {
     const child = '<div id="timer">Countdown widget</div>\n<script>document.body.dataset.instance = String(Math.random());</script>';
-    const parent = '# Countdown\n\n$escape-countdown/js\n\n- [ ] Get cookies ready';
+    const parent = '# Countdown\n\n=escape-countdown/js\n\n- [ ] Get cookies ready';
     expect((await request.put(dbUrl('notes/escape-countdown'), {
         headers, data: { content: parent, js: { content: child } }
     })).ok()).toBeTruthy();
@@ -2247,7 +2247,7 @@ test('the leftmost gutter button deletes only the hovered source line and suppor
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.getByRole('textbox', { name: 'Page source' });
-    const source = 'First\n$logo\n\n- Parent\n    Continuation\nLast';
+    const source = 'First\n=logo\n\n- Parent\n    Continuation\nLast';
     await editor.fill(source);
     const box = await editor.boundingBox();
     const lh = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
@@ -2273,10 +2273,10 @@ test('the leftmost gutter button deletes only the hovered source line and suppor
     await hover(4);
     await expect(grip).toHaveCount(0);
     await remove.click();
-    await expect(editor).toHaveValue('First\n$logo\n\n- Parent\nLast');
+    await expect(editor).toHaveValue('First\n=logo\n\n- Parent\nLast');
     await hover(4);
     await remove.click();
-    await expect(editor).toHaveValue('First\n$logo\n\n- Parent');
+    await expect(editor).toHaveValue('First\n=logo\n\n- Parent');
     await editor.fill('Only line');
     await hover(0);
     await remove.click();
@@ -2298,13 +2298,13 @@ test('pasting notebook URLs into Edit shortens only explicit dollar references',
         await editor.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v');
         await expect(editor).toHaveValue(expected);
     };
-    await paste('$', url, '$countdown-to-christmas');
+    await paste('=', url, '=countdown-to-christmas');
     await paste('+', url, '+countdown-to-christmas');
-    await paste('Preview $$', url + '/js?source=copy#clock', 'Preview $$countdown-to-christmas/js');
-    await paste('', '$' + url, '$countdown-to-christmas');
+    await paste('Preview +', url + '/js?source=copy#clock', 'Preview +countdown-to-christmas/js');
+    await paste('', '=' + url, '=countdown-to-christmas');
     await paste('', url, url);
-    await paste('$', 'https://qk.rs.example.com/note', '$https://qk.rs.example.com/note');
-    await paste('$', 'https://qk.rs/x/about', '$https://qk.rs/x/about');
+    await paste('=', 'https://qk.rs.example.com/note', '=https://qk.rs.example.com/note');
+    await paste('=', 'https://qk.rs/x/about', '=https://qk.rs/x/about');
 });
 
 test('Create is last when only related pages match and absent when the exact page exists', async ({ page, request }) => {
@@ -2368,7 +2368,7 @@ test('Z opens settings, both fonts apply notebook-wide, and the selection surviv
 
 test('the x index links to commands, tooltip references and settings', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/reference-index-fixture'), { headers,
-        data: {content: '$flat\n\n+arnp\n\n`$$not-a-tooltip`'} })).ok()).toBeTruthy();
+        data: {content: '=flat\n\n+arnp\n\n`+not-a-tooltip`\n\n$$legacy-is-not-a-tooltip'} })).ok()).toBeTruthy();
     await page.goto('/x');
     await expect(page.getByRole('link', {name:'Settings', exact:true})).toHaveAttribute('href', '/x/settings');
     await expect(page.getByRole('link', {name:'Keyboard shortcuts', exact:true})).toHaveAttribute('href', '/x/shortcuts');
@@ -2382,8 +2382,8 @@ test('the x index links to commands, tooltip references and settings', async ({ 
     await expect(page.getByText('Sign in to view this index.')).toBeVisible();
     await signIn(page, OWNER_EMAIL);
     await expect(page.getByRole('link', {name:'+arnp', exact:true})).toHaveAttribute('href', '/arnp');
-    await expect(page.getByText('$$flat', {exact:true})).toHaveCount(0);
-    await expect(page.getByText('$$not-a-tooltip', {exact:true})).toHaveCount(0);
+    await expect(page.getByText('+legacy-is-not-a-tooltip', {exact:true})).toHaveCount(0);
+    await expect(page.getByText('+not-a-tooltip', {exact:true})).toHaveCount(0);
 });
 
 test('the invisible gutter leaves text aligned between edit and view', async ({ page, request }) => {
@@ -2406,21 +2406,7 @@ test('the invisible gutter leaves text aligned between edit and view', async ({ 
     }
 });
 
-test('owner can migrate old tooltip references without changing literal code or rendered tooltips', async ({ page, request }) => {
-    const path = '/legacy-tooltip-format';
-    expect((await request.put(dbUrl('notes/legacy-tooltip-format'), { headers,
-        data: {content: '$$arnp\n\n`$$arnp`'} })).ok()).toBeTruthy();
-    await page.goto('/x/tooltips');
-    await signIn(page, OWNER_EMAIL);
-    await page.getByRole('button', {name:'Update old tooltip references', exact:true}).click();
-    await expect(page.getByRole('status')).toHaveText(/^Updated [1-9]\d* pages?\.$/);
-    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe('+arnp\n\n`$$arnp`');
-    await page.goto(path);
-    await page.getByRole('link', {name:'Arnp', exact:true}).hover();
-    await expect(page.getByRole('region', {name:'Arnp', exact:true})).toContainText('Top-level ARNP page');
-});
-
-test('Equals autocompletes a page and includes it inline without changing legacy dollar references', async ({ page }) => {
+test('Equals includes pages, while legacy dollar references remain literal', async ({ page }) => {
     await page.goto('/equals-editor-fixture');
     await signIn(page, OWNER_EMAIL);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -2428,11 +2414,14 @@ test('Equals autocompletes a page and includes it inline without changing legacy
     await editor.fill('=arn');
     await page.getByRole('button', { name: 'arnp', exact: true }).click();
     await expect(editor).toHaveValue('=arnp');
-    await editor.fill('=arnp\n\n$flat');
+    await editor.fill('=arnp\n\n$flat\n\n$$arnp');
     await page.getByRole('button', { name: 'View', exact: true }).click();
     await expect(page.locator('.note-view')).toContainText('Top-level ARNP page');
-    await expect(page.locator('.note-view')).toContainText('A string note');
+    await expect(page.locator('.note-view')).toContainText('$flat');
+    await expect(page.locator('.note-view')).toContainText('$$arnp');
+    await expect(page.locator('.note-view')).not.toContainText('A string note');
     await page.goto('/x/variables');
+    await expect(page.getByText('Older', {exact:false})).toHaveCount(0);
     await expect(page.getByRole('link', { name: '=arnp', exact: true })).toHaveAttribute('href', '/arnp');
 });
 

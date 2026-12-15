@@ -6,11 +6,11 @@ const cell = '<!DOCTYPE html><html><head><style>body{background:#0b1d16}</style>
 test.beforeEach(async ({ page, request }) => {
     for (const [slug, content] of Object.entries({
         'variable-html-inbox': '=variable-html-bridge',
-        'variable-html-bridge': '$variable-html-sheet',
+        'variable-html-bridge': '=variable-html-sheet',
         'variable-html-sheet': '@trigger-inbox',
-        'variable-html-mixed': 'A normal note\n\n$variable-html-bridge',
-        'variable-html-popup': '$$variable-html-sheet',
-        'variable-html-cycle': '$variable-html-cycle',
+        'variable-html-mixed': 'A normal note\n\n=variable-html-bridge',
+        'variable-html-popup': '+variable-html-sheet',
+        'variable-html-cycle': '=variable-html-cycle',
     })) {
         expect((await request.put(db(slug), { headers, data: { content } })).ok()).toBeTruthy();
     }
@@ -81,7 +81,7 @@ test('a mixed note reveals a refreshed widget only after its font and first size
         'body{margin:0;font:18px Widget,sans-serif}</style>\n' +
         '<div id="clock">Countdown ready</div><script>document.body.dataset.started="yes"</script>';
     for (const [slug, content] of [
-        ['refresh-widget', '# Countdown\n\n$refresh-widget/clock\n\nChristmas plans'],
+        ['refresh-widget', '# Countdown\n\n=refresh-widget/clock\n\nChristmas plans'],
         ['refresh-widget/clock', snippet]
     ]) expect((await request.put(db(slug), { headers, data: { content } })).ok()).toBeTruthy();
 

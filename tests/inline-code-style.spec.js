@@ -6,7 +6,7 @@ const source = 'Regular `inline text`\n\n```js\nconst x = 2;\n```';
 
 test('inline code uses the note font and a muted background; fenced source copies without its markers', async ({ page, request, context }) => {
     for (const [name, content] of [
-        ['inline-style-fixture', source + '\n\n$$inline-style-preview'],
+        ['inline-style-fixture', source + '\n\n+inline-style-preview'],
         ['inline-style-preview', source],
         ['inline-style-dark', '@dark\n\n' + source]
     ]) expect((await request.put(db(name), { headers, data: { content } })).ok()).toBeTruthy();

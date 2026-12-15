@@ -8,7 +8,7 @@
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
     import { MAX_NOTE_SIZE, editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageCommands, pageHref, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
-    import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
+    import { isolatedDocument, standaloneMedia, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
     import { gridTaskSource, setupVariables } from '$lib/variables.js';
@@ -166,7 +166,7 @@
     $: leadingLines = rendered.trim() ? (appearance.source.match(/^(?:[ \t]*\r?\n)*/)[0].match(/\n/g)?.length ?? 0) : 0;
     $: if (!owner) editing = false;
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
-    $: choices = findChoices(catalog, completion, path, content);
+    $: choices = findChoices(catalog, completion, path);
     $: if (menu && completion && choices.length) placeMenu(completion);
 
     onMount(() => {
@@ -380,39 +380,27 @@
         resizeEditor();
     }
 
-    function findChoices(pages, match, parent, source) {
+    function findChoices(paths, match, parent) {
         if (!match) return [];
         if (match.openReference) {
             const target = match.openReference;
             return [{ key: target, label: target.slice(1), openPath: target }];
         }
         const query = match.token.toLowerCase();
-        const atEnd = !/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]/u.test(source[match.end] ?? '');
         if (query.startsWith('@')) {
             const word = query.slice(1);
             return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)))
                 .map(choice => ({ ...choice, label: choice.insertion }));
         }
-        if (/^[$+]/.test(query)) {
-            const marker = query.startsWith('$$') ? '$$' : query[0];
-            const lookup = '$' + query.slice(marker.length);
-            const matches = pages.filter(value => value.startsWith(lookup));
-            return matches.map(value => {
-                    const target = '/' + value.slice(1);
-                    return { key: value, label: value.slice(1), insertion: marker + value.slice(1),
-                        openPath: matches.length === 1 && atEnd && value === lookup && pages.includes(target) ? target : undefined };
-                });
-        }
-
         const marker = query[0];
         const name = query.slice(1);
-        const paths = pages.filter(value => value.startsWith('/'));
+        const rank = label => label === name ? 0 : label.startsWith(name) ? 1
+            : label.split('/').at(-1).startsWith(name) ? 2 : 3;
         const existing = paths.filter(target => target.slice(1).includes(name) &&
-            (marker !== '=' || variableNotePath(target.slice(1))) &&
+            (!/[=+]/.test(marker) || variableNotePath(target.slice(1))) &&
             (marker !== '.' || target !== parent))
             .map(pagePath => ({ key: pagePath, label: pagePath.slice(1), pagePath }))
-            .sort((a, b) => Number(b.label === name) - Number(a.label === name) ||
-                Number(b.label.startsWith(name)) - Number(a.label.startsWith(name)) ||
+            .sort((a, b) => rank(a.label) - rank(b.label) ||
                 Number(a.label.includes('/')) - Number(b.label.includes('/')));
         const newLinks = newPageLinkChoices(query, parent, paths);
         return query === '/' ? [...newLinks, ...existing] : [...existing, ...newLinks];
@@ -440,13 +428,7 @@
             editor?.setSelectionRange(lastSelection.start, lastSelection.end, lastSelection.direction);
         }
         getOwnerPages().then(pages => {
-            const variables = new Set(pages.flatMap(page =>
-                [...noteReferences(page.content).variables].map(name => '$' + name)));
-            // A valid top-level page can be expanded before any note references it.
-            for (const { path } of pages) {
-                if (variableNotePath(path.slice(1))) variables.add('$' + path.slice(1));
-            }
-            catalog = [...pages.map(page => page.path).filter(path => path !== '/'), ...[...variables].sort()];
+            catalog = pages.map(page => page.path).filter(path => path !== '/');
         }).catch(() => {});
     }
 
@@ -686,7 +668,7 @@
         }
         let insertion = choice.insertion;
         if (choice.pagePath) {
-            if (token.startsWith('=')) insertion = '=' + choice.label;
+            if (/^[+=]/.test(token)) insertion = token[0] + choice.label;
             else {
                 const destination = pageHref(choice.pagePath).replaceAll('(', '%28').replaceAll(')', '%29');
                 const linkText = choice.label.replace(/[\\\[\]*_`]/g, '\\$&');
