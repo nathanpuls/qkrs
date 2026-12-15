@@ -1497,6 +1497,24 @@ test('the homepage social title remains qk.rs', async ({ page }) => {
     await expect(page).toHaveTitle('qk.rs');
 });
 
+test('inline backticks copy exactly their content and show a bottom-right toast', async ({page,context,request}) => {
+    const path='/inline-code-copy';
+    expect((await request.put(pageUrl(path),{headers,data:{path,content:'Copy `hello <world>` here.',updatedAt:1}})).ok()).toBeTruthy();
+    await context.grantPermissions(['clipboard-read','clipboard-write']);
+    await page.goto(path);
+    const code=page.getByRole('button',{name:'hello <world>',exact:true});
+    await expect(page.getByRole('button',{name:'Copy code',exact:true})).toHaveCount(0);
+    await code.click();
+    const toast=page.getByRole('status').filter({hasText:/^Copied$/});
+    await expect(toast).toBeVisible();
+    await expect(toast).toHaveCSS('bottom','12px');
+    expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('hello <world>');
+    await expect(page.getByRole('textbox',{name:'Page source'})).toHaveCount(0);
+    await page.evaluate(()=>navigator.clipboard.writeText('different'));
+    await code.press('Enter');
+    await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('hello <world>');
+});
+
 test('toolbar notices share the bottom-right position and expire', async ({page}) => {
     await page.goto('/flat');
     await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {

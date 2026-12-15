@@ -38,8 +38,8 @@ export const gridTaskSource = input => gridTaskSources.get(input);
 const gridTaskSources = new WeakMap();
 let nextGridTask = 0;
 
-export function setupVariables(container, onDirectInbox, onAlias, canToggleGridTasks = false) {
-    const subscriptions = new Set([bindCodeCopies(container), bindLiveInboxes(container, onDirectInbox, { renderFull: !onDirectInbox })]);
+export function setupVariables(container, onDirectInbox, onAlias, canToggleGridTasks = false, onNotice) {
+    const subscriptions = new Set([bindCodeCopies(container, onNotice), bindLiveInboxes(container, onDirectInbox, { renderFull: !onDirectInbox })]);
     const previewTriggers = new WeakMap();
     const openPreviews = new Map();
     const keyPreview = event => {

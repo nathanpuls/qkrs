@@ -91,6 +91,7 @@
 }
 
 /* Code uses the same typeface as the note. */
+.note-view .note-inline-code { cursor: pointer; }
 .note-view code:not(pre code) {
   font: inherit;
   background: var(--inline-code-bg);

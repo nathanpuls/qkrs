@@ -9,7 +9,23 @@ export function codeBlockMarkup(pre) {
         copyIcon + '</button><span class="note-code-status" role="status"></span></div>\n';
 }
 
-export function bindCodeCopies(root) {
+export function bindCodeCopies(root, onNotice) {
+    let inlineAttempt = 0;
+    const onInline = async event => {
+        const code = event.target.closest?.('.note-inline-code');
+        if (!code || !root.contains(code) || event.defaultPrevented ||
+            event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+            (event.type === 'click' && (event.button !== 0 || document.getSelection()?.toString())) ||
+            (event.type === 'keydown' && (!['Enter', ' '].includes(event.key) || event.repeat))) return;
+        event.preventDefault();
+        const attempt = ++inlineAttempt;
+        let message;
+        try {
+            await navigator.clipboard.writeText(code.textContent);
+            message = 'Copied';
+        } catch { message = 'Could not copy'; }
+        if (attempt === inlineAttempt && root.contains(code)) onNotice?.(message);
+    };
     const feedback = new Map();
     const onClick = async event => {
         const button = event.target.closest?.('.note-copy-code');
@@ -50,9 +66,14 @@ export function bindCodeCopies(root) {
         if (!event.repeat) button.click();
     };
     root.addEventListener('click', onClick);
+    root.addEventListener('click', onInline);
+    root.addEventListener('keydown', onInline);
     window.addEventListener('keydown', onKey, true);
     return () => {
         root.removeEventListener('click', onClick);
+        root.removeEventListener('click', onInline);
+        root.removeEventListener('keydown', onInline);
+        inlineAttempt += 1;
         window.removeEventListener('keydown', onKey, true);
         for (const attempt of feedback.values()) clearTimeout(attempt.timer);
         feedback.clear();
