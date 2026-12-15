@@ -44,7 +44,7 @@
             <div class="shortcut-content">
                 <h3>Search Pages <span class="shortcut">S</span></h3>
                 <p>
-                    Owners can filter pages as they type. Press Enter to open a page by name.
+                    Press Enter to open the typed page. Press 1–9 to open a numbered result, or hold Shift to type a digit.
                 </p>
             </div>
         </li>

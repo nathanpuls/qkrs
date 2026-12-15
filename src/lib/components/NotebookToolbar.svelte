@@ -230,7 +230,22 @@
     }
 
     async function searchKey(event) {
-        if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !matches.length) return;
+        if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+        const literalDigit = event.shiftKey && /^Digit[0-9]$/.test(event.code) ? event.code.at(-1) : null;
+        if (literalDigit) {
+            event.preventDefault();
+            const field = event.currentTarget;
+            field.setRangeText(literalDigit, field.selectionStart, field.selectionEnd, 'end');
+            searchQuery = field.value;
+            resetSearchBrowsing();
+            return;
+        }
+        if (event.shiftKey || !matches.length) return;
+        if (/^[1-9]$/.test(event.key) && matches[Number(event.key) - 1]) {
+            event.preventDefault();
+            if (!event.repeat) openSearchTarget(matches[Number(event.key) - 1].path);
+            return;
+        }
         if (event.key === 'ArrowRight') {
             const field = event.currentTarget;
             if (!event.repeat && field.selectionStart === field.value.length && field.selectionEnd === field.value.length) {
@@ -369,6 +384,7 @@
             <nav aria-label="Search results" class="matches" class:mouse-moved={searchHover} bind:this={searchResults}>
                 {#each matches as result, index (result.path)}
                     <a href={pageHref(result.path)} class:keyboard-active={index === activeResult}
+                        aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
                         data-sveltekit-reload={needsDocumentNavigation(pageHref(result.path)) ? '' : undefined}
                         on:click={closeSearch}>
                         <span class="search-result-number" aria-hidden="true">{index + 1}</span>

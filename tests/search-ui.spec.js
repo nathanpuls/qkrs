@@ -13,7 +13,7 @@ test('search shows a padded empty state and Enter opens the typed path', async (
 
     await input.fill('short');
     const first = results.getByRole('link').first();
-    await expect(first).toHaveText('x/shortcuts');
+    await expect(first.locator('.search-result-title')).toHaveText('x/shortcuts');
     await expect(first).toHaveAttribute('href', '/x/shortcuts');
     await expect(first).toHaveCSS('text-decoration-line', 'none');
     await expect(results).toHaveCSS('border-top-left-radius', '0px');
@@ -176,7 +176,7 @@ test('phone search finds an exact public page without listing the owner catalog'
     await context.close();
 });
 
-test('search shows clickable result numbers without stealing typed digits', async ({ page }) => {
+test('search numbers open results by click or key, and Shift types digits in place', async ({ page }) => {
     await page.goto('/x/about');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     const input = page.getByPlaceholder('Search', { exact: true });
@@ -188,4 +188,22 @@ test('search shows clickable result numbers without stealing typed digits', asyn
     await expect(number).toHaveText('1');
     await number.click();
     await expect(page).toHaveURL('/x/shortcuts');
+
+    await page.goto('/x/about');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await input.fill('short');
+    await expect(result).toBeVisible();
+    await input.press('1');
+    await expect(page).toHaveURL('/x/shortcuts');
+
+    await page.goto('/x/about');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await input.fill('short');
+    await expect(result).toBeVisible();
+    await input.press('Shift+Digit1');
+    await expect(input).toHaveValue('short1');
+    await expect(page).toHaveURL('/x/about');
+    await input.fill('');
+    for (const n of '2026') await input.press('Shift+Digit' + n);
+    await expect(input).toHaveValue('2026');
 });
