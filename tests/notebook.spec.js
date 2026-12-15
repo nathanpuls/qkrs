@@ -1416,6 +1416,7 @@ test('synced full HTML fills the page, blocks cell scripts, and preserves its ed
     await expect(page.locator('.page-heading')).toHaveCount(0);
     await expect(page.locator('#htmlTools')).toBeHidden();
     await expect.poll(async () => (await iframe.boundingBox()).height).toBe(page.viewportSize().height);
+    await expect.poll(async () => (await iframe.boundingBox()).width).toBe(page.viewportSize().width);
     await expect(iframe).toHaveAttribute('srcdoc', /nonce=/);
     await frame.getByRole('heading', { name: 'Sheet document' }).click();
     await page.keyboard.press('e');
