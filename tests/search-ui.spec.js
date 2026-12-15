@@ -116,3 +116,14 @@ test('long result lists use a thin gray scrollbar and still scroll', async ({ pa
     await expect.poll(() => results.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
     await expect(input).toBeFocused();
 });
+
+test('search opens a quarter down on desktop and stays near the top on a narrow screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/x/about');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const form = page.locator('#topSearchContainer');
+    await expect(form).toHaveCSS('top', '200px');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(form).toHaveCSS('top', '10px');
+    await expect(page.getByRole('textbox', { name: 'Page name' })).toBeFocused();
+});
