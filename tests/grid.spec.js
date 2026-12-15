@@ -43,3 +43,36 @@ test('grid keeps page references in source order and renders live HTML tiles', a
     await cards.first().getByRole('link').click();
     await expect(page).toHaveURL(path => path.pathname === paths[0]);
 });
+
+test('grid fits compact HTML and tall images and keeps nested labels and dark styling', async ({ page, request }) => {
+    const host = '/grid-fit-fixture';
+    const items = {
+        [host]: '@grid\n=grid-fit-fixture/weather\n=grid-fit-fixture/links\n=grid-fit-fixture/comic',
+        [host + '/weather']: '<!doctype html><style>body{margin:0;min-height:100vh;display:grid;place-items:center}main{height:290px}</style><main>Weather details</main>',
+        [host + '/links']: '@dark\n\nDark links',
+        [host + '/comic']: 'http://127.0.0.1:5173/grid-tall-comic.png'
+    };
+    for (const [path, content] of Object.entries(items)) {
+        expect((await request.put(db(path), { headers, data: { path, content, updatedAt: Date.now() } })).ok()).toBeTruthy();
+    }
+    await page.route('**/grid-tall-comic.png', r => r.fulfill({
+        contentType:'image/svg+xml', body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="850"><rect width="300" height="850" fill="pink"/></svg>'
+    }));
+    for (const viewport of [{width:1280,height:800},{width:680,height:800},{width:390,height:680}]) {
+        await page.setViewportSize(viewport);
+        await page.goto(host);
+        const grid = page.getByRole('region', {name:'Page grid',exact:true});
+        const tiles = grid.getByRole('article');
+        const weather = tiles.nth(0).locator('iframe');
+        await expect(weather.contentFrame().getByText('Weather details')).toBeVisible();
+        await expect.poll(() => weather.contentFrame().locator('html').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
+        await expect(tiles.nth(1).getByRole('link', {name:'grid fit fixture/links'})).toBeVisible();
+        await expect(tiles.nth(1)).toHaveCSS('background-color','rgb(0, 0, 0)');
+        const image = tiles.nth(2).getByRole('img');
+        await expect(image).toBeVisible();
+        expect(await image.evaluate(el => el.getBoundingClientRect().height <= el.parentElement.clientHeight + 1)).toBeTruthy();
+        for (const content of await grid.locator('.page-grid-content').all()) {
+            expect(await content.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
+        }
+    }
+});
