@@ -14,8 +14,10 @@ test('the owner image list shows one link per image without thumbnails', async (
     const image = 'https://qk.rs/x/images/' + id + '.png';
     await put('qkrsPages/' + encodeURIComponent(pageKey(path)), { path, content: image, updatedAt: 1 });
     expect((await request.get(db + 'qkrsImages' + ns + '&shallow=true')).status()).toBe(401);
-    await page.goto('/x/images');
-    await expect(page.getByText('Sign in to view this index.')).toBeVisible();
+    const indexPath = '/x/images';
+    await put('qkrsPages/' + encodeURIComponent(pageKey(indexPath)), { path: indexPath, content: 'All your images in one place.\n\n@images', updatedAt: 1 });
+    await page.goto(indexPath);
+    await expect(page.getByText('Sign in to view the image list.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'image-index-source' })).toHaveCount(0);
     await page.evaluate(async () => {
         const { signInForTest } = await import('/src/lib/test/emulator-browser.js');
@@ -24,5 +26,17 @@ test('the owner image list shows one link per image without thumbnails', async (
     const source = page.getByRole('link', { name: 'image-index-source', exact: true });
     await expect(source).toHaveAttribute('href', image);
     await expect(page.getByRole('link', { name: 'Image a643b5c7' })).toHaveAttribute('href', 'https://qk.rs/x/images/' + spare + '.png');
-    await expect(page.locator('.index-content img')).toHaveCount(0);
+    await expect(page.locator('#staticContentViewer img')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.locator('textarea');
+    await expect(editor).toHaveValue('All your images in one place.\n\n@images');
+    await expect(page.getByText('Text above', { exact: true })).toHaveCount(0);
+    await editor.fill('My images\n\n[My label](' + image + ')\n\n@images\n\nA regular note.');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('link', { name: 'My label', exact: true })).toHaveAttribute('href', image);
+    await expect(source).toHaveCount(0);
+    await expect(page.getByText('A regular note.', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('My images', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Image a643b5c7' })).toBeVisible();
 });

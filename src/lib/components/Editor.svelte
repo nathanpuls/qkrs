@@ -2,7 +2,7 @@
     import { mount, onMount, tick, unmount } from 'svelte';
     import { goto } from '$app/navigation';
     import { ArrowUpRight } from '@lucide/svelte';
-    import { getExactSearchPage, getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
+    import { getExactSearchPage, getOwnerImageIds, getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
     import { patchTaskList } from '$lib/view-tasks.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
@@ -10,6 +10,7 @@
     import { MAX_NOTE_SIZE, editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageCommands, pageHref, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
+    import { bindImageIndexes, imageIndexEntries } from '$lib/image-index.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
     import { gridTaskSource, setupVariables } from '$lib/variables.js';
     import { rowsFor, reorder } from '$lib/reorder.js';
@@ -816,10 +817,13 @@
             };
             const stopVariables = setupVariables(node, directInbox ? value => resolveDocument(value, true) : undefined,
                 variablePage ? resolveDocument : undefined, canToggleGridTasks, showInlineNotice);
+            const stopImageIndexes = bindImageIndexes(node, canToggleGridTasks, path,
+                () => Promise.all([getOwnerPages(), getOwnerImageIds()]).then(([pages, ids]) => imageIndexEntries(pages, ids)));
             fitSingleImage();
             cleanup = () => {
                 gridObserver.disconnect();
                 stopVariables();
+                stopImageIndexes();
                 players.forEach(component => unmount(component));
             };
         }

@@ -106,6 +106,18 @@ markdown.renderer.rules.standalone_media = (tokens, index, _options, { gridPrevi
         '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';
 };
 
+// An inline utility block, not a separate page type or editor.
+markdown.block.ruler.before('paragraph', 'note_image_index', (state, start, _end, silent) => {
+    if (state.sCount[start] !== 0 ||
+        !/^@images[ \t]*$/.test(state.src.slice(state.bMarks[start], state.eMarks[start]))) return false;
+    if (silent) return true;
+    const token = state.push('note_image_index', '', 0);
+    token.map = [start, start + 1];
+    state.line = start + 1;
+    return true;
+}, { alt: ['paragraph'] });
+markdown.renderer.rules.note_image_index = () => '<div data-note-image-index></div>\n';
+
 // Unsupported or incomplete HTML still displays as literal text.
 markdown.renderer.rules.html_inline = (tokens, index) => escape(tokens[index].content);
 markdown.renderer.rules.html_block = (tokens, index) =>

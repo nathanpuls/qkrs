@@ -55,3 +55,39 @@ export function imageIndexEntries(pages, uploads) {
         key: url, url, text: [...paths].sort((a, b) => a.localeCompare(b)).join(' · ') || fallback
     })).sort((a, b) => a.text.localeCompare(b.text) || a.url.localeCompare(b.url));
 }
+
+export function bindImageIndexes(root, owner, path, load) {
+    const blocks = [...root.querySelectorAll('[data-note-image-index]')];
+    if (blocks.length === 0) return () => {};
+    if (!owner) {
+        for (const block of blocks) block.textContent = 'Sign in to view the image list.';
+        return () => {};
+    }
+    const manual = new Set([...root.querySelectorAll('a[href]')].map(link => hrefForImage(link.getAttribute('href'), path)));
+    let disposed = false;
+    load().then(entries => {
+        if (disposed) return;
+        const rows = entries.filter(entry => !manual.has(entry.url));
+        for (const block of blocks) {
+            if (!rows.length) {
+                block.textContent = entries.length ? '' : 'No images yet.';
+                continue;
+            }
+            const list = root.ownerDocument.createElement('ul');
+            list.style.cssText = 'list-style:none;padding:0;margin:0';
+            for (const entry of rows) {
+                const row = root.ownerDocument.createElement('li');
+                const link = root.ownerDocument.createElement('a');
+                link.href = entry.url;
+                link.textContent = entry.text;
+                link.setAttribute('data-sveltekit-reload', '');
+                row.append(link);
+                list.append(row);
+            }
+            block.replaceChildren(list);
+        }
+    }).catch(() => {
+        if (!disposed) for (const block of blocks) block.textContent = 'Could not load images.';
+    });
+    return () => { disposed = true; };
+}
