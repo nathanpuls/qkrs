@@ -106,17 +106,23 @@ markdown.renderer.rules.standalone_media = (tokens, index, _options, { gridPrevi
         '" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;margin:0.75em 0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>\n';
 };
 
-// An inline utility block, not a separate page type or editor.
-markdown.block.ruler.before('paragraph', 'note_image_index', (state, start, _end, silent) => {
-    if (state.sCount[start] !== 0 ||
-        !/^@images[ \t]*$/.test(state.src.slice(state.bMarks[start], state.eMarks[start]))) return false;
+// Utility blocks can appear in regular notes without changing the editor.
+const noteUtilities = new Map([
+    ['@images', 'data-note-image-index'],
+    ['@verse-of-the-day', 'data-note-daily-verse']
+]);
+markdown.block.ruler.before('paragraph', 'note_utility', (state, start, _end, silent) => {
+    const line = state.src.slice(state.bMarks[start], state.eMarks[start]).trimEnd();
+    if (state.sCount[start] !== 0 || !noteUtilities.has(line)) return false;
     if (silent) return true;
-    const token = state.push('note_image_index', '', 0);
+    const token = state.push('note_utility', '', 0);
+    token.content = line;
     token.map = [start, start + 1];
     state.line = start + 1;
     return true;
 }, { alt: ['paragraph'] });
-markdown.renderer.rules.note_image_index = () => '<div data-note-image-index></div>\n';
+markdown.renderer.rules.note_utility = (tokens, index) =>
+    '<div ' + noteUtilities.get(tokens[index].content) + '></div>\n';
 
 // Unsupported or incomplete HTML still displays as literal text.
 markdown.renderer.rules.html_inline = (tokens, index) => escape(tokens[index].content);

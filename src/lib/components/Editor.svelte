@@ -11,6 +11,7 @@
     import { isolatedDocument, standaloneMedia, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { bindImageIndexes, imageIndexEntries } from '$lib/image-index.js';
+    import { bindDailyVerse } from '$lib/daily-verse.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
     import { gridTaskSource, setupVariables } from '$lib/variables.js';
     import { rowsFor, reorder } from '$lib/reorder.js';
@@ -819,11 +820,13 @@
                 variablePage ? resolveDocument : undefined, canToggleGridTasks, showInlineNotice);
             const stopImageIndexes = bindImageIndexes(node, canToggleGridTasks, path,
                 () => Promise.all([getOwnerPages(), getOwnerImageIds()]).then(([pages, ids]) => imageIndexEntries(pages, ids)));
+            const stopDailyVerse = bindDailyVerse(node);
             fitSingleImage();
             cleanup = () => {
                 gridObserver.disconnect();
                 stopVariables();
                 stopImageIndexes();
+                stopDailyVerse();
                 players.forEach(component => unmount(component));
             };
         }
