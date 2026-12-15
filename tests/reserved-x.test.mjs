@@ -7,7 +7,7 @@ test('X application paths are reserved, without reserving ordinary notes beginni
     for (const path of ['/x/duck-favicon.svg', '/X/custom/Nested', 'x/notes']) {
         assert.equal(normalizePath(path), null);
     }
-    for (const path of ['/', '/x', '/x/shortcuts', '/xmas', '/projects/x/notes']) assert.equal(normalizePath(path), path);
+    for (const path of ['/', '/x', '/x/shortcuts', '/x/images', '/xmas', '/projects/x/notes']) assert.equal(normalizePath(path), path);
     assert.equal(needsDocumentNavigation('/x/duck-favicon.svg'), true);
     assert.equal(needsDocumentNavigation('https://qk.rs/x/duck-favicon.svg'), true);
     assert.equal(needsDocumentNavigation('https://example.com/x/duck-favicon.svg'), false);

@@ -20,3 +20,10 @@ test('lists unreferenced uploads and groups duplicate links with their page name
         [staticUrl, 'images/purse-pective']
     ]);
 });
+
+test('the index marker is a standalone note block, not a fenced example', async () => {
+    const { renderNote } = await import('../src/lib/render-note.js');
+    assert.match(renderNote('Intro\n@images\nOut', '/notes'), /data-note-image-index/);
+    assert.doesNotMatch(renderNote('```\n@images\n```', '/notes'), /data-note-image-index/);
+    assert.doesNotMatch(renderNote('`@images` and text.', '/notes'), /data-note-image-index/);
+});
