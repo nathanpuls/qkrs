@@ -36,7 +36,8 @@ export function setupVariables(container, onDirectInbox, onAlias) {
     const previewTriggers = new WeakMap();
     const openPreviews = new Map();
     const keyPreview = event => {
-        if (!['c', 'o'].includes(event.key) || event.defaultPrevented || event.isComposing ||
+        const action = event.key === 'ArrowRight' ? 'o' : event.key;
+        if (!['c', 'o'].includes(action) || event.defaultPrevented || event.isComposing ||
             event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
             event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])') ||
             document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') ||
@@ -45,7 +46,7 @@ export function setupVariables(container, onDirectInbox, onAlias) {
             panel.matches(':popover-open[data-preview-ready]'));
         if (!active) return;
         event.preventDefault();
-        if (!event.repeat) active[1][event.key].click();
+        if (!event.repeat) active[1][action].click();
     };
     // Run before the page toolbar handles C at the window bubble phase.
     window.addEventListener('keydown', keyPreview, true);
