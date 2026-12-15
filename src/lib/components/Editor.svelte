@@ -6,7 +6,7 @@
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
     import { getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, shorthandForPage } from '$lib/notes.js';
-    import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, toggleMarkdownTask } from '$lib/render-note.js';
+    import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
     import { setupVariables } from '$lib/variables.js';
@@ -70,15 +70,18 @@
     let standaloneFrame;
     let editNonce;
     $: directInbox = appearance.source.trim() === liveInboxMarker;
-    $: if (!directInbox) {
+    $: variablePage = standaloneVariable(content);
+    $: inheritedView = directInbox || variablePage;
+    function resetInheritedView(_source) {
         syncedContent = undefined;
         syncedSettled = false;
     }
+    $: resetInheritedView(content);
     // The notebook shell must not paint before we know which view owns the page.
-    $: viewPending = !editing && !problem && (!loaded || (directInbox && !syncedSettled));
-    $: htmlSource = directInbox ? syncedContent : content;
+    $: viewPending = !editing && !problem && (!loaded || (inheritedView && !syncedSettled));
+    $: htmlSource = inheritedView ? syncedContent : content;
     $: htmlPage = !editing && typeof htmlSource === 'string' && standaloneHtml(htmlSource);
-    $: rendered = !editing && (directInbox || !htmlPage) ? renderNote(content, path, owner) : '';
+    $: rendered = !editing && (inheritedView || !htmlPage) ? renderNote(content, path, owner) : '';
 
     function editFromFrame(event) {
         if (event.origin === 'null' && event.source === standaloneFrame?.contentWindow &&
@@ -531,10 +534,12 @@
             const players = Array.from(node.querySelectorAll('.note-audio'), target =>
                 mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
-            const stopVariables = setupVariables(node, value => {
-                if (typeof value === 'string') syncedContent = value;
+            const resolveDocument = value => {
+                if (value !== undefined) syncedContent = value;
                 syncedSettled = true;
-            });
+            };
+            const stopVariables = setupVariables(node, directInbox ? resolveDocument : undefined,
+                variablePage ? resolveDocument : undefined);
             if (imageObserver) fitSingleImage();
             cleanup = () => { stopVariables(); players.forEach(component => unmount(component)); };
         }
@@ -942,11 +947,11 @@
         {/if}
     {:else}
         {#if htmlPage}
-            <iframe bind:this={standaloneFrame} title="Standalone HTML page" sandbox={!directInbox && path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
-                srcdoc={isolatedDocument(htmlSource, { editNonce: owner ? editNonce : null, scriptless: directInbox })}></iframe>
+            <iframe bind:this={standaloneFrame} title="Standalone HTML page" sandbox={!inheritedView && path === '/' ? 'allow-scripts allow-top-navigation-by-user-activation' : 'allow-scripts'} referrerpolicy="no-referrer"
+                srcdoc={isolatedDocument(htmlSource, { editNonce: owner ? editNonce : null, scriptless: inheritedView })}></iframe>
             {#if owner}<button class="standalone-edit" type="button" on:click={toggleEditor}>Edit page</button>{/if}
         {/if}
-        {#if directInbox || !htmlPage}
+        {#if inheritedView || !htmlPage}
             <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
             <div id="staticContentViewer" class="note-view" hidden={htmlPage} style:--leading-lines={leadingLines} use:renderViewer={rendered} on:click={viewClick} on:change={viewTaskChange}></div>
         {/if}
@@ -1065,6 +1070,10 @@
             background: var(--quiet-scroll-thumb); border-radius: 3px;
         }
     }
+    .note-view :global(.embedded-note-html) {
+        display: block; width: 100%; height: min(55dvh, 32rem); border: 0;
+    }
+    .note-view :global(.variable-popover-body .embedded-note-html) { width: min(28rem, 68vw); }
     .note-view :global(.variable-popover-body > :first-child) { margin-top: 0; }
     .note-view :global(.variable-popover-body > :last-child) { margin-bottom: 0; }
     .note-view :global(.variable-popover-body > img[data-note-image]:only-child) {

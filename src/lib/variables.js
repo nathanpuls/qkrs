@@ -1,7 +1,7 @@
-import { bindLiveInboxes, liveInboxMarker, liveInboxSource } from './live-inbox.js';
+import { bindLiveInboxes, embeddedDocument, liveInboxMarker, liveInboxSource } from './live-inbox.js';
 import { pageHref, normalizePath, noteAppearance } from './notes.js';
 import { listenToNote } from './firebase.js';
-import { renderVariable, standaloneHtml } from './render-note.js';
+import { renderVariable, standaloneHtml, standaloneVariable } from './render-note.js';
 
 let nextPopover = 0;
 const previewSources = new WeakMap();
@@ -10,8 +10,13 @@ const copyIcon = icon('<rect width="14" height="14" x="8" y="8" rx="2"/><path d=
 const checkIcon = icon('<path d="m5 12 4 4L19 6"/>');
 const errorIcon = icon('<path d="M12 5v8m0 5h.01"/>');
 
-export function setupVariables(container, onDirectInbox) {
-    const subscriptions = new Set([bindLiveInboxes(container, onDirectInbox)]);
+function singleBlockVariable(node) {
+    const children = [...node.children];
+    return children.length === 1 && children[0].matches('.note-variable[data-variable-block]') ? children[0] : null;
+}
+
+export function setupVariables(container, onDirectInbox, onAlias) {
+    const subscriptions = new Set([bindLiveInboxes(container, onDirectInbox, { renderFull: !onDirectInbox })]);
     const previewTriggers = new WeakMap();
     let dismissPointer = null;
 
@@ -236,11 +241,14 @@ export function setupVariables(container, onDirectInbox) {
         });
     }
 
-    function hydrate(element, ancestry, emptyText, onReady) {
+    function hydrate(element, ancestry, emptyText, onReady, onAliasDocument) {
         const name = element.dataset.variable;
-        if (ancestry.has(name) || ancestry.size >= 12) return;
+        if (ancestry.has(name) || ancestry.size >= 12) {
+            onAliasDocument?.(null);
+            onReady?.();
+            return;
+        }
         const nextAncestry = new Set([...ancestry, name]);
-        // Variable expansions can change the note's height after its source arrives.
         element.setAttribute('data-note-loading', '');
         const ready = () => {
             element.removeAttribute('data-note-loading');
@@ -253,33 +261,49 @@ export function setupVariables(container, onDirectInbox) {
             const blank = !noteAppearance(content ?? '').source.trim();
             if (blank) previewSources.delete(element);
             else previewSources.set(element, content);
-            // Keep listening so a previously blank variable appears if it is filled later.
             element.hidden = blank && emptyText === undefined;
             if (blank) {
                 element.textContent = emptyText ?? '';
+                onAliasDocument?.(null);
             } else if (standaloneHtml(content)) {
-                element.textContent = content;
+                element.replaceChildren(...(onAliasDocument ? [] : [embeddedDocument(content)]));
+                onAliasDocument?.(content);
             } else {
                 element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'),
                     element.hasAttribute('data-variable-width'));
-                descendants = [...element.querySelectorAll('.note-variable')].map(child => hydrate(child, nextAncestry));
+            }
+            const nestedAlias = onAliasDocument && !blank && standaloneVariable(content) && singleBlockVariable(element);
+            for (const child of element.querySelectorAll('.note-variable')) {
+                descendants.push(hydrate(child, nextAncestry, undefined, undefined,
+                    child === nestedAlias ? onAliasDocument : undefined));
             }
             const live = element.querySelector(':scope > [data-trigger-inbox]');
-            if (live) element.setAttribute('data-note-loading', '');
-            descendants.push(bindLiveInboxes(element, value => {
-                if (live && value === '' && emptyText !== undefined) live.textContent = emptyText;
+            if (live) {
+                element.setAttribute('data-note-loading', '');
+                descendants.push(bindLiveInboxes(element, value => {
+                    if (value === '' && emptyText !== undefined) live.textContent = emptyText;
+                    onAliasDocument?.(value === undefined ? undefined : standaloneHtml(value) ? value : null);
+                    ready();
+                }, { renderFull: !onAliasDocument }));
+            } else {
+                if (!blank && !standaloneHtml(content) && !nestedAlias) onAliasDocument?.(null);
                 ready();
-            }), ...oldChildren(element), ...attachPopovers(element, nextAncestry));
-            if (!live) ready();
-        }, ready);
+            }
+            descendants.push(...oldChildren(element), ...attachPopovers(element, nextAncestry));
+        }, () => {
+            onAliasDocument?.(null);
+            ready();
+        });
         return () => {
             unsubscribe();
             descendants.forEach(stop => stop?.());
         };
     }
 
+    const alias = onAlias && singleBlockVariable(container);
+    if (onAlias && !alias) onAlias(null);
     for (const node of container.querySelectorAll('.note-variable')) {
-        subscriptions.add(hydrate(node, new Set()));
+        subscriptions.add(hydrate(node, new Set(), undefined, undefined, node === alias ? onAlias : undefined));
     }
     attachPopovers(container, new Set()).forEach(stop => subscriptions.add(stop));
     return () => {
