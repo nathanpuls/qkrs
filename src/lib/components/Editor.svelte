@@ -360,7 +360,8 @@
         const atEnd = !/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]/u.test(source[match.end] ?? '');
         if (query.startsWith('@')) {
             const word = query.slice(1);
-            return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)));
+            return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)))
+                .map(choice => ({ ...choice, label: choice.insertion }));
         }
         if (/^[$+=]/.test(query)) {
             const marker = query.startsWith('$$') ? '$$' : query[0];
