@@ -43,7 +43,7 @@ test('grid keeps page references in source order and renders live HTML tiles', a
     await expect(cards).toHaveCount(1);
     await expect(cards.first().locator('iframe').contentFrame().getByText('Live app')).toBeVisible();
     await expect(page.getByTitle('Standalone HTML page')).toHaveCount(0);
-    await cards.first().getByRole('link').click();
+    await cards.first().locator('iframe').contentFrame().getByText('Live app').click();
     await expect(page).toHaveURL(path => path.pathname === paths[0]);
 });
 
@@ -69,7 +69,9 @@ test('grid fits compact HTML and tall images and keeps nested labels and dark st
         const weather = tiles.nth(0).locator('iframe');
         await expect(weather.contentFrame().getByText('Weather details')).toBeVisible();
         await expect.poll(() => weather.contentFrame().locator('html').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
-        await expect(tiles.nth(1).getByRole('link', {name:'grid fit fixture / links', exact:true})).toBeVisible();
+        const openTile = tiles.nth(1).getByRole('link', {name:'grid fit fixture / links', exact:true});
+        await expect(openTile).toBeVisible();
+        await expect(openTile).toHaveText('');
         await expect(tiles.nth(1)).toHaveCSS('background-color','rgb(0, 0, 0)');
         const image = tiles.nth(2).getByRole('img');
         await expect(image).toBeVisible();
@@ -118,4 +120,24 @@ test('the owner can check a tile task without changing the grid or reloading a n
     await guest.goto('http://127.0.0.1:5173' + host);
     await expect(guest.getByRole('checkbox').first()).toBeDisabled();
     await guest.close();
+});
+
+test('tile whitespace opens the note and embedded links keep their own destinations', async ({page, request}) => {
+    const host = '/grid-taps-fixture';
+    for (const [path, content] of [
+        [host, '@grid\n=grid-taps-fixture/summary'],
+        [host + '/summary', 'Summary tile\n\n[Open another page](/grid-taps-fixture/other)'],
+        [host + '/other', 'Separate note']
+    ]) {
+        expect((await request.put(db(path), {headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    await page.setViewportSize({width:390,height:670});
+    await page.goto(host);
+    const article = page.getByRole('article');
+    await article.getByRole('link',{name:'Open another page'}).click();
+    await expect(page).toHaveURL(host + '/other');
+    await page.goto(host);
+    const box = await article.boundingBox();
+    await page.mouse.click(box.x + box.width - 7, box.y + box.height - 7);
+    await expect(page).toHaveURL(host + '/summary');
 });

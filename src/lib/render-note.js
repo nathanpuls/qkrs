@@ -365,7 +365,12 @@ export function isolatedDocument(source, { editNonce = null, scriptless = false,
     const connectionPolicy = scriptless ? '' : 'connect-src https:; ';
     const policy = "default-src 'none'; script-src " + scriptPolicy + "; " + connectionPolicy + "style-src 'unsafe-inline' https:; img-src https: data: blob:; media-src https: data: blob:; font-src https: data:; form-action 'none'; base-uri 'none'";
     const appearance = noteAppearance(source);
-    const clip = clipped ? '<style>html,body{overflow:clip!important}</style>' : '';
+    const clip = clipped ? '<style>html,body{overflow:clip!important}</style>' +
+        '<script' + (fitNonce ? ' nonce="' + fitNonce + '"' : '') + '>' +
+        'document.documentElement.setAttribute("data-qkrs-grid","");' +
+        'addEventListener("click",e=>{if(e.isTrusted&&!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&' +
+        '!e.target?.closest?.("a,button,input,label,textarea,select,summary,video,audio,[role=button],[contenteditable]"))' +
+        'parent.postMessage({type:"qkrs:grid-open"},"*")})</script>' : '';
     const theme = appearance.dark ? '<style>html,body{color-scheme:dark;background:#000;color:#fff}a{color:inherit}</style>' : '';
     const bridge = editNonce ? '<script nonce="' + editNonce + '">addEventListener("keydown",e=>{if(e.key==="e"&&!e.repeat&&!e.defaultPrevented&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.closest?.("input,textarea,select,button,a,[contenteditable]")){e.preventDefault();parent.postMessage("qkrs:standalone-edit","*")}})</script>' : '';
     return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + theme + clip + bridge +
@@ -426,11 +431,11 @@ function withoutLineComments(source) {
     return { text: visible.join('\n'), sourceLines };
 }
 
-export function renderNote(source, path, canToggleTasks = false, taskPrefix) {
+export function renderNote(source, path, canToggleTasks = false, taskPrefix, gridPreview = false) {
     const appearance = noteAppearance(source);
     if (appearance.source.trim() === liveInboxMarker) return liveInboxMarkup;
     const { text, sourceLines } = withoutLineComments(source);
-    const env = { path, canToggleTasks, sourceLines, taskPrefix };
+    const env = { path, canToggleTasks, sourceLines, taskPrefix, gridPreview };
     if (!appearance.grid) return markdown.render(text, env);
 
     // Keep the stored source as plain references. Only group top-level
@@ -448,7 +453,7 @@ export function renderNote(source, path, canToggleTasks = false, taskPrefix) {
             const target = '/' + token.meta.name;
             const name = readablePath(target).slice(1).toLowerCase().replaceAll('-', ' ').replaceAll('/', ' / ');
             html += '<article class="page-grid-tile">' +
-                '<a class="page-grid-link" href="' + escape(pageHref(target)) + '">' + escape(name) + '</a>' +
+                '<a class="page-grid-link" href="' + escape(pageHref(target)) + '" aria-label="' + escape(name) + '"></a>' +
                 '<div class="page-grid-content">' +
                 markdown.renderer.render([token], markdown.options, env) + '</div></article>';
         }
@@ -515,8 +520,8 @@ markdown.renderer.rules.note_variable_block = (tokens, index) => {
         widthAttributes(meta.width) + '>' + escape(content) + '</div>\n';
 };
 
-export function renderVariable(source, path, block = false, sized = false, tasks) {
-    if (block || noteAppearance(source).source.trim() === liveInboxMarker) return renderNote(source, path, tasks?.enabled, tasks?.prefix);
+export function renderVariable(source, path, block = false, sized = false, tasks, gridPreview = false) {
+    if (block || noteAppearance(source).source.trim() === liveInboxMarker) return renderNote(source, path, tasks?.enabled, tasks?.prefix, gridPreview);
     const visible = withoutLineComments(source).text;
     if (sized) {
         const media = standaloneMedia(visible.trim());

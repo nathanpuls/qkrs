@@ -10,6 +10,7 @@ export const liveInboxMarkup = '<div data-trigger-inbox style="white-space:pre-w
 export function embeddedDocument(source, { scriptless = false, clipped = false } = {}) {
     const frame = document.createElement('iframe');
     frame.className = 'embedded-note-html';
+    if (clipped) frame.setAttribute('data-grid-document', '');
     frame.title = 'Embedded HTML page';
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.referrerPolicy = 'no-referrer';

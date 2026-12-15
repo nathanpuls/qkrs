@@ -94,9 +94,9 @@ function fragmentAt(source, inline, allowLinks = true) {
     return html === null ? null : { html, length: position.endOffset };
 }
 
-function preview(source, isolate, title, height, fitContent = false) {
-    const mode = fitContent ? ' data-note-snippet' : '';
-    const document = isolate(fitContent ? snippetSizing + source : source);
+function preview(source, isolate, title, height, fitContent = false, gridPreview = false) {
+    const mode = (fitContent ? ' data-note-snippet' : '') + (gridPreview ? ' data-grid-document' : '');
+    const document = isolate(fitContent ? snippetSizing + source : source, { clipped: gridPreview });
     return '<iframe title="' + title + '" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy"' + mode + ' style="display:block;width:100%;height:' + height +
         ';border:0;margin:0.75em 0" srcdoc="' + escape(document) + '"></iframe>';
 }
@@ -135,7 +135,7 @@ const snippetSizing = `<style>
 
 const htmlVoidTags = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
 
-function isolatedSnippetAt(source, isolate) {
+function isolatedSnippetAt(source, isolate, gridPreview) {
     // Known, unstyled markup can stay inline with the notebook. Everything else
     // is handed to the browser in the existing opaque-origin preview.
     if (!/^(?:<!--[\s\S]*?-->\s*)*<[a-z]/i.test(source)) return null;
@@ -175,10 +175,10 @@ function isolatedSnippetAt(source, isolate) {
         previousSafe = !needsPreview && serialize(node, false, true) !== null;
     }
     if (!length || !needsPreview || errors.some(offset => offset < length)) return null;
-    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML snippet', '32px', true) };
+    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML snippet', '32px', true, gridPreview) };
 }
 
-function documentAt(source, isolate) {
+function documentAt(source, isolate, gridPreview) {
     if (!/^(?:<!doctype\s+html\s*>|<html(?:\s|>))/i.test(source)) return null;
     const document = parse(source, { sourceCodeLocationInfo: true });
     const html = document.childNodes.find(node => node.nodeName === 'html');
@@ -186,7 +186,7 @@ function documentAt(source, isolate) {
     const closing = html?.sourceCodeLocation?.endTag ?? body?.sourceCodeLocation?.endTag;
     if (!closing) return null;
     const length = closing.endOffset;
-    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML page', 'clamp(20rem,65vh,36rem)') };
+    return { length, isolated: true, html: preview(source.slice(0, length), isolate, 'Embedded HTML page', 'clamp(20rem,65vh,36rem)', false, gridPreview) };
 }
 
 export function installNoteHtml(markdown, isolate) {
@@ -196,8 +196,8 @@ export function installNoteHtml(markdown, isolate) {
         if (state.src[offset] !== '<') return false;
         const isDocument = /^<(?:!doctype|html[\s>])/i.test(state.src.slice(offset, offset + 10));
         const source = state.src.slice(offset, Math.min(state.eMarks[end - 1], offset + 131_072));
-        const result = isDocument ? documentAt(source, isolate) :
-            isolatedSnippetAt(source, isolate) ?? fragmentAt(source, false);
+        const result = isDocument ? documentAt(source, isolate, state.env.gridPreview) :
+            isolatedSnippetAt(source, isolate, state.env.gridPreview) ?? fragmentAt(source, false);
         if (!result) return false;
         const next = offset + result.length;
         let line = start;

@@ -363,7 +363,10 @@ export function setupVariables(container, onDirectInbox, onAlias, canToggleGridT
                 onAliasDocument?.(content);
             } else {
                 element.innerHTML = renderVariable(content, '/' + name, element.hasAttribute('data-variable-block'),
-                    element.hasAttribute('data-variable-width'), taskTarget);
+                    element.hasAttribute('data-variable-width'), taskTarget, Boolean(element.closest('.page-grid-content')));
+                for (const frame of element.querySelectorAll('iframe:not([data-grid-document])')) {
+                    if (frame.closest('.page-grid-content')) frame.tabIndex = -1;
+                }
                 if (taskTarget?.enabled) {
                     for (const input of element.querySelectorAll('input.task-checkbox:not(:disabled)')) {
                         gridTaskSources.set(input, { path: '/' + name, content });
