@@ -207,3 +207,24 @@ test('search numbers open results by click or key, and Shift types digits in pla
     for (const n of '2026') await input.press('Shift+Digit' + n);
     await expect(input).toHaveValue('2026');
 });
+
+test('only results 1 through 9 show a number; later results still open', async ({ page, request }) => {
+    const fixture = '/test-quick-number-results';
+    const links = Array.from({ length: 12 }, (_, i) => '/number-badge-fixture-' + String(i + 1).padStart(2, '0'));
+    const key = encodeURIComponent(encodeURIComponent(fixture));
+    const saved = await request.put('http://127.0.0.1:9000/qkrsPages/' + key + '.json?ns=demo-qkrs-default-rtdb', {
+        headers: { Authorization: 'Bearer owner' },
+        data: { path: fixture, content: links.join('\n'), updatedAt: 1 }
+    });
+    expect(saved.ok()).toBeTruthy();
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByPlaceholder('Search', { exact: true }).fill('number-badge-fixture');
+    const results = page.getByRole('navigation', { name: 'Search results' });
+    await expect(results.getByRole('link')).toHaveCount(12);
+    await expect(results.locator('.search-result-number')).toHaveText(Array.from({ length: 9 }, (_, i) => String(i + 1)));
+    const tenth = results.getByRole('link').nth(9);
+    await expect(tenth).not.toHaveAttribute('aria-keyshortcuts');
+    await tenth.click();
+    await expect(page).toHaveURL(links[9]);
+});

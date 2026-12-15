@@ -375,7 +375,7 @@
                         aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
                         data-sveltekit-reload={needsDocumentNavigation(pageHref(result.path)) ? '' : undefined}
                         on:click={closeSearch}>
-                        <span class="search-result-number" aria-hidden="true">{index + 1}</span>
+                        {#if index < 9}<span class="search-result-number" aria-hidden="true">{index + 1}</span>{/if}
                         <span class="search-result-title">{searchLabel(result.path)}</span>
                     </a>
                 {/each}
@@ -465,6 +465,7 @@
         display: grid; grid-template-columns: 2ch minmax(0, 1fr); gap: .75em; align-items: baseline;
         padding: .6rem 1rem; overflow-wrap: anywhere; text-decoration: none;
     }
+    .search-result-title { grid-column: 2; }
     .search-result-number { color: inherit; opacity: .55; font-size: .85em; font-variant-numeric: tabular-nums; text-align: right; }
     .create-result { display: block; width: 100%; padding: .6rem 1rem; border: 0;
         font: inherit; font-weight: 700; color: inherit; text-align: left; background: none; cursor: pointer; }
