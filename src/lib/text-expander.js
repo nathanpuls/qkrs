@@ -41,7 +41,9 @@ export function expandText(text, caret, config) {
         if (start < 0 || text.slice(start, start + prefix.length) !== prefix ||
             text.slice(start + prefix.length, caret).toLowerCase() !== trigger ||
             (start > 0 && !/[\s“"'(]/u.test(text[start - 1])) || isCodeOrLink(text, start)) continue;
-        return { text: text.slice(0, start) + replacement + text.slice(caret), caret: start + replacement.length };
+        const rest = text.slice(caret);
+        const spacer = rest.startsWith(' ') ? '' : ' ';
+        return { text: text.slice(0, start) + replacement + spacer + rest, caret: start + replacement.length + 1 };
     }
     return null;
 }
