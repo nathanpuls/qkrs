@@ -13,6 +13,8 @@ export function embeddedDocument(source) {
     frame.title = 'Embedded HTML page';
     frame.setAttribute('sandbox', '');
     frame.referrerPolicy = 'no-referrer';
+    frame.setAttribute('data-embedded-loading', '');
+    frame.addEventListener('load', () => frame.removeAttribute('data-embedded-loading'), { once: true });
     frame.srcdoc = isolatedDocument(source, { scriptless: true });
     return frame;
 }
