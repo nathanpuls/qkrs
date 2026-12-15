@@ -399,14 +399,7 @@
         const existing = paths.filter(target => target.slice(1).includes(name) &&
             (marker !== '=' || variableNotePath(target.slice(1))) &&
             (marker !== '.' || target !== parent))
-            .map(target => {
-                const label = target.slice(1);
-                if (marker === '.') return { key: target, label, snippetPath: target };
-                if (marker === '=') return { key: target, label, insertion: '=' + label };
-                const destination = pageHref(target).replaceAll('(', '%28').replaceAll(')', '%29');
-                const linkText = label.replace(/[\\\[\]*_`]/g, '\\$&');
-                return { key: target, label, insertion: shorthandForPage(target) ?? '[' + linkText + '](' + destination + ')' };
-            })
+            .map(pagePath => ({ key: pagePath, label: pagePath.slice(1), pagePath }))
             .sort((a, b) => Number(b.label === name) - Number(a.label === name) ||
                 Number(b.label.startsWith(name)) - Number(a.label.startsWith(name)) ||
                 Number(a.label.includes('/')) - Number(b.label.includes('/')));
@@ -652,13 +645,13 @@
             ? /^[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*/u
             : /^[\p{L}\p{N}\p{M}\p{Extended_Pictographic}\u200d_/-]*/u)?.[0] ?? '';
         const rest = content.slice(end + suffix.length);
-        if (choice.snippetPath) {
+        if (choice.pagePath && token.startsWith('.')) {
             const input = editor;
             const original = content;
             const caret = editor.selectionStart;
             completion = null;
             try {
-                const page = await getExactSearchPage(choice.snippetPath);
+                const page = await getExactSearchPage(choice.pagePath);
                 if (!active || !editing || !owner || editor !== input || content !== original ||
                     editor.selectionStart !== caret || editor.selectionEnd !== caret || completion) return;
                 if (!page?.content.trim()) {
@@ -680,11 +673,24 @@
             }
             return;
         }
-        if (!choice.insertion) return;
-        content = content.slice(0, start) + choice.insertion + rest;
+        let insertion = choice.insertion;
+        if (choice.pagePath) {
+            if (token.startsWith('=')) insertion = '=' + choice.label;
+            else {
+                const destination = pageHref(choice.pagePath).replaceAll('(', '%28').replaceAll(')', '%29');
+                const linkText = choice.label.replace(/[\\\[\]*_`]/g, '\\$&');
+                insertion = shorthandForPage(choice.pagePath) ?? '[' + linkText + '](' + destination + ')';
+            }
+        }
+        if (!insertion) return;
+        if (token.startsWith('/') && insertion === token) {
+            completion = null;
+            return;
+        }
+        content = content.slice(0, start) + insertion + rest;
         await tick();
         editor?.focus({ preventScroll: true });
-        editor?.setSelectionRange(start + choice.insertion.length, start + choice.insertion.length);
+        editor?.setSelectionRange(start + insertion.length, start + insertion.length);
         onInput();
         if (!choice.keepOpen) completion = null;
     }
@@ -701,7 +707,8 @@
         }
         if (!choices.length || !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(key)) return;
         if (key === 'Enter' && (completion.openReference || choices[selected]?.openPath ||
-            (!/^[.=]/.test(completion.token) && choices[selected]?.insertion === completion.token))) {
+            (completion.token.startsWith('/') && choices[selected]?.pagePath === completion.token) ||
+            choices[selected]?.insertion === completion.token)) {
             completion = null;
             return;
         }
@@ -1410,17 +1417,15 @@
                             on:click={event => openSuggestion(event, choice.openPath)}>
                             <span>{choice.label}</span><ArrowUpRight size={14} aria-hidden="true" />
                         </a>
-                    {:else if choice.snippetPath}
-                        <div class="snippet-choice" class:selected={index === selected}>
-                            <a href={pageHref(choice.snippetPath)} aria-label={'Open ' + choice.label} on:pointerdown|preventDefault
-                                on:click={event => openSuggestion(event, choice.snippetPath)}><ArrowUpRight size={13} aria-hidden="true" /></a>
+                    {:else}
+                        <div class="suggestion-row" class:selected={index === selected}>
+                            {#if choice.pagePath}
+                                <a href={pageHref(choice.pagePath)} aria-label={'Open ' + choice.label} on:pointerdown|preventDefault
+                                    on:click={event => openSuggestion(event, choice.pagePath)}><ArrowUpRight size={13} aria-hidden="true" /></a>
+                            {/if}
                             <button type="button" title={choice.label} aria-current={index === selected} on:pointerdown|preventDefault
                                 on:click={() => choose(choice)}>{choice.label}</button>
                         </div>
-                    {:else}
-                        <button type="button" class:selected={index === selected} aria-current={index === selected}
-                            on:pointerdown|preventDefault
-                            on:click={() => choose(choice)}>{choice.label}</button>
                     {/if}
                 {/each}
             </div>
@@ -1489,7 +1494,7 @@
     .dark-note .suggestions, .dark-note .suggestions button, .dark-note .suggestions a { background: var(--search); color: var(--black); }
     .dark-note .versions p, .dark-note :global(.task-done) { color: #bbb; }
     .dark-note .versions select, .dark-note .versions button,
-    .dark-note .suggestions .selected, .dark-note .suggestions .snippet-choice:hover,
+    .dark-note .suggestions .selected, .dark-note .suggestions .suggestion-row:hover,
     .dark-note .suggestions > :is(button, a):hover { background: #333; color: #fff; }
     .dark-note :global(.task-checkbox) { background: #111; border-color: #aaa; }
     .dark-note :global(.variable-popover) { outline: 1px solid #404040; }
@@ -1810,12 +1815,13 @@
     /* Keep the label, arrow and padding part of a single tap target. */
     .suggestions a > span, .suggestions a > :global(svg) { pointer-events: none; }
     .suggestions a > :global(svg) { flex: none; }
-    .snippet-choice { display: flex; min-width: 0; }
-    .snippet-choice button { flex: 1; padding-left: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .suggestions .snippet-choice :is(button, a) { background: transparent; color: inherit; font-weight: inherit; }
-    .suggestions .snippet-choice a { padding-right: 5px; opacity: .62; }
-    .suggestions .snippet-choice a:hover { opacity: 1; }
-    .suggestions .selected, .suggestions .snippet-choice:hover, .suggestions > :is(button, a):hover {
+    .suggestion-row { display: flex; min-width: 0; }
+    .suggestion-row a + button { padding-left: 3px; }
+    .suggestion-row button { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .suggestions .suggestion-row :is(button, a) { background: transparent; color: inherit; font-weight: inherit; }
+    .suggestions .suggestion-row a { padding-right: 5px; opacity: .62; }
+    .suggestions .suggestion-row a:hover { opacity: 1; }
+    .suggestions .selected, .suggestions .suggestion-row:hover, .suggestions > :is(button, a):hover {
         background: #f3f3f3; font-weight: 600;
     }
 </style>

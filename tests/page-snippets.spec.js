@@ -103,7 +103,8 @@ test('page picker stays near the token with a compact, unified row', async ({ pa
     }
     await page.reload();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await input.fill('Start here, then type .sizi');
+    const lead = 'Start here, then type ';
+    await input.fill(lead + '.sizi');
     await expect(menu).toBeVisible();
     const box = await menu.boundingBox();
     const anchor = await input.evaluate(async el => {
@@ -113,8 +114,19 @@ test('page picker stays near the token with a compact, unified row', async ({ pa
     expect(box.width).toBeLessThanOrEqual(288);
     expect(box.height).toBeLessThanOrEqual(220);
     expect(Math.abs(box.x - anchor.left)).toBeLessThan(2);
-    const row = menu.locator('.snippet-choice.selected');
+    const row = menu.locator('.suggestion-row.selected');
     const [arrow, label] = await Promise.all([row.getByRole('link').boundingBox(), row.getByRole('button').boundingBox()]);
     expect(arrow.x).toBeLessThan(label.x);
     await expect(row.getByRole('link')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    for (const marker of ['/', '=']) {
+        await input.fill(lead + marker + 'sizi');
+        await expect(row.getByRole('link')).toHaveAttribute('href', /sizing-fixture/);
+        const other = await menu.boundingBox();
+        expect(Math.abs(other.x - box.x)).toBeLessThan(2);
+        expect(other.width).toBe(box.width);
+        const otherArrow = await row.getByRole('link').boundingBox();
+        expect(otherArrow.x).toBe(arrow.x);
+        await expect(row.getByRole('link')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    }
+
 });
