@@ -146,6 +146,24 @@ export function variableNotePath(name) {
     return typeof name === 'string' && variableNoteName.test(name) ? normalizePath('/' + name) : null;
 }
 
+// Pasting a notebook URL after a reference marker is shorthand for its path.
+export function pastedPageReference(prefix, pasted) {
+    const value = pasted.trim();
+    const before = /(?:^|\s)(\$\$?)$/.exec(prefix)?.[1];
+    const included = /^\$\$?/.exec(value)?.[0];
+    if (!before && !included || before && included) return null;
+    const urlText = value.slice(included?.length ?? 0);
+    if (!/^https?:\/\//i.test(urlText) || /[\s\\]/.test(urlText)) return null;
+    try {
+        const url = new URL(urlText);
+        if (url.host !== 'qk.rs' || url.username || url.password) return null;
+        const path = variableNotePath(decodeURI(url.pathname).replace(/^\/|\/$/g, ''));
+        return path ? (included ?? '') + path.slice(1) : null;
+    } catch {
+        return null;
+    }
+}
+
 export function* pageReferences(line, lineStart = 0) {
     const pattern = new RegExp(String.raw`(^|\s)(\$\$?(${variableNamePattern})(?::[1-9]\d{0,3})?|/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+(?:/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+)*)(?=$|\s|[.,!?;:)])`, 'gu');
     for (const match of line.matchAll(pattern)) {

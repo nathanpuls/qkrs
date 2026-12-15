@@ -6,7 +6,7 @@
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, shorthandForPage, variableNotePath } from '$lib/notes.js';
+    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageHref, pageReferences, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
@@ -675,8 +675,8 @@
     function positionMarkers() {
         // Plain top-level lines can move just like list items. Keep continuation
         // lines attached to their parent rather than tearing a list item apart.
-        markers = editor ? sourceLinePositions(editor, rowsFor(editor.value)).map(row => ({
-            ...row, movable: Boolean(row.value.trim() && (row.list || !row.parent))
+        markers = editor ? sourceLinePositions(editor, rowsFor(editor.value).filter(row => row.value.trim())).map(row => ({
+            ...row, movable: row.list || !row.parent
         })) : [];
         drag = null;
         refreshGutter();
@@ -739,7 +739,7 @@
     }
 
     function deleteHoveredLine() {
-        if (!hovered || !editor || !editor.value) return;
+        if (!hovered?.value.trim() || !editor) return;
         const { start, value } = hovered;
         const text = editor.value;
         const end = start + value.length;
@@ -762,11 +762,19 @@
         const data = event.clipboardData;
         if (!data || !owner || !editing) return;
         const file = [...data.files].find(file => file.type.startsWith('image/'));
-        const media = standaloneMedia((data.getData('text/plain') || data.getData('text/uri-list')).trim());
+        const pasted = (data.getData('text/plain') || data.getData('text/uri-list')).trim();
+        const { value, selectionStart: start, selectionEnd: end } = editor;
+        const reference = !file && pastedPageReference(value.slice(0, start), pasted);
+        if (reference) {
+            event.preventDefault();
+            const caret = start + reference.length;
+            applyChange({ text: value.slice(0, start) + reference + value.slice(end), start: caret, end: caret });
+            return;
+        }
+        const media = standaloneMedia(pasted);
         if (!file && media?.kind !== 'image') return;
         event.preventDefault();
         if (uploading) return;
-        const start = editor.selectionStart, end = editor.selectionEnd;
         const original = content;
         const field = editor;
         try {
@@ -973,7 +981,7 @@
                     style:height={(markers.at(-1).top + markers.at(-1).height - markers[0].top) + 'px'}
                     on:pointerdown={startDrag} on:pointerup={finishDrag} on:lostpointercapture={cancelDrag}></div>
             {/if}
-            {#if hovered && content.length}
+            {#if hovered?.value.trim()}
                 <button class="edit-delete-line" aria-label="Delete line" type="button"
                     style:top={(hovered.top + 3) + 'px'} on:pointerdown|preventDefault on:click={deleteHoveredLine}>
                     <X size={13} aria-hidden="true" />
