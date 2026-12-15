@@ -95,3 +95,26 @@ test('block references preserve source paragraph spacing', async ({ page, reques
     };
     expect(await measurements(alias)).toEqual(await measurements(source));
 });
+
+test('page picker stays near the token with a compact, unified row', async ({ page, request }) => {
+    const { input, menu, save } = await fixture(page, request);
+    for (let i = 0; i < 12; i++) {
+        await save('/sizing-fixture/' + i + '-' + 'wide-name-'.repeat(24), 'Text');
+    }
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await input.fill('Start here, then type .sizi');
+    await expect(menu).toBeVisible();
+    const box = await menu.boundingBox();
+    const anchor = await input.evaluate(async el => {
+        const { tokenPosition } = await import('/src/lib/textarea-position.js');
+        return tokenPosition(el, {start: el.value.indexOf('.'), end: el.value.length});
+    });
+    expect(box.width).toBeLessThanOrEqual(288);
+    expect(box.height).toBeLessThanOrEqual(220);
+    expect(Math.abs(box.x - anchor.left)).toBeLessThan(2);
+    const row = menu.locator('.snippet-choice.selected');
+    const [arrow, label] = await Promise.all([row.getByRole('link').boundingBox(), row.getByRole('button').boundingBox()]);
+    expect(arrow.x).toBeLessThan(label.x);
+    await expect(row.getByRole('link')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});

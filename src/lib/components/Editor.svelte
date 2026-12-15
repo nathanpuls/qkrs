@@ -46,6 +46,7 @@
     let menuFrame;
     let active = false;
     let viewUndo = null;
+    let clearHistory = false;
     let viewNotice = '';
     let inlineNotice = '';
     let inlineNoticeTimer;
@@ -222,7 +223,7 @@
         if (event.target !== editor && event.target?.closest?.('input,textarea,select,[contenteditable],[role="textbox"]')) return;
         event.preventDefault();
         const delta = event.shiftKey ? 1 : -1;
-        if (!editing && (appearance.grid || viewUndo)) {
+        if (!editing && (appearance.grid || viewUndo || clearHistory || !content)) {
             if (!tilePress) void stepInView(delta);
         } else void step(delta);
     }
@@ -235,7 +236,7 @@
         await prepareHistory();
         if (!active || !owner || editing || saving || recovery || dirty) return;
         const before = content;
-        const gridHistory = appearance.grid;
+        const quietHistory = appearance.grid || clearHistory || !before;
         timeline.record(before);
         const target = timeline.entries[timeline.index + delta];
         if (!target) return;
@@ -253,7 +254,8 @@
             timeline.move(delta);
             persist();
             viewUndo = null;
-            viewNotice = gridHistory ? '' : delta < 0 ? 'Previous page restored.' : 'Change redone.';
+            clearHistory ||= !before || !next;
+            viewNotice = quietHistory ? '' : delta < 0 ? 'Previous page restored.' : 'Change redone.';
         } catch {
             if (!active) return;
             content = saved ?? before;
@@ -406,6 +408,7 @@
                 return { key: target, label, insertion: shorthandForPage(target) ?? '[' + linkText + '](' + destination + ')' };
             })
             .sort((a, b) => Number(b.label === name) - Number(a.label === name) ||
+                Number(b.label.startsWith(name)) - Number(a.label.startsWith(name)) ||
                 Number(a.label.includes('/')) - Number(b.label.includes('/')));
         const newLinks = newPageLinkChoices(query, parent, paths);
         return query === '/' ? [...newLinks, ...existing] : [...existing, ...newLinks];
@@ -507,12 +510,12 @@
             menu.style.visibility = 'hidden';
             return;
         }
-        menu.style.maxWidth = Math.max(0, width - 2 * gap) + 'px';
+        menu.style.maxWidth = Math.min(288, Math.max(0, width - 2 * gap)) + 'px';
         const below = Math.max(0, bottom - anchor.bottom - 2 * gap);
         const above = Math.max(0, anchor.top - top - 2 * gap);
-        const fullHeight = menu.scrollHeight + 2;
+        const fullHeight = Math.min(220, menu.scrollHeight + 2);
         const flip = fullHeight > below && above > below;
-        menu.style.maxHeight = (flip ? above : below) + 'px';
+        menu.style.maxHeight = Math.min(220, flip ? above : below) + 'px';
         menu.style.left = Math.max(left + gap, Math.min(anchor.left, left + width - gap - menu.offsetWidth)) + 'px';
         menu.style.top = (flip ? anchor.top - gap - menu.offsetHeight : anchor.bottom + gap) + 'px';
         menu.style.visibility = 'visible';
@@ -1285,6 +1288,10 @@
         saveFromView(text, false);
     }
 
+    function clearViewedPage() {
+        if (content && !uploading && !recovery && !tilePress) void saveFromView('', false, 'clear');
+    }
+
     async function saveFromView(next, undo, task = false) {
         if (!owner || !loaded || !editablePath || editing || dirty || saving) return;
         const before = content;
@@ -1295,25 +1302,39 @@
         problem = '';
         viewNotice = '';
         const gridChange = task === 'grid-reorder' || (undo && viewUndo?.grid);
-        const pending = saveNote(path, next, gridChange ? before : undefined);
+        const clearChange = task === 'clear' || (undo && viewUndo?.clear);
+        const protectedChange = gridChange || clearChange;
+        const pending = (async () => {
+            if (task === 'clear') {
+                // Save a private recovery copy before removing any saved text.
+                timeline.record(before);
+                timeline.endGroup();
+                await storeHistory(path, timeline.snapshot());
+            }
+            await saveNote(path, next, protectedChange ? before : undefined);
+        })();
         writePromise = pending;
         try {
             await pending;
             if (!active) return;
-            content = saved ?? next;
+            content = protectedChange && saved === before ? next : saved ?? next;
             if (content !== next) return;
             timeline.record(before);
             if (undo && timeline.entries[timeline.index - 1]?.text === next) timeline.move(-1);
             else timeline.record(next);
             persist();
+            if (clearChange) clearHistory = true;
             const added = task === 'image' || task === 'attachment';
-            viewUndo = undo || (task && !added && !gridChange) ? null : { before, after: next, grid: gridChange };
+            viewUndo = undo || (task && !added && !protectedChange) ? null : { before, after: next, grid: gridChange, clear: clearChange };
             viewNotice = added ? (task === 'image' ? 'Image added.' : 'Added to page.') :
-                undo ? (gridChange ? '' : 'Previous page restored.') : gridChange ? 'Grid reordered.' : task ? '' : 'Page replaced.';
-        } catch {
+                undo ? (protectedChange ? '' : 'Previous page restored.') : clearChange ? 'Page cleared.' : gridChange ? 'Grid reordered.' : task ? '' : 'Page replaced.';
+        } catch (error) {
             if (!active) return;
-            content = gridChange ? (saved ?? before) : before;
-            problem = gridChange ? 'Could not save the grid order. Try again.' : task === 'attachment' ? 'Could not add the file. Your page was not changed.' :
+            content = protectedChange ? (saved ?? before) : before;
+            problem = clearChange
+                ? (error?.code === 'DRAFT_CONFLICT' ? 'The page changed elsewhere. Nothing was cleared.' :
+                    'Could not ' + (undo ? 'restore' : 'clear') + ' the page. No changes were saved.')
+                : gridChange ? 'Could not save the grid order. Try again.' : task === 'attachment' ? 'Could not add the file. Your page was not changed.' :
                 task === 'image' ? 'Could not add the image. Your page was not changed.' :
                 task === 'reorder' ? 'Could not reorder this checklist. Your page was not changed.' :
                 task ? 'Could not update this checkbox. Your page was not changed.' :
@@ -1391,10 +1412,10 @@
                         </a>
                     {:else if choice.snippetPath}
                         <div class="snippet-choice" class:selected={index === selected}>
-                            <button type="button" aria-current={index === selected} on:pointerdown|preventDefault
-                                on:click={() => choose(choice)}>{choice.label}</button>
                             <a href={pageHref(choice.snippetPath)} aria-label={'Open ' + choice.label} on:pointerdown|preventDefault
-                                on:click={event => openSuggestion(event, choice.snippetPath)}><ArrowUpRight size={14} aria-hidden="true" /></a>
+                                on:click={event => openSuggestion(event, choice.snippetPath)}><ArrowUpRight size={13} aria-hidden="true" /></a>
+                            <button type="button" title={choice.label} aria-current={index === selected} on:pointerdown|preventDefault
+                                on:click={() => choose(choice)}>{choice.label}</button>
                         </div>
                     {:else}
                         <button type="button" class:selected={index === selected} aria-current={index === selected}
@@ -1446,6 +1467,7 @@
 <NotebookToolbar historyAction={owner && loaded && editablePath ? showHistory : null} bind:owner bind:ready bind:searchOpen {editing} compact={htmlPage}
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
+    clearPage={owner && loaded && editablePath && !editing ? clearViewedPage : null}
     copySource={() => content} beforeSignOut={flush} />
     {#if inlineNotice && !editing}
         <div class="notebook-toast" role="status">{inlineNotice}</div>
@@ -1467,7 +1489,8 @@
     .dark-note .suggestions, .dark-note .suggestions button, .dark-note .suggestions a { background: var(--search); color: var(--black); }
     .dark-note .versions p, .dark-note :global(.task-done) { color: #bbb; }
     .dark-note .versions select, .dark-note .versions button,
-    .dark-note .suggestions .selected, .dark-note .suggestions :is(button, a):hover { background: #333; color: #fff; }
+    .dark-note .suggestions .selected, .dark-note .suggestions .snippet-choice:hover,
+    .dark-note .suggestions > :is(button, a):hover { background: #333; color: #fff; }
     .dark-note :global(.task-checkbox) { background: #111; border-color: #aaa; }
     .dark-note :global(.variable-popover) { outline: 1px solid #404040; }
 
@@ -1787,8 +1810,12 @@
     /* Keep the label, arrow and padding part of a single tap target. */
     .suggestions a > span, .suggestions a > :global(svg) { pointer-events: none; }
     .suggestions a > :global(svg) { flex: none; }
-    .snippet-choice { display: flex; }
-    .snippet-choice button { flex: 1; }
-    .suggestions .snippet-choice :is(button, a) { background: transparent; color: inherit; }
-    .suggestions .selected, .suggestions :is(button, a):hover { background: #f3f3f3; font-weight: 600; }
+    .snippet-choice { display: flex; min-width: 0; }
+    .snippet-choice button { flex: 1; padding-left: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .suggestions .snippet-choice :is(button, a) { background: transparent; color: inherit; font-weight: inherit; }
+    .suggestions .snippet-choice a { padding-right: 5px; opacity: .62; }
+    .suggestions .snippet-choice a:hover { opacity: 1; }
+    .suggestions .selected, .suggestions .snippet-choice:hover, .suggestions > :is(button, a):hover {
+        background: #f3f3f3; font-weight: 600;
+    }
 </style>
