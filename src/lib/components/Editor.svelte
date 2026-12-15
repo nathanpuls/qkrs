@@ -1,5 +1,6 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
+    import { goto } from '$app/navigation';
     import { ArrowUpRight, GripVertical, X } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
     import { patchTaskList } from '$lib/view-tasks.js';
@@ -129,7 +130,7 @@
     $: leadingLines = rendered.trim() ? (appearance.source.match(/^(?:[ \t]*\r?\n)*/)[0].match(/\n/g)?.length ?? 0) : 0;
     $: if (!owner) editing = false;
     $: if (!owner || editing || (viewUndo && viewUndo.after !== content)) clearPasteNotice();
-    $: choices = findChoices(catalog, completion, path);
+    $: choices = findChoices(catalog, completion, path, content);
     $: if (menu && completion && choices.length) placeMenu(completion);
 
     onMount(() => {
@@ -300,9 +301,14 @@
         resizeEditor();
     }
 
-    function findChoices(pages, match, parent) {
+    function findChoices(pages, match, parent, source) {
         if (!match) return [];
+        if (match.openReference) {
+            const target = match.openReference;
+            return [{ key: target, label: target.slice(1), openPath: target }];
+        }
         const query = match.token.toLowerCase();
+        const atEnd = !/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]/u.test(source[match.end] ?? '');
         if (query.startsWith('@')) {
             const word = query.slice(1);
             return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)));
@@ -310,8 +316,12 @@
         if (/^[$+=]/.test(query)) {
             const marker = query.startsWith('$$') ? '$$' : query[0];
             const lookup = '$' + query.slice(marker.length);
-            return pages.filter(value => value.startsWith(lookup))
-                .map(value => ({ key: value, label: value.slice(1), insertion: marker + value.slice(1) }));
+            const matches = pages.filter(value => value.startsWith(lookup));
+            return matches.map(value => {
+                    const target = '/' + value.slice(1);
+                    return { key: value, label: value.slice(1), insertion: marker + value.slice(1),
+                        openPath: matches.length === 1 && atEnd && value === lookup && pages.includes(target) ? target : undefined };
+                });
         }
 
         const paths = pages.filter(value => value.startsWith('/'));
@@ -323,6 +333,9 @@
         }).filter(choice => choice.key.includes(query))
             .sort((a, b) => Number(a.label.includes('/')) - Number(b.label.includes('/')));
         const newLinks = newPageLinkChoices(query, parent, paths);
+        if (!newLinks.length && existing.length === 1 && atEnd && existing[0].key === query) {
+            existing[0].openPath = query;
+        }
         return query === '/' ? [...newLinks, ...existing] : [...existing, ...newLinks];
     }
 
@@ -393,7 +406,7 @@
     }
 
     function finishEditorFocus(event) {
-        if (event?.relatedTarget?.closest('.variable-shortcut, .edit-delete-line')) return;
+        if (event?.relatedTarget?.closest('.variable-shortcut, .edit-delete-line, .suggestions')) return;
         completion = null;
         if (editing && window.matchMedia('(pointer: coarse)').matches) {
             closeEditor();
@@ -448,6 +461,12 @@
             const reference = editableReferenceAt(editor.value, editor.selectionStart);
             if (reference && tokenContainsPoint(editor, reference, event.clientX, event.clientY)) {
                 editor.setSelectionRange(reference.start, reference.end);
+                if (reference.path) {
+                    completion = { start: reference.start, end: reference.end,
+                        token: editor.value.slice(reference.start, reference.end), openReference: reference.path };
+                    selected = 0;
+                    return;
+                }
             }
         }
         checkCompletion();
@@ -534,6 +553,20 @@
         else openEditor();
     }
 
+    async function openSuggestion(event, target) {
+        // Modified clicks retain the link's normal browser behavior.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        try {
+            await flush();
+            if (!active || dirty || saving) return;
+            completion = null;
+            await goto(pageHref(target));
+        } catch {
+            // Leave the editor and its draft intact on a failed save.
+        }
+    }
+
     async function choose(choice) {
         if (!completion || !editor) return;
         const { start, end, token } = completion;
@@ -556,7 +589,7 @@
             return;
         }
         if (!choices.length || !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(key)) return;
-        if (key === 'Enter' && choices[selected]?.insertion === completion.token) {
+        if (key === 'Enter' && (completion.openReference || choices[selected]?.insertion === completion.token)) {
             completion = null;
             return;
         }
@@ -1095,9 +1128,17 @@
         {#if choices.length && completion}
             <div class="suggestions" bind:this={menu} role="group" aria-label="Page and variable suggestions">
                 {#each choices as choice, index (choice.key)}
-                    <button type="button" class:selected={index === selected} aria-current={index === selected}
-                        on:pointerdown|preventDefault
-                        on:click={() => choose(choice)}>{choice.label}</button>
+                    {#if choice.openPath}
+                        <a class:selected={index === selected} aria-current={index === selected}
+                            href={pageHref(choice.openPath)} on:pointerdown|preventDefault
+                            on:click={event => openSuggestion(event, choice.openPath)}>
+                            <span>{choice.label}</span><ArrowUpRight size={14} aria-hidden="true" />
+                        </a>
+                    {:else}
+                        <button type="button" class:selected={index === selected} aria-current={index === selected}
+                            on:pointerdown|preventDefault
+                            on:click={() => choose(choice)}>{choice.label}</button>
+                    {/if}
                 {/each}
             </div>
         {/if}
@@ -1155,10 +1196,10 @@
 <style>
     .dark-note #editor { background: var(--bg); color: var(--black); }
     .dark-note .versions, .dark-note .draft-recovery, .dark-note .paste-notice,
-    .dark-note .suggestions, .dark-note .suggestions button { background: var(--search); color: var(--black); }
+    .dark-note .suggestions, .dark-note .suggestions button, .dark-note .suggestions a { background: var(--search); color: var(--black); }
     .dark-note .versions p, .dark-note :global(.task-done) { color: #bbb; }
     .dark-note .versions select, .dark-note .versions button,
-    .dark-note .suggestions button.selected, .dark-note .suggestions button:hover { background: #333; color: #fff; }
+    .dark-note .suggestions .selected, .dark-note .suggestions :is(button, a):hover { background: #333; color: #fff; }
     .dark-note :global(.task-checkbox) { background: #111; border-color: #aaa; }
     .dark-note :global(.variable-popover) { outline: 1px solid #404040; }
 
@@ -1419,9 +1460,11 @@
         background: white;
         box-shadow: 0 4px 14px #00000015;
     }
-    .suggestions button {
+    .suggestions :is(button, a) {
         border: 0; background: white; cursor: pointer; color: inherit; font: inherit;
         min-width: 0; font-size: 14px; text-align: left; padding: 6px 10px; overflow-wrap: anywhere;
     }
-    .suggestions button.selected, .suggestions button:hover { background: #f3f3f3; font-weight: 600; }
+    .suggestions a { display: flex; align-items: center; justify-content: space-between; gap: 14px; text-decoration: none; }
+    .suggestions a > :global(svg) { flex: none; }
+    .suggestions .selected, .suggestions :is(button, a):hover { background: #f3f3f3; font-weight: 600; }
 </style>

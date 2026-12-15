@@ -2398,3 +2398,35 @@ test('authored HTML runs and fits both inline and in hover previews', async ({pa
     await expect(tall).toBeVisible();
     expect(await noInnerScroll(tall)).toBeFalsy();
 });
+
+test('clicking an editor reference opens its note from the full suggestion row without losing source', async ({page, request}) => {
+    const host = '/open-reference-example';
+    const target = '/open-reference-example/note';
+    const source = '@grid\n=' + target.slice(1) + '\n';
+    for (const [path, content] of [[host,source],[target,'Destination note']]) {
+        expect((await request.put(pageUrl(path), {headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    await page.goto(host);
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', {name:'Edit', exact:true}).click();
+    const editor = page.getByRole('textbox',{name:'Page source'});
+    const changed = '# Kept on the original\n\n' + source;
+    await editor.fill(changed);
+    const point = await editor.evaluate(async el => {
+        const {tokenPosition} = await import('/src/lib/textarea-position.js');
+        const start = el.value.indexOf('=open-reference-example') + 3;
+        const rect = tokenPosition(el, {start,end:start + 1});
+        return {x:rect.left + 1,y:(rect.top + rect.bottom) / 2};
+    });
+    await page.mouse.click(point.x,point.y);
+    const row = page.getByRole('group',{name:'Page and variable suggestions'})
+        .getByRole('link',{name:'open-reference-example/note',exact:true});
+    await expect(row).toBeVisible();
+    await expect(row.locator('svg')).toBeVisible();
+    expect(await editor.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd))).toBe('=' + target.slice(1));
+    const bounds = await row.boundingBox();
+    await page.mouse.click(bounds.x + bounds.width - 4, bounds.y + bounds.height / 2);
+    await expect(page).toHaveURL(target);
+    await expect(page.getByText('Destination note',{exact:true})).toBeVisible();
+    expect((await (await request.get(pageUrl(host),{headers})).json()).content).toBe(changed);
+});
