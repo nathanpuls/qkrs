@@ -106,14 +106,15 @@ markdown.renderer.rules.html_block = (tokens, index) =>
 markdown.inline.ruler.before('escape', 'literal_link', (state, silent) => {
     if (state.src[state.pos] !== '\\') return false;
     const word = /^[^\s\x60]+/.exec(state.src.slice(state.pos + 1, state.posMax))?.[0];
-    if (!word || !legacyNodes(word).some(node => node.nodeName === 'a')) return false;
+    if (!word || !(word.startsWith('+') && [...word.matchAll(variablePattern())].some(match => match.index === 0)) &&
+        !legacyNodes(word).some(node => node.nodeName === 'a')) return false;
     if (!silent) state.push('literal_link', '', 0).content = word;
     state.pos += word.length + 1;
     return true;
 });
 markdown.renderer.rules.literal_link = (tokens, i) => escape(tokens[i].content);
 
-const variablePattern = () => new RegExp(String.raw`(?<![\w/$])(\$\$|\$|%24)(${variableNamePattern})(?::([1-9]\d{0,3})(?![\w-]|\.\d))?`, 'gu');
+const variablePattern = () => new RegExp(String.raw`(?<![\w/$])(\$\$|\$|%24|(?<!\+)\+)(${variableNamePattern})(?::([1-9]\d{0,3})(?![\w-]|\.\d))?`, 'gu');
 const imageWidth = width => /^[1-9]\d{0,3}$/.test(width ?? '') && Number(width) <= 8192;
 const widthAttributes = width => imageWidth(width)
     ? ' data-variable-width="' + width + '" style="--variable-image-width:' + width + 'px"'
@@ -162,7 +163,7 @@ function renderLegacyNode(node, path) {
             if (!path) return literal;
             const key = escape(path.slice(1));
             const suffix = width === undefined ? '' : ':' + width;
-            if (prefix === '$$') {
+            if (prefix === '$$' || prefix === '+') {
                 const label = name[0].toUpperCase() + name.slice(1).replace(/[-_]/g, ' ');
                 const sized = imageWidth(width);
                 return '<button type="button" class="variable-popover-trigger" data-note-popover="' + key + '"' +
@@ -454,7 +455,7 @@ export function noteReferences(source) {
                         const target = variableNotePath(name);
                         if (target) {
                             variables.add(target.slice(1));
-                            if (marker === '$$') tooltips.add(target.slice(1));
+                            if (marker === '$$' || marker === '+') tooltips.add(target.slice(1));
                         }
                     }
                 }

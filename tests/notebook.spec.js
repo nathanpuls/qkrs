@@ -2233,6 +2233,7 @@ test('pasting notebook URLs into Edit shortens only explicit dollar references',
         await expect(editor).toHaveValue(expected);
     };
     await paste('$', url, '$countdown-to-christmas');
+    await paste('+', url, '+countdown-to-christmas');
     await paste('Preview $$', url + '/js?source=copy#clock', 'Preview $$countdown-to-christmas/js');
     await paste('', '$' + url, '$countdown-to-christmas');
     await paste('', url, url);
@@ -2302,7 +2303,7 @@ test('Z opens settings, both fonts apply notebook-wide, and the selection surviv
 
 test('the x index links to commands, tooltip references and settings', async ({ page, request }) => {
     expect((await request.put(dbUrl('notes/reference-index-fixture'), { headers,
-        data: {content: '$flat\n\n$$arnp\n\n`$$not-a-tooltip`'} })).ok()).toBeTruthy();
+        data: {content: '$flat\n\n+arnp\n\n`$$not-a-tooltip`'} })).ok()).toBeTruthy();
     await page.goto('/x');
     await expect(page.getByRole('link', {name:'Settings', exact:true})).toHaveAttribute('href', '/x/settings');
     await expect(page.getByRole('link', {name:'Keyboard shortcuts', exact:true})).toHaveAttribute('href', '/x/shortcuts');
@@ -2315,7 +2316,7 @@ test('the x index links to commands, tooltip references and settings', async ({ 
     await expect(page).toHaveURL('/x/tooltips');
     await expect(page.getByText('Sign in to view this index.')).toBeVisible();
     await signIn(page, OWNER_EMAIL);
-    await expect(page.getByRole('link', {name:'$$arnp', exact:true})).toHaveAttribute('href', '/arnp');
+    await expect(page.getByRole('link', {name:'+arnp', exact:true})).toHaveAttribute('href', '/arnp');
     await expect(page.getByText('$$flat', {exact:true})).toHaveCount(0);
     await expect(page.getByText('$$not-a-tooltip', {exact:true})).toHaveCount(0);
 });
@@ -2344,4 +2345,18 @@ test('editor gutter icons have separate hit areas even in a narrow window', asyn
         await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2, { steps: 8 });
         await expect(arrow).toBeVisible();
     }
+});
+
+test('owner can migrate old tooltip references without changing literal code or rendered tooltips', async ({ page, request }) => {
+    const path = '/legacy-tooltip-format';
+    expect((await request.put(dbUrl('notes/legacy-tooltip-format'), { headers,
+        data: {content: '$$arnp\n\n`$$arnp`'} })).ok()).toBeTruthy();
+    await page.goto('/x/tooltips');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', {name:'Update old tooltip references', exact:true}).click();
+    await expect(page.getByRole('status')).toHaveText('Updated 1 page.');
+    await expect.poll(async () => (await (await request.get(pageUrl(path))).json())?.content).toBe('+arnp\n\n`$$arnp`');
+    await page.goto(path);
+    await page.getByRole('button', {name:'Arnp', exact:true}).hover();
+    await expect(page.getByRole('region', {name:'Arnp', exact:true})).toContainText('Top-level ARNP page');
 });
