@@ -277,7 +277,7 @@
             const word = query.slice(1);
             return pageCommands.filter(choice => choice.terms.some(term => term.startsWith(word)));
         }
-        if (query.startsWith('$') || query.startsWith('+')) {
+        if (/^[$+=]/.test(query)) {
             const marker = query.startsWith('$$') ? '$$' : query[0];
             const lookup = '$' + query.slice(marker.length);
             return pages.filter(value => value.startsWith(lookup))

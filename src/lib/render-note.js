@@ -106,7 +106,7 @@ markdown.renderer.rules.html_block = (tokens, index) =>
 markdown.inline.ruler.before('escape', 'literal_link', (state, silent) => {
     if (state.src[state.pos] !== '\\') return false;
     const word = /^[^\s\x60]+/.exec(state.src.slice(state.pos + 1, state.posMax))?.[0];
-    if (!word || !(word.startsWith('+') && [...word.matchAll(variablePattern())].some(match => match.index === 0)) &&
+    if (!word || !(/^[+=]/.test(word) && [...word.matchAll(variablePattern())].some(match => match.index === 0)) &&
         !legacyNodes(word).some(node => node.nodeName === 'a')) return false;
     if (!silent) state.push('literal_link', '', 0).content = word;
     state.pos += word.length + 1;
@@ -114,7 +114,7 @@ markdown.inline.ruler.before('escape', 'literal_link', (state, silent) => {
 });
 markdown.renderer.rules.literal_link = (tokens, i) => escape(tokens[i].content);
 
-const variablePattern = () => new RegExp(String.raw`(?<![\w/$])(\$\$|\$|%24|(?<!\+)\+)(${variableNamePattern})(?::([1-9]\d{0,3})(?![\w-]|\.\d))?`, 'gu');
+const variablePattern = () => new RegExp(String.raw`(?<![\w/$])(\$\$|\$|%24|(?<!\+)\+|(?<!=)=)(${variableNamePattern})(?::([1-9]\d{0,3})(?![\w-]|\.\d))?`, 'gu');
 const imageWidth = width => /^[1-9]\d{0,3}$/.test(width ?? '') && Number(width) <= 8192;
 const widthAttributes = width => imageWidth(width)
     ? ' data-variable-width="' + width + '" style="--variable-image-width:' + width + 'px"'
@@ -260,7 +260,7 @@ markdown.renderer.rules.legacy_links = (tokens, index, options, { path = '/' }) 
     tokens[index].meta.map(node => renderLegacyNode(node, path)).join('');
 
 export function standaloneVariable(source) {
-    const single = new RegExp(String.raw`^(?:[ \t]*\r?\n)* {0,3}(?:\$|%24)(${variableNamePattern})[ \t]*(?:\r?\n[ \t]*)*$`, 'u');
+    const single = new RegExp(String.raw`^(?:[ \t]*\r?\n)* {0,3}(?:\$|%24|=)(${variableNamePattern})[ \t]*(?:\r?\n[ \t]*)*$`, 'u');
     return Boolean(variableNotePath(single.exec(noteAppearance(source).source)?.[1]));
 }
 
@@ -405,7 +405,7 @@ export function landingLinks(markup) {
 }
 
 
-const blockVariable = new RegExp(String.raw`^(?:\$|%24)(${variableNamePattern})(?::([1-9]\d{0,3}))?$`, 'u');
+const blockVariable = new RegExp(String.raw`^(?:\$|%24|=)(${variableNamePattern})(?::([1-9]\d{0,3}))?$`, 'u');
 markdown.block.ruler.before('paragraph', 'note_variable_block', (state, start, _end, silent) => {
     if (state.sCount[start] - state.blkIndent >= 4) return false;
     const literal = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trimEnd();

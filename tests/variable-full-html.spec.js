@@ -5,7 +5,7 @@ const cell = '<!DOCTYPE html><html><head><style>body{background:#0b1d16}</style>
 
 test.beforeEach(async ({ page, request }) => {
     for (const [slug, content] of Object.entries({
-        'variable-html-inbox': '$variable-html-bridge',
+        'variable-html-inbox': '=variable-html-bridge',
         'variable-html-bridge': '$variable-html-sheet',
         'variable-html-sheet': '@trigger-inbox',
         'variable-html-mixed': 'A normal note\n\n$variable-html-bridge',

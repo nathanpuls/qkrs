@@ -156,8 +156,8 @@ export function variableNotePath(name) {
 // Pasting a notebook URL after a reference marker is shorthand for its path.
 export function pastedPageReference(prefix, pasted) {
     const value = pasted.trim();
-    const before = /(?:^|\s)(\$\$?|\+)$/.exec(prefix)?.[1];
-    const included = /^(?:\$\$?|\+)/.exec(value)?.[0];
+    const before = /(?:^|\s)(\$\$?|[+=])$/.exec(prefix)?.[1];
+    const included = /^(?:\$\$?|[+=])/.exec(value)?.[0];
     if (!before && !included || before && included) return null;
     const urlText = value.slice(included?.length ?? 0);
     if (!/^https?:\/\//i.test(urlText) || /[\s\\]/.test(urlText)) return null;
@@ -172,7 +172,7 @@ export function pastedPageReference(prefix, pasted) {
 }
 
 export function* pageReferences(line, lineStart = 0) {
-    const pattern = new RegExp(String.raw`(^|\s)((?:\$\$?|\+)(${variableNamePattern})(?::[1-9]\d{0,3})?|/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+(?:/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+)*)(?=$|\s|[.,!?;:)])`, 'gu');
+    const pattern = new RegExp(String.raw`(^|\s)((?:\$\$?|[+=])(${variableNamePattern})(?::[1-9]\d{0,3})?|/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+(?:/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+)*)(?=$|\s|[.,!?;:)])`, 'gu');
     for (const match of line.matchAll(pattern)) {
         const start = lineStart + match.index + match[1].length;
         const end = start + match[2].length;
@@ -186,7 +186,7 @@ export function getCompletion(text, caret) {
     const prefix = text.slice(0, caret);
     const command = /(?:^|\r?\n) {0,3}(@[A-Za-z-]*)$/.exec(prefix);
     if (command) return { start: caret - command[1].length, end: caret, token: command[1] };
-    const match = prefix.match(new RegExp(String.raw`(?:^|\s)(/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?${variableNamePattern}/?|\+(?:${variableNamePattern}/?)?)$`, 'u'));
+    const match = prefix.match(new RegExp(String.raw`(?:^|\s)(/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?${variableNamePattern}/?|[+=](?:${variableNamePattern}/?)?)$`, 'u'));
     if (!match) return null;
     return { start: caret - match[1].length, end: caret, token: match[1] };
 }

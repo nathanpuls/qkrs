@@ -2360,3 +2360,19 @@ test('owner can migrate old tooltip references without changing literal code or 
     await page.getByRole('button', {name:'Arnp', exact:true}).hover();
     await expect(page.getByRole('region', {name:'Arnp', exact:true})).toContainText('Top-level ARNP page');
 });
+
+test('Equals autocompletes a page and includes it inline without changing legacy dollar references', async ({ page }) => {
+    await page.goto('/equals-editor-fixture');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    await editor.fill('=arn');
+    await page.getByRole('button', { name: 'arnp', exact: true }).click();
+    await expect(editor).toHaveValue('=arnp');
+    await editor.fill('=arnp\n\n$flat');
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await expect(page.locator('.note-view')).toContainText('Top-level ARNP page');
+    await expect(page.locator('.note-view')).toContainText('A string note');
+    await page.goto('/x/variables');
+    await expect(page.getByRole('link', { name: '=arnp', exact: true })).toHaveAttribute('href', '/arnp');
+});

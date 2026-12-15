@@ -41,7 +41,7 @@
         }
         const paths = new Set(pages.map(page => page.path));
         return sort(values).map(name => ({
-            name: kind === 'hashtags' ? '#' + name : kind === 'tooltips' ? '+' + name : '$' + name,
+            name: kind === 'hashtags' ? '#' + name : kind === 'tooltips' ? '+' + name : '=' + name,
             path: kind === 'hashtags' ? '/x/hashtag/' + name : paths.has('/' + name) ? '/' + name : null
         }));
     }
@@ -74,6 +74,7 @@
     <Breadcrumbs {path} {label} />
     <div class="index-content">
         {#if kind === 'tooltips'}<p>Use <code>+page</code> to preview a page on hover. Press → or O to open it, or C to copy its source.</p>{/if}
+        {#if kind === 'variables'}<p>Use <code>=page</code> to show a page inline. Older <code>$page</code> references still work.</p>{/if}
         {#if read}
             {#await read}
                 <p data-note-loading>Loading…</p>
