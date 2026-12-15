@@ -16,7 +16,7 @@ test.beforeEach(async ({ page, request }) => {
     }
 });
 
-test('an alias chain to the Sheet renders full HTML without chrome or scripts', async ({ page }) => {
+test('an alias chain to the Sheet renders full HTML with default breadcrumbs and no scripts', async ({ page }) => {
     let release;
     const gate = new Promise(resolve => { release = resolve; });
     await page.route('**/x/trigger-inbox', async route => {
@@ -32,7 +32,7 @@ test('an alias chain to the Sheet renders full HTML without chrome or scripts', 
     await expect(full.getByRole('heading', { name: 'The Magic of Christmas' })).toBeVisible();
     await expect(full.locator('body')).toHaveCSS('background-color', 'rgb(11, 29, 22)');
     await expect(full.locator('body')).not.toHaveAttribute('data-ran', 'yes');
-    await expect(page.locator('.page-heading')).toHaveCount(0);
+    await expect(page.locator('.page-heading')).toBeVisible();
 });
 
 test('full HTML stays embedded when there is other content or a tooltip', async ({ page }) => {

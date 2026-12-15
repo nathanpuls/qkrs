@@ -81,6 +81,7 @@
     $: viewPending = !editing && !problem && (!loaded || (inheritedView && !syncedSettled));
     $: htmlSource = inheritedView ? syncedContent : content;
     $: htmlPage = !editing && typeof htmlSource === 'string' && standaloneHtml(htmlSource);
+    $: showBreadcrumbs = path !== '/' && !viewPending && (editing || !appearance.bare);
     $: rendered = !editing && (inheritedView || !htmlPage) ? renderNote(content, path, owner) : '';
 
     function editFromFrame(event) {
@@ -266,6 +267,13 @@
     function findChoices(pages, match, parent) {
         if (!match) return [];
         const query = match.token.toLowerCase();
+        if (query.startsWith('@')) {
+            const word = query.slice(1);
+            return [
+                { key: 'command:bare', label: 'Hide breadcrumbs', insertion: '@bare', terms: ['hide breadcrumbs', 'no breadcrumbs', 'bare'] },
+                { key: 'command:dark', label: 'Dark mode', insertion: '@dark', terms: ['dark mode'] },
+            ].filter(choice => choice.terms.some(term => term.startsWith(word)));
+        }
         if (query.startsWith('$')) {
             const popover = query.startsWith('$$');
             const lookup = popover ? query.slice(1) : query;
@@ -884,8 +892,8 @@
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
-<main id="editorWrapper" class:standalone={htmlPage} class:view-pending={viewPending} class:dark-note={appearance.dark} data-note-loading={!loaded && !problem ? '' : undefined}>
-    {#if path !== '/' && !htmlPage && !viewPending}
+<main id="editorWrapper" class:standalone={htmlPage} class:has-breadcrumbs={htmlPage && showBreadcrumbs} class:view-pending={viewPending} class:dark-note={appearance.dark} data-note-loading={!loaded && !problem ? '' : undefined}>
+    {#if showBreadcrumbs}
         <div class="page-heading"><Breadcrumbs {path} /></div>
     {/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
@@ -1141,6 +1149,13 @@
     #editorWrapper.standalone {
         width: 100%; max-width: none; height: 100dvh; margin: 0; padding: 0;
         display: block;
+    }
+    #editorWrapper.standalone.has-breadcrumbs {
+        display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+    }
+    .standalone > .page-heading {
+        box-sizing: border-box; width: var(--notebook-width); margin-inline: auto;
+        padding-top: var(--notebook-top); padding-bottom: 12px;
     }
     .standalone :global(#htmlTools), .standalone :global(#topSearchContainer),
     .view-pending :global(#bottomBar), .view-pending :global(#topSearchContainer) { display: none !important; }

@@ -5,7 +5,7 @@ import { isolatedDocument, renderNote, standaloneHtml } from '../src/lib/render-
 
 test('only a standalone @dark at the top or bottom sets the theme', () => {
     const dark = '\r\n@dark\r\nHello';
-    assert.deepEqual(noteAppearance(dark), { dark: true, source: '\nHello', directiveLines: [1] });
+    assert.deepEqual(noteAppearance(dark), { dark: true, bare: false, source: '\nHello', directiveLines: [1] });
     assert.equal(renderNote(dark, '/dark'), '<p>Hello</p>\n');
     assert.equal(renderNote('Hello\n@dark', '/dark'), '<p>Hello</p>\n');
     assert.deepEqual(noteAppearance('@dark\nHello\n@dark').directiveLines, [0, 2]);
@@ -21,4 +21,11 @@ test('the theme supports standalone HTML and preserves original task line offset
     assert.match(isolatedDocument(html), /color-scheme:dark;background:#000;color:#fff/);
     assert.doesNotMatch(isolatedDocument(html), /@dark/);
     assert.match(renderNote('@dark\n\n- [ ] Check me', '/dark', true), /data-task-line="2"/);
+});
+
+test('bare and dark combine at the edges and stay literal inside fenced code', () => {
+    assert.deepEqual(noteAppearance('@bare\n@dark\nText'), { dark: true, bare: true, source: 'Text', directiveLines: [0, 1] });
+    assert.deepEqual(noteAppearance('Text\n@dark\n@bare').directiveLines, [1, 2]);
+    assert.equal(noteAppearance('Text\n```\n@bare').bare, false);
+    assert.match(renderNote('@bare\nText', '/normal'), /<p>Text<\/p>/);
 });
