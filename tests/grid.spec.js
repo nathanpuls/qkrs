@@ -182,6 +182,7 @@ test('owner can reorder tiles in View without moving comments and can undo', asy
         const {signInForTest} = await import('/src/lib/test/emulator-browser.js');
         await signInForTest(email);
     },owner);
+    await page.clock.install();
     const zone=tiles.first().locator('.grid-drag-zone');
     await expect(zone).toBeVisible();
     await expect(zone).toHaveCSS('cursor','grab');
@@ -197,6 +198,12 @@ test('owner can reorder tiles in View without moving comments and can undo', asy
     await expect(tiles.first().getByRole('link')).toHaveAttribute('href',b);
     await expect(page).toHaveURL(host);
     await expect(page.getByRole('textbox',{name:'Page source'})).toHaveCount(0);
+    const notice = page.locator('.grid-notice');
+    await expect(notice.getByText('Grid reordered.')).toBeVisible();
+    await expect(notice).toHaveCSS('right','12px');
+    await expect(notice).toHaveCSS('bottom','12px');
+    await page.clock.fastForward(6100);
+    await expect(notice).toHaveCount(0);
     await page.keyboard.press('Meta+z');
     await expect.poll(async()=> (await (await request.get(db(host),{headers})).json()).content).toBe(source);
     await expect(tiles.first().getByRole('link')).toHaveAttribute('href',a);
