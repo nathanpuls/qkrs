@@ -2239,3 +2239,32 @@ test('pasting notebook URLs into Edit shortens only explicit dollar references',
     await paste('$', 'https://qk.rs.example.com/note', '$https://qk.rs.example.com/note');
     await paste('$', 'https://qk.rs/x/about', '$https://qk.rs/x/about');
 });
+
+test('Create is last when only related pages match and absent when the exact page exists', async ({ page, request }) => {
+    expect((await request.put(dbUrl('notes/search-related'), { headers, data: { content: 'A plumquest text match.' } })).ok()).toBeTruthy();
+    await page.goto('/flat');
+    await signIn(page, OWNER_EMAIL);
+    const search = page.getByRole('button', { name: 'Search', exact: true });
+    const input = page.getByRole('textbox', { name: 'Page name' });
+    const results = page.getByRole('navigation', { name: 'Search results' });
+    const create = results.getByRole('button', { name: 'Create', exact: true });
+    await search.click();
+    await input.fill('plumquest');
+    await expect(results.getByRole('link', { name: 'search-related' })).toBeVisible();
+    await expect(create).toHaveCSS('font-weight', '700');
+    await expect(results.locator(':scope > :last-child')).toHaveText('Create');
+    await input.press('ArrowDown');
+    await expect(input).toHaveValue('search-related');
+    await expect(create).toBeVisible();
+    await input.press('Enter');
+    await expect(page).toHaveURL('/search-related');
+    await search.click();
+    await input.fill('search-related');
+    await expect(results.getByRole('link', { name: 'search-related' })).toBeVisible();
+    await expect(create).toHaveCount(0);
+    await input.fill('plumquest');
+    await input.press('ArrowDown');
+    await create.click();
+    await expect(page).toHaveURL('/plumquest');
+    await expect(page.getByRole('textbox', { name: 'Page source' })).toBeFocused();
+});
