@@ -32,7 +32,7 @@ test('an optional colon width keeps the original variable name and hyphenated pa
     assert.match(html, /data-variable="pic" data-variable-block data-variable-width="200"/);
     assert.match(html, /data-variable="pic" data-variable-width="320"/);
     assert.match(html, /data-variable="pic-200" data-variable-block/);
-    assert.match(html, /data-note-popover="pic" data-preview-image-width="250"[^>]*>Pic<\/button>/);
+    assert.match(html, /data-note-popover="pic" data-preview-image-width="250"[^>]*>Pic<\/a>/);
     assert.deepEqual([...noteReferences(source).variables], ['pic', 'pic-200']);
     assert.doesNotMatch(renderNote('$pic:0 $pic:8193 $pic:200.5', '/'), /data-variable-width/);
     assert.match(renderVariable('https://example.test/pic.jpg', '/pic', false, true), /<img[^>]*pic.jpg/);

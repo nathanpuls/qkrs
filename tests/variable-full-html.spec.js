@@ -61,7 +61,7 @@ test('full HTML stays embedded when there is other content or a tooltip', async 
     await expect(frame.getByRole('heading', { name: 'The Magic of Christmas' })).toBeVisible();
     await expect(page.locator('.page-heading')).toBeVisible();
     await page.goto('/variable-html-popup');
-    await page.getByRole('button', { name: 'Variable html sheet' }).hover();
+    await page.getByRole('link', { name: 'Variable html sheet', exact: true }).hover();
     await expect(frame.getByRole('heading', { name: 'The Magic of Christmas' })).toBeVisible();
     await page.goto('/variable-html-cycle');
     await expect(page.locator('.page-heading')).toBeVisible();
