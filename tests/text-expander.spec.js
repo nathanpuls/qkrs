@@ -4,14 +4,15 @@ import {readExpansionRules,expandText} from '../src/lib/text-expander.js';
 
 test('Text Expander only expands whole words in opted-in prose, not fenced code or URLs',()=>{
  const config=readExpansionRules('prefix = .\nBekah = wonderful');
- for(const [text,want] of [['@text-expander\n.Bekah','@text-expander\nwonderful'],
-   ['@text-expander\n.BEKAH','@text-expander\nwonderful'],['.Bekah',''],['@text-expander\nBekah',''],
+ for(const [text,want] of [['@text-expander\n.Bekah','@text-expander\nwonderful '],
+   ['@text-expander\n.BEKAH','@text-expander\nwonderful '],['.Bekah',''],['@text-expander\nBekah',''],
    ['@text-expander\nhttps://.Bekah',''],['@text-expander\n```\n.Bekah',''],['@text-expander\n`.Bekah','']]){
    expect(expandText(text,text.length,config)?.text??'').toBe(want);
  }
  const custom=readExpansionRules('prefix = ;;\nlogo = $logo');
  const text='@text-expander\n;;logo';
- expect(expandText(text,text.length,custom)?.text).toBe('@text-expander\n$logo');
+ expect(expandText(text,text.length,custom)?.text).toBe('@text-expander\n$logo ');
+ expect(expandText(text + ' again',text.length,custom)).toEqual({text:'@text-expander\n$logo again',caret:'@text-expander\n$logo '.length});
 
 });
 
@@ -24,7 +25,7 @@ test('typing with @text-expander inserts editable text, supports undo, and saves
  for(const [path,content] of [['/@text-expander','prefix = .\nBekah = a beautiful, wonderful person'],['/expander-example-fixture','@text-expander\n'],['/no-expander-fixture','']]){
    expect((await request.put(db(path),{headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
  }
- for(const [path,initial,expanded] of [['/expander-example-fixture','@text-expander\n','a beautiful, wonderful person'],['/no-expander-fixture','','Bekah ']]){
+ for(const [path,initial,expanded] of [['/expander-example-fixture','@text-expander\n','a beautiful, wonderful person '],['/no-expander-fixture','','Bekah ']]){
    await page.goto(path);
    await page.evaluate(async email=>{const {signInForTest}=await import('/src/lib/test/emulator-browser.js');await signInForTest(email)},owner);
    await page.getByRole('button',{name:'Edit',exact:true}).click();
@@ -60,7 +61,7 @@ test('a plain equals rule inserts a real image reference',async ({page,request})
  const input=page.getByRole('textbox',{name:'Page source'});
  await input.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
  await input.pressSequentially(';;logo',{delay:45});
- await expect(input).toHaveValue('@text-expander\nA note.\n\n$logo');
+ await expect(input).toHaveValue('@text-expander\nA note.\n\n$logo ');
  await page.getByRole('button',{name:'View',exact:true}).click();
  await expect(page.locator('#staticContentViewer img[data-note-image]')).toHaveAttribute('src',image);
  await expect(page.getByText('A note.',{exact:true})).toHaveCSS('cursor','text');
