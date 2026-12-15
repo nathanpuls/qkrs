@@ -262,7 +262,8 @@ markdown.renderer.rules.legacy_links = (tokens, index, options, { path = '/' }) 
 
 export function standaloneVariable(source) {
     const single = new RegExp(String.raw`^(?:[ \t]*\r?\n)* {0,3}(?:\$|%24|=)(${variableNamePattern})[ \t]*(?:\r?\n[ \t]*)*$`, 'u');
-    return Boolean(variableNotePath(single.exec(noteAppearance(source).source)?.[1]));
+    const appearance = noteAppearance(source);
+    return !appearance.grid && Boolean(variableNotePath(single.exec(appearance.source)?.[1]));
 }
 
 export function standaloneHtml(source) {
@@ -424,9 +425,35 @@ function withoutLineComments(source) {
 }
 
 export function renderNote(source, path, canToggleTasks = false) {
-    if (noteAppearance(source).source.trim() === liveInboxMarker) return liveInboxMarkup;
+    const appearance = noteAppearance(source);
+    if (appearance.source.trim() === liveInboxMarker) return liveInboxMarkup;
     const { text, sourceLines } = withoutLineComments(source);
-    return markdown.render(text, { path, canToggleTasks, sourceLines });
+    const env = { path, canToggleTasks, sourceLines };
+    if (!appearance.grid) return markdown.render(text, env);
+
+    // Keep the stored source as plain references. Only group top-level
+    // references in View; headings, prose, code and list nesting stay intact.
+    const tokens = markdown.parse(text, env);
+    let html = '';
+    let start = 0;
+    const entry = token => token?.type === 'note_variable_block' && token.level === 0;
+    for (let i = 0; i < tokens.length; i++) {
+        if (!entry(tokens[i])) continue;
+        html += markdown.renderer.render(tokens.slice(start, i), markdown.options, env);
+        html += '<section class="page-grid" aria-label="Page grid">';
+        while (entry(tokens[i])) {
+            const token = tokens[i++];
+            const target = '/' + token.meta.name;
+            const name = readablePath(target).slice(1).split('/').at(-1).replaceAll('-', ' ');
+            html += '<article class="page-grid-tile">' +
+                '<a class="page-grid-link" href="' + escape(pageHref(target)) + '">' + escape(name) + '</a>' +
+                '<div class="page-grid-content">' +
+                markdown.renderer.render([token], markdown.options, env) + '</div></article>';
+        }
+        html += '</section>';
+        start = i--;
+    }
+    return html + markdown.renderer.render(tokens.slice(start), markdown.options, env);
 }
 
 // A links-only homepage can use cards without a new editor or stored format.

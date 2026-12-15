@@ -2,14 +2,16 @@ export const pageCommands = [
     { key: 'command:hide-breadcrumbs', label: 'Hide breadcrumbs', insertion: '@hide-breadcrumbs',
         terms: ['hide-breadcrumbs'], description: 'Hide the breadcrumbs on this page.' },
     { key: 'command:dark', label: 'Dark mode', insertion: '@dark',
-        terms: ['dark mode'], description: 'Use a black background and white text on this page.' }
+        terms: ['dark mode'], description: 'Use a black background and white text on this page.' },
+    { key: 'command:grid', label: 'Page grid', insertion: '@grid',
+        terms: ['grid'], description: 'Display consecutive =page lines as tiles. Reorder the lines in Edit to move the tiles.' }
 ];
 
 // Page directives are allowed in groups at either end, outside fenced code.
-const directive = /^ {0,3}@(dark|hide-breadcrumbs)[ \t]*$/;
+const directive = /^ {0,3}@(dark|hide-breadcrumbs|grid)[ \t]*$/;
 export function noteAppearance(source) {
-    const result = { dark: false, hideBreadcrumbs: false, source, directiveLines: [] };
-    if (!/^ {0,3}@(dark|hide-breadcrumbs)[ \t]*$/m.test(source)) return result;
+    const result = { dark: false, hideBreadcrumbs: false, grid: false, source, directiveLines: [] };
+    if (!/^ {0,3}@(dark|hide-breadcrumbs|grid)[ \t]*$/m.test(source)) return result;
     const lines = source.split(/\r\n|\n|\r/);
     const picked = new Set();
     const first = lines.findIndex(line => line.trim());
@@ -36,7 +38,8 @@ export function noteAppearance(source) {
     }
     if (!picked.size) return result;
     result.directiveLines = [...picked].sort((a, b) => a - b);
-    for (const i of picked) result[directive.exec(lines[i])[1] === 'dark' ? 'dark' : 'hideBreadcrumbs'] = true;
+    const flags = { dark: 'dark', 'hide-breadcrumbs': 'hideBreadcrumbs', grid: 'grid' };
+    for (const i of picked) result[flags[directive.exec(lines[i])[1]]] = true;
     result.source = lines.filter((_, i) => !picked.has(i)).join('\n');
     return result;
 }
@@ -136,7 +139,7 @@ export function editableReferenceAt(text, caret) {
     if (ref) return ref;
     const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
     const rest = text.slice(lineStart);
-    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs))[ \t]*(?=\r?$)/m.exec(rest);
+    const match = /^ {0,3}(@(?:dark|hide-breadcrumbs|grid))[ \t]*(?=\r?$)/m.exec(rest);
     if (!match || match.index !== 0) return null;
     const start = lineStart + match[0].indexOf('@');
     const end = start + match[1].length;
