@@ -20,6 +20,8 @@
     export let beforeSignOut = async () => {};
 
     let searchQuery = '';
+    let browseQuery = null;
+    let searchKeyVersion = 0;
     let search;
     let searchResults;
     let activeResult = -1;
@@ -36,7 +38,8 @@
         normalizedTarget && normalizedTarget !== '/' && !indexedPages.some(page => page.path === normalizedTarget)
         ? normalizedTarget : null;
     $: candidates = owner ? indexedPages : visiblePaths;
-    $: query = searchQueryFor(searchQuery);
+    // Keep the original matches while the arrow keys preview their paths.
+    $: query = searchQueryFor(browseQuery ?? searchQuery);
     $: matches = findPages(candidates, query);
     $: if (activeResult >= matches.length) activeResult = -1;
     $: if (!owner) pages = [];
@@ -101,7 +104,7 @@
         ++catalogRequest;
         searchOpen = false;
         searchQuery = '';
-        activeResult = -1;
+        resetSearchBrowsing();
     }
 
     function dismissPanels(event) {
@@ -156,6 +159,12 @@
         else openSearchTarget(matches[activeResult]?.path ?? typedPath);
     }
 
+    function resetSearchBrowsing() {
+        ++searchKeyVersion;
+        browseQuery = null;
+        activeResult = -1;
+    }
+
     async function searchKey(event) {
         if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !matches.length) return;
         if (event.key === 'ArrowRight') {
@@ -171,7 +180,14 @@
         const delta = event.key === 'ArrowDown' ? 1 : -1;
         activeResult = activeResult === -1 ? (delta > 0 ? 0 : matches.length - 1)
             : (activeResult + delta + matches.length) % matches.length;
+        const selection = matches[activeResult];
+        if (browseQuery === null) browseQuery = searchQuery;
+        searchQuery = selection.path === '/' ? '/' : searchLabel(selection.path);
+        const version = ++searchKeyVersion;
+        const field = event.currentTarget;
         await tick();
+        if (version !== searchKeyVersion || field !== search) return;
+        field.setSelectionRange(field.value.length, field.value.length);
         searchResults?.querySelector('a.keyboard-active')?.scrollIntoView({ block: 'nearest' });
     }
 
@@ -260,7 +276,7 @@
     <form id="topSearchContainer" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
         <input id="topSearchInput" bind:this={search} bind:value={searchQuery} type="text"
             placeholder="Find a page" aria-label="Page name" autocomplete="off"
-            on:keydown={searchKey} on:input={() => activeResult = -1} />
+            on:keydown={searchKey} on:input={resetSearchBrowsing} />
         <button id="clearSearchBtn" type="button" aria-label="Close search" on:click={closeSearch}>
             <X size="1em" aria-hidden="true" />
         </button>
