@@ -1263,7 +1263,6 @@
         font-size: .85em;
         font-weight: 650;
     }
-    .note-view :global(.page-grid-link::first-letter) { text-transform: uppercase; }
     .note-view :global(.page-grid-content) {
         min-width: 0;
         min-height: 0;

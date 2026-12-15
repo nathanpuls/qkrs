@@ -66,7 +66,7 @@ test('grid fits compact HTML and tall images and keeps nested labels and dark st
         const weather = tiles.nth(0).locator('iframe');
         await expect(weather.contentFrame().getByText('Weather details')).toBeVisible();
         await expect.poll(() => weather.contentFrame().locator('html').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
-        await expect(tiles.nth(1).getByRole('link', {name:'grid fit fixture/links'})).toBeVisible();
+        await expect(tiles.nth(1).getByRole('link', {name:'grid fit fixture / links', exact:true})).toBeVisible();
         await expect(tiles.nth(1)).toHaveCSS('background-color','rgb(0, 0, 0)');
         const image = tiles.nth(2).getByRole('img');
         await expect(image).toBeVisible();
