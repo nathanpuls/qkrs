@@ -9,6 +9,12 @@ test('Text Expander only expands whole words in opted-in prose, not fenced code 
    ['@text-expander\nhttps://.Bekah',''],['@text-expander\n```\n.Bekah',''],['@text-expander\n`.Bekah','']]){
    expect(expandText(text,text.length,config)?.text??'').toBe(want);
  }
+ const blank=readExpansionRules('prefix =\nBekah = wonderful');
+ const bare='@text-expander\nBekah';
+ expect(blank.prefix).toBe('');
+ expect(expandText(bare,bare.length,blank)?.text).toBe('@text-expander\nwonderful ');
+ expect(expandText('@text-expander\nOtherBekah','@text-expander\nOtherBekah'.length,blank)).toBeNull();
+ expect(readExpansionRules('Bekah = wonderful').prefix).toBe('.');
  const custom=readExpansionRules('prefix = ;;\nlogo = $logo');
  const text='@text-expander\n;;logo';
  expect(expandText(text,text.length,custom)?.text).toBe('@text-expander\n$logo ');
