@@ -90,7 +90,7 @@ test('Right Arrow opens the first match only from the end of the search text', a
 });
 
 
-test('long result lists use a thin monochrome scrollbar and still scroll', async ({ page }) => {
+test('long result lists use a thin gray scrollbar and still scroll', async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 620 });
     await page.goto('/x/about');
     const search = page.getByRole('button', { name: 'Search', exact: true });
@@ -109,7 +109,7 @@ test('long result lists use a thin monochrome scrollbar and still scroll', async
     await input.fill('scrollbar-example');
     await expect(results.getByRole('link')).toHaveCount(32);
     await expect(results).toHaveCSS('scrollbar-width', 'thin');
-    await expect(results).toHaveCSS('scrollbar-color', 'rgb(17, 17, 17) rgba(0, 0, 0, 0)');
+    await expect(results).toHaveCSS('scrollbar-color', 'rgb(168, 168, 168) rgba(0, 0, 0, 0)');
     expect(await results.evaluate(node => node.scrollHeight)).toBeGreaterThan(await results.evaluate(node => node.clientHeight));
     await input.press('ArrowUp');
     await expect.poll(() => results.evaluate(node => node.scrollTop)).toBeGreaterThan(0);

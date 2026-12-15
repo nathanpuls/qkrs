@@ -1030,13 +1030,13 @@
     .note-view :global(.variable-popover-body) {
         min-height: 0; overflow: auto; overscroll-behavior: contain;
         padding: 8px 12px 10px; border-radius: inherit;
-        scrollbar-width: thin; scrollbar-color: var(--black, #222) transparent;
+        scrollbar-width: thin; scrollbar-color: var(--quiet-scroll-thumb) transparent;
     }
     @supports not (scrollbar-width: thin) {
         .note-view :global(.variable-popover-body::-webkit-scrollbar) { width: 6px; }
         .note-view :global(.variable-popover-body::-webkit-scrollbar-track) { background: transparent; }
         .note-view :global(.variable-popover-body::-webkit-scrollbar-thumb) {
-            background: var(--black, #222); border-radius: 3px;
+            background: var(--quiet-scroll-thumb); border-radius: 3px;
         }
     }
     .note-view :global(.variable-popover-body > :first-child) { margin-top: 0; }

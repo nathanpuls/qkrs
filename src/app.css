@@ -56,6 +56,7 @@
   --bg: var(--white);
   --white: #FFFFFF;
   --black: #111111;
+  --quiet-scroll-thumb: #a8a8a8;
   --primary: var(--black);
   --light-gray: #ccc;
   --dark-background: rgba(17, 17, 17, 0.95);
@@ -75,6 +76,7 @@
   background: #000;
   --bg: #000;
   --black: #fff;
+  --quiet-scroll-thumb: #777;
   --search: #171717;
   --bottom-bar: #000;
   --light-gray: #aaa;

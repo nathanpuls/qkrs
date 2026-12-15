@@ -373,11 +373,11 @@
     .matches { position: absolute; top: 100%; max-height: 55vh; overflow: auto;
         background: var(--search); border-radius: 0 0 var(--search-radius) var(--search-radius);
         box-sizing: border-box; left: -1px; width: calc(100% + 2px); border: 1px solid #a7a7a7; border-top: 0; }
-    .matches { scrollbar-width: thin; scrollbar-color: var(--black, #222) transparent; }
+    .matches { scrollbar-width: thin; scrollbar-color: var(--quiet-scroll-thumb) transparent; }
     @supports not (scrollbar-width: thin) {
         .matches::-webkit-scrollbar { width: 6px; }
         .matches::-webkit-scrollbar-track { background: transparent; }
-        .matches::-webkit-scrollbar-thumb { background: var(--black, #222); border-radius: 3px; }
+        .matches::-webkit-scrollbar-thumb { background: var(--quiet-scroll-thumb); border-radius: 3px; }
     }
     .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; }
     .create-result { display: block; width: 100%; padding: .6rem 1rem; border: 0;
