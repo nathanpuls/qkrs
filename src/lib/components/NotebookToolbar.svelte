@@ -1,6 +1,6 @@
 <script>
     import { onMount, tick } from 'svelte';
-    import { Check, Ellipsis, History, Copy, Link2, PanelBottomClose, Pencil, QrCode, Search, X } from '@lucide/svelte';
+    import { Check, Ellipsis, History, Copy, Link2, PanelBottomClose, Pencil, QrCode, Search, Settings, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { getOwnerPages } from '$lib/firebase.js';
     import { isAppPath, needsDocumentNavigation, normalizePath, pageHref, readablePath } from '$lib/notes.js';
@@ -235,6 +235,11 @@
         edit?.();
     }
 
+    function openSettings() {
+        overflowOpen = false;
+        if (location.pathname !== '/x/settings') goto('/x/settings');
+    }
+
     const copyContent = () => copy(copySource(), 'content');
     const copyLink = () => copy(location.href, 'link');
 
@@ -262,6 +267,12 @@
             !event.target?.closest?.('input, textarea, [contenteditable]')) {
             event.preventDefault();
             toggleCollapsed();
+            return;
+        }
+        if (event.key === 'z' && !event.repeat && !editing && !searchOpen && !qrOpen &&
+            !event.target?.closest?.('input, textarea, select, [contenteditable]') && !window.getSelection()?.toString()) {
+            event.preventDefault();
+            openSettings();
             return;
         }
         if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
@@ -356,6 +367,7 @@
             <button type="button" on:click={toggleCollapsed} aria-keyshortcuts="T">
                 <PanelBottomClose size={16} aria-hidden="true" /> Hide toolbar
             </button>
+            <button type="button" on:click={openSettings} aria-keyshortcuts="Z"><Settings size={16} aria-hidden="true" /> Settings</button>
             <OwnerAccess bind:owner bind:ready withIcon {beforeSignOut} />
             <button type="button" on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode size={16} aria-hidden="true" /> QR code</button>
         </div>

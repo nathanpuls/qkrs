@@ -72,7 +72,7 @@
 <style>
     /* Scope styles to this component or use module css. Since it's a page, we can put it in <style> */
     :global(body) {
-        font-family: "Manrope Variable", sans-serif;
+        font-family: var(--notebook-font);
         background: #ffffff;
         color: #111111;
         margin: 0;
@@ -129,7 +129,7 @@
         background: #f8f8f8;
         padding: 2px 6px;
         border-radius: 4px;
-        font-family: monospace;
+        font-family: inherit;
         font-size: 15px;
         color: #111111;
         display: inline-block;

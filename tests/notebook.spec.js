@@ -2268,3 +2268,54 @@ test('Create is last when only related pages match and absent when the exact pag
     await expect(page).toHaveURL('/plumquest');
     await expect(page.getByRole('textbox', { name: 'Page source' })).toBeFocused();
 });
+
+test('Z opens settings, both fonts apply notebook-wide, and the selection survives reload', async ({ page }) => {
+    await page.goto('/example');
+    const font = () => page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
+    expect(await font()).toContain('Manrope');
+    await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeEnabled();
+    await page.keyboard.press('z');
+    await expect(page).toHaveURL('/x/settings');
+    const manrope = page.getByRole('radio', { name: 'Manrope', exact: true });
+    const system = page.getByRole('radio', { name: 'System UI', exact: true });
+    await expect(manrope).toBeChecked();
+    await system.check();
+    await expect(page.locator('body')).toHaveCSS('font-family', /^system-ui/);
+    await page.reload();
+    await expect(system).toBeChecked();
+    await page.goto('/example');
+    await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toHaveCSS('font-family', /^system-ui/);
+    await expect(page.locator('.note-view')).toHaveCSS('font-family', /^system-ui/);
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    await expect(editor).toHaveCSS('font-family', /^system-ui/);
+    await editor.press('z');
+    await expect(page).toHaveURL('/example');
+    await editor.press('Escape');
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page).toHaveURL('/x/settings');
+    await manrope.check();
+    expect(await font()).toContain('Manrope');
+});
+
+test('the x index links to commands, tooltip references and settings', async ({ page, request }) => {
+    expect((await request.put(dbUrl('notes/reference-index-fixture'), { headers,
+        data: {content: '$flat\n\n$$arnp\n\n`$$not-a-tooltip`'} })).ok()).toBeTruthy();
+    await page.goto('/x');
+    await expect(page.getByRole('link', {name:'Settings', exact:true})).toHaveAttribute('href', '/x/settings');
+    await expect(page.getByRole('link', {name:'Keyboard shortcuts', exact:true})).toHaveAttribute('href', '/x/shortcuts');
+    await page.getByRole('link', {name:'Commands', exact:true}).click();
+    await expect(page).toHaveURL('/x/commands');
+    await expect(page.getByText('@dark', {exact:true})).toBeVisible();
+    await expect(page.getByText('@hide-breadcrumbs', {exact:true})).toBeVisible();
+    await page.goBack();
+    await page.getByRole('link', {name:'Tooltips', exact:true}).click();
+    await expect(page).toHaveURL('/x/tooltips');
+    await expect(page.getByText('Sign in to view this index.')).toBeVisible();
+    await signIn(page, OWNER_EMAIL);
+    await expect(page.getByRole('link', {name:'$$arnp', exact:true})).toHaveAttribute('href', '/arnp');
+    await expect(page.getByText('$$flat', {exact:true})).toHaveCount(0);
+    await expect(page.getByText('$$not-a-tooltip', {exact:true})).toHaveCount(0);
+});

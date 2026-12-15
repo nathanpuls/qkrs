@@ -1,5 +1,5 @@
 <script>
-    import { ArrowLeftRight, CircleX, Copy, Link2, Pencil, QrCode, PanelBottomClose, Search } from '@lucide/svelte';
+    import { ArrowLeftRight, CircleX, Copy, Link2, Pencil, QrCode, PanelBottomClose, Search, Settings } from '@lucide/svelte';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
     import HomeIcon from '$lib/components/HomeIcon.svelte';
     import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
@@ -57,7 +57,7 @@
             <div class="shortcut-icon"><Link2 aria-hidden="true" /></div>
             <div class="shortcut-content">
                 <h3>Open Previewed Page <span class="shortcut">O</span></h3>
-                <p>While a preview is open, press O to open its page or C to copy its content.</p>
+                <p>While a preview is open, press → or O to open its page or C to copy its content.</p>
             </div>
         </li>
         <li class="shortcut-item">
@@ -103,6 +103,14 @@
         </li>
 
         <li class="shortcut-item">
+            <div class="icon-container"><Settings aria-hidden="true" /></div>
+            <div class="shortcut-content">
+                <h3>Settings <span class="shortcut">Z</span></h3>
+                <p>Switch between Manrope and System UI for this browser.</p>
+            </div>
+        </li>
+
+        <li class="shortcut-item">
             <div class="icon-container"><QrCode aria-hidden="true" /></div>
             <div class="shortcut-content">
                 <h3>QR Code <span class="shortcut">Q</span></h3>
@@ -131,7 +139,7 @@
 
 <style>
     :global(body) {
-        font-family: "Manrope Variable", sans-serif;
+        font-family: var(--notebook-font);
         background: #ffffff;
         color: #111111;
         margin: 0;
@@ -196,7 +204,7 @@
     .shortcut {
         background: #eee;
         color: #111;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-family: inherit;
         font-weight: 600;
         font-size: 0.9em;
         padding: 2px 7px;

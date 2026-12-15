@@ -439,7 +439,8 @@ export function renderVariable(source, path, block = false, sized = false) {
 export function noteReferences(source) {
     const tags = new Set();
     const variables = new Set();
-    if (!source || standaloneHtml(source)) return { tags, variables };
+    const tooltips = new Set();
+    if (!source || standaloneHtml(source)) return { tags, variables, tooltips };
     for (const block of markdown.parse(withoutLineComments(source).text, {})) {
         if (block.type === 'note_variable_block') variables.add(block.meta.name);
         for (const token of block.children ?? []) {
@@ -449,13 +450,16 @@ export function noteReferences(source) {
                     const tag = attr(node, 'href').match(tagHref)?.[1];
                     if (tag && tag.length <= 128) tags.add(tag);
                 } else if (node.nodeName === '#text') {
-                    for (const [,, name] of node.value.matchAll(variablePattern())) {
+                    for (const [, marker, name] of node.value.matchAll(variablePattern())) {
                         const target = variableNotePath(name);
-                        if (target) variables.add(target.slice(1));
+                        if (target) {
+                            variables.add(target.slice(1));
+                            if (marker === '$$') tooltips.add(target.slice(1));
+                        }
                     }
                 }
             }
         }
     }
-    return { tags, variables };
+    return { tags, variables, tooltips };
 }
