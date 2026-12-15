@@ -14,7 +14,7 @@ The shortcuts at `/x/shortcuts` are a regular editable notebook page. Use backti
 
 ## Images and subdomains
 
-A standalone direct image URL, including an Unsplash photo URL, embeds in View. Pasted raster data is decoded and saved as a static PNG (5 MiB input and output, 16 megapixels maximum). This uses the existing Realtime Database. The `qkrsImages` rules protect production uploads. The verified owner can create immutable records, and a public reader with the random image URL can read that image. Listing is denied. Removing a link leaves the image available for history. Base64 adds about one third to storage size.
+A standalone direct image URL, including an Unsplash photo URL, embeds in View. Pasted raster data is decoded and saved as a static PNG (5 MiB input and output, 16 megapixels maximum). This uses the existing Realtime Database. The `qkrsImages` rules protect production uploads. The verified owner can create immutable records, and a public reader with the random image URL can read that image. The owner can list image keys in `/x/images`; visitors cannot enumerate them. Removing a link leaves the image available for history. Base64 adds about one third to storage size.
 
 The subdomain handler checks for an exact current or legacy note before applying a single-line template like `nathanpuls.com/$` in `/n`. An empty note counts as an exact match. A template applies only to incoming subdomain paths, leaving apex navigation available for editing. The `go-qkrs` Worker and Pages use the same resolver. A single link in an exact note redirects directly from the subdomain, including its root. Use a bare URL, a slash link like `/search`, or a standalone Markdown link. Prose or an empty note opens the canonical page.
 

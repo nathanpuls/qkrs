@@ -15,6 +15,7 @@
       }
     },
     "qkrsImages": {
+      ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'",
       "$id": {
         ".read": "$id.matches(/^[a-f0-9-]{36}$/)",
         ".write": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && !data.exists() && newData.exists()",
