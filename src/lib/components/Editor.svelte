@@ -48,6 +48,8 @@
     let active = false;
     let viewUndo = null;
     let viewNotice = '';
+    let inlineNotice = '';
+    let inlineNoticeTimer;
     let noticeTimer;
     let noticeElement;
     $: armViewNotice(Boolean(viewNotice), viewNotice, viewUndo);
@@ -161,6 +163,7 @@
             viewport?.removeEventListener('scroll', scheduleMenu);
             cancelAnimationFrame(menuFrame);
             clearTimeout(noticeTimer);
+            clearTimeout(inlineNoticeTimer);
             flush().catch(() => {});
         };
     });
@@ -778,7 +781,7 @@
                 syncedSettled = true;
             };
             const stopVariables = setupVariables(node, directInbox ? value => resolveDocument(value, true) : undefined,
-                variablePage ? resolveDocument : undefined, canToggleGridTasks);
+                variablePage ? resolveDocument : undefined, canToggleGridTasks, showInlineNotice);
             fitSingleImage();
             cleanup = () => {
                 gridObserver.disconnect();
@@ -931,7 +934,14 @@
         blockTileClick = false;
     }
 
+    function showInlineNotice(message) {
+        clearTimeout(inlineNoticeTimer);
+        inlineNotice = message;
+        inlineNoticeTimer = setTimeout(() => inlineNotice = '', 6000);
+    }
+
     function viewClick(event) {
+        if (event.defaultPrevented || event.target.closest('.note-inline-code')) return;
         playAudioCue(event);
         if (searchOpen || event.target.closest('a, img, audio, summary, .note-audio, .variable-popover, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
             window.getSelection()?.toString()) return;
@@ -1399,7 +1409,9 @@
     editPending={!ready || (owner && editablePath && !loaded && !problem)}
     edit={owner && loaded && editablePath ? toggleEditor : null}
     copySource={() => content} beforeSignOut={flush} />
-    {#if owner && !editing && viewNotice}
+    {#if inlineNotice && !editing}
+        <div class="notebook-toast" role="status">{inlineNotice}</div>
+    {:else if owner && !editing && viewNotice}
         <div class="notebook-toast" bind:this={noticeElement}
             on:pointerleave={() => armViewNotice(Boolean(viewNotice))} on:focusout={() => armViewNotice(Boolean(viewNotice))}>
             <span role="status">{viewNotice}</span>
@@ -1548,7 +1560,7 @@
         font-size: clamp(.81rem, 4.05cqw, 1.43rem);
         line-height: 1.22;
     }
-    .note-view :global(.page-grid-content :is(a, input, label, button, summary, audio, iframe[data-grid-document])) {
+    .note-view :global(.page-grid-content :is(a, input, label, button, summary, audio, .note-inline-code, iframe[data-grid-document])) {
         pointer-events: auto;
     }
     .note-view :global(.page-grid-content iframe[data-grid-document]) { cursor: pointer; }

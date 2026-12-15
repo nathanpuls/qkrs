@@ -14,6 +14,9 @@ installNoteHtml(markdown, isolatedDocument);
 const renderFence = markdown.renderer.rules.fence;
 markdown.renderer.rules.fence = (...args) => codeBlockMarkup(renderFence(...args));
 
+markdown.renderer.rules.code_inline = (tokens, index) =>
+    '<code class="note-inline-code" role="button" tabindex="0">' + escape(tokens[index].content) + '</code>';
+
 function youtubeId(url) {
     const host = url.hostname.toLowerCase();
     let id;
