@@ -1,4 +1,5 @@
 <script>
+	import { onMount } from "svelte";
 	import { readablePath } from "$lib/notes.js";
 	import "../app.css";
 	import "@fontsource-variable/manrope";
@@ -14,6 +15,15 @@
 		console.log("New version available, reloading...");
 		location.reload();
 	}
+
+    onMount(() => {
+        const syncBreadcrumbs = event => {
+            if (event.key === 'qkrs:breadcrumbs' || event.key === null)
+                document.documentElement.classList.toggle('qk-hide-breadcrumbs', event.newValue === 'hidden');
+        };
+        window.addEventListener('storage', syncBreadcrumbs);
+        return () => window.removeEventListener('storage', syncBreadcrumbs);
+    });
 
 	let cancelRestore = () => {};
 

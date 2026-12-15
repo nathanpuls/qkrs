@@ -1,6 +1,6 @@
 <script>
     import { onMount, tick } from 'svelte';
-    import { Check, Ellipsis, History, Copy, Link2, PanelBottomClose, Pencil, QrCode, Search, Settings, X } from '@lucide/svelte';
+    import { Check, History, Copy, Link2, PanelBottomClose, Pencil, QrCode, Search, Settings, X } from '@lucide/svelte';
     import { goto } from '$app/navigation';
     import { getExactSearchPage, getOwnerPages } from '$lib/firebase.js';
     import { isAppPath, needsDocumentNavigation, normalizePath, pageHref, readablePath } from '$lib/notes.js';
@@ -64,10 +64,9 @@
     let searchForm;
     let searchButton;
     let qrOpen = false;
-    let overflowOpen = false;
-    let overflow;
-    let overflowTrigger;
     let collapsed = false;
+    let hideToolbarButton;
+    let showToolbarButton;
     const collapseKey = 'qkrs:toolbar-collapsed';
     let notice = '';
     let noticeTimer;
@@ -91,7 +90,6 @@
     });
 
     async function openSearch() {
-        overflowOpen = false;
         searchHover = false;
         searchOpen = true;
         catalogReady = false;
@@ -176,25 +174,20 @@
 
     function dismissPanels(event) {
         if (!searchOnly && searchOpen && !searchForm?.contains(event.target) &&
-            !searchButton?.contains(event.target) && !overflow?.contains(event.target)) closeSearch();
-        if (overflowOpen && !overflow?.contains(event.target)) overflowOpen = false;
+            !searchButton?.contains(event.target)) closeSearch();
     }
 
-    function toggleOverflow() {
-        overflowOpen = !overflowOpen;
-        if (overflowOpen) closeSearch();
-    }
-
-    function toggleCollapsed() {
+    async function toggleCollapsed(event) {
         collapsed = !collapsed;
         document.documentElement.classList.toggle('qk-toolbar-collapsed', collapsed);
-        overflowOpen = false;
         try { localStorage.setItem(collapseKey, collapsed ? '1' : '0'); } catch { /* Applies for this visit. */ }
-        overflowTrigger?.focus();
+        if (event?.type === 'click') {
+            await tick();
+            (collapsed ? showToolbarButton : hideToolbarButton)?.focus({ preventScroll: true });
+        }
     }
 
     function openQr() {
-        overflowOpen = false;
         qrOpen = true;
     }
 
@@ -288,12 +281,10 @@
     }
 
     function requestEdit() {
-        overflowOpen = false;
         edit?.();
     }
 
     function openSettings() {
-        overflowOpen = false;
         if (location.pathname !== '/x/settings') goto('/x/settings');
     }
 
@@ -316,10 +307,6 @@
         }
         if (event.key === 'Escape') {
             if (qrOpen) qrOpen = false;
-            else if (overflowOpen) {
-                overflowOpen = false;
-                overflowTrigger?.focus();
-            }
             else if (searchOpen) closeSearch();
             else if (editing) edit?.();
             return;
@@ -337,7 +324,6 @@
             return;
         }
         if (event.target?.closest?.('input, textarea, button, a, [contenteditable]')) return;
-        if (overflowOpen) return;
         if (event.key === 'x' && owner && clearPage && !editing && !searchOpen && !qrOpen &&
             !event.repeat && !event.shiftKey && !event.target?.closest?.('select, summary, audio, video, [role="button"], [role="menuitem"], [role="textbox"], [popover]') &&
             !document.querySelector('[role="dialog"], .variable-popover:popover-open') &&
@@ -403,7 +389,6 @@
     </div>
 {:else}
 <div id={compact ? 'htmlTools' : 'bottomBar'} class:compact class:collapsed={!compact && collapsed}>
-    {#if compact || !collapsed}
       <div class="toolbar-main">
         {#if !compact}
             <button type="button" disabled={!mounted} bind:this={searchButton} on:click={openSearch}
@@ -429,27 +414,22 @@
                 {/if}
             </button>
         {/if}
-      </div>
-    {/if}
-    <div class="toolbar-overflow" bind:this={overflow} hidden={compact}>
-        <button type="button" bind:this={overflowTrigger} disabled={!mounted}
-            on:click={collapsed ? toggleCollapsed : toggleOverflow}
-            title={collapsed ? undefined : 'More options'}
-            aria-label={collapsed ? 'Show toolbar' : 'More options'}
-            aria-keyshortcuts={collapsed ? 'T' : undefined}
-            aria-expanded={collapsed ? undefined : overflowOpen}
-            aria-controls={collapsed ? undefined : 'toolbar-overflow-panel'}>
-            <Ellipsis aria-hidden="true" />
-        </button>
-        <div class="overflow-panel" id="toolbar-overflow-panel" hidden={!overflowOpen || collapsed} role="group" aria-label="Toolbar options">
-            <button type="button" on:click={toggleCollapsed} aria-keyshortcuts="T">
-                <PanelBottomClose size={16} aria-hidden="true" /> Hide toolbar
-            </button>
-            <button type="button" on:click={openSettings} aria-keyshortcuts="Z"><Settings size={16} aria-hidden="true" /> Settings</button>
-            <OwnerAccess bind:owner bind:ready withIcon {beforeSignOut} />
-            <button type="button" on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode size={16} aria-hidden="true" /> QR code</button>
+        {#if !compact}
+            <button type="button" disabled={!mounted} on:click={openQr} title="QR Code (Q)" aria-label="QR code"><QrCode aria-hidden="true" /></button>
+            <button type="button" disabled={!mounted} on:click={openSettings} title="Settings (Z)" aria-label="Settings"><Settings aria-hidden="true" /></button>
+        {/if}
+        <div class="toolbar-access" hidden={compact}>
+            <OwnerAccess bind:owner bind:ready icon {beforeSignOut} />
         </div>
-    </div>
+        {#if !compact}
+            <button type="button" bind:this={hideToolbarButton} disabled={!mounted} on:click={toggleCollapsed}
+                title="Hide toolbar (T)" aria-label="Hide toolbar" aria-keyshortcuts="T"><PanelBottomClose aria-hidden="true" /></button>
+        {/if}
+      </div>
+    {#if !compact}
+        <button class="toolbar-restore" type="button" bind:this={showToolbarButton} disabled={!mounted}
+            aria-label="Show toolbar" aria-keyshortcuts="T" on:click={toggleCollapsed}></button>
+    {/if}
 </div>
 {/if}
 {#if notice}<div class="notebook-toast" role="status">{notice}</div>{/if}
@@ -500,43 +480,34 @@
     .matches.mouse-moved a:hover, .matches a:focus-visible, .matches a.keyboard-active { background: #8882; }
     .search-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden;
         clip-path: inset(50%); white-space: nowrap; }
-    @media (max-width: 440px) {
-        #bottomBar:has([aria-label="Page history"]) { gap: 0; }
-        #bottomBar:has([aria-label="Page history"]) :global(button) { width: min(12vw, 44px); min-width: 0; }
+    #bottomBar {
+        position: fixed; inset: auto 0 0; z-index: 9999;
+        display: flex; justify-content: center; align-items: center;
+        width: 100%; height: calc(60px + env(safe-area-inset-bottom));
+        padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box;
+        gap: clamp(0px, calc((100vw - 352px) / 10), 11px);
+        color: var(--black); background: var(--bottom-bar);
     }
+    #bottomBar :global(button) {
+        display: grid; place-items: center; flex: 0 1 44px; min-width: 0; height: 44px;
+        border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+    }
+    #bottomBar :global(svg) { width: clamp(17px, 5vw, 22px); height: clamp(17px, 5vw, 22px); }
+    #bottomBar :global(button:focus-visible) { outline: 2px solid currentColor; outline-offset: -4px; border-radius: 6px; }
+    #bottomBar :global(button:disabled) { cursor: default; }
     #bottomBar .edit-control:disabled { visibility: hidden; }
-    .toolbar-main { display: contents; }
+    #bottomBar :global([role="alert"]) {
+        position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+        background: var(--bg); color: var(--black); font-size: .8rem; padding: 6px 12px; max-width: 230px;
+    }
+    .toolbar-main, .toolbar-access:not([hidden]) { display: contents; }
+    #bottomBar .toolbar-restore { display: none; }
     :global(html.qk-toolbar-collapsed) #bottomBar .toolbar-main { display: none; }
-    #bottomBar.collapsed, :global(html.qk-toolbar-collapsed) #bottomBar {
-        left: 50% !important; right: auto !important; transform: translateX(-50%);
-        width: 44px !important; height: 44px !important; bottom: 6px !important;
-        border-radius: 50%; background: transparent !important;
+    :global(html.qk-toolbar-collapsed) #bottomBar {
+        left: 50%; right: auto; bottom: max(6px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+        width: 44px; height: 44px; padding: 0; background: transparent;
     }
-    #bottomBar.collapsed .toolbar-overflow > button,
-    :global(html.qk-toolbar-collapsed) #bottomBar .toolbar-overflow > button { margin: 0 !important; width: 44px; height: 44px; }
-    #bottomBar.collapsed .toolbar-overflow > button :global(svg),
-    :global(html.qk-toolbar-collapsed) #bottomBar .toolbar-overflow > button :global(svg) { display: none; }
-    .toolbar-overflow { position: relative; }
-    .toolbar-overflow[hidden], .overflow-panel[hidden] { display: none; }
-    .overflow-panel {
-        position: absolute; right: 0; bottom: calc(100% + 12px);
-        display: grid; min-width: 174px; max-width: calc(100vw - 16px);
-        max-height: calc(100dvh - 78px); overflow-y: auto;
-        background: var(--bg); border-radius: 10px; padding: 5px;
-        box-shadow: 0 3px 14px #0002;
-    }
-    #bottomBar .overflow-panel :global(button) {
-        margin: 0 !important; padding: 0 12px !important; min-height: 42px !important;
-        justify-content: flex-start !important; gap: 8px;
-        font: inherit !important; font-size: .9rem !important; white-space: nowrap;
-    }
-    #bottomBar .overflow-panel :global(button:hover) { background: #8882 !important; border-radius: 6px; }
-    #bottomBar .overflow-panel :global(button:focus-visible) { outline: 2px solid currentColor !important; outline-offset: -2px; }
-    #bottomBar .toolbar-overflow > button :global(svg) { color: var(--toolbar-more, #8e8e93); }
-    :global(.dark-note) .overflow-panel { border: 1px solid #444; }
-    #bottomBar .toolbar-overflow > button:focus-visible { outline: none !important; }
-    #bottomBar .overflow-panel :global([role="alert"]) { font-size: .8rem; padding: 6px 12px; max-width: 230px; }
-
+    :global(html.qk-toolbar-collapsed) #bottomBar .toolbar-restore { display: grid; }
     .compact { grid-area: 1 / 2; position: relative; align-self: center; padding-inline-end: 10px; }
     .compact button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
     .qr-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #0008; }

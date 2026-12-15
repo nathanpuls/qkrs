@@ -130,3 +130,31 @@ test('page picker stays near the token with a compact, unified row', async ({ pa
     }
 
 });
+
+test('a stationary mouse never adds a second picker highlight', async ({ page, request }) => {
+    const { input, menu, save } = await fixture(page, request);
+    await save('/picker-h-sample-one', 'One.');
+    await save('/picker-h-sample-two', 'Two.');
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const text = '.picker-h-sample';
+    await input.fill(text);
+    await expect(menu.locator('.selected')).toHaveText('picker-h-sample-one');
+    const second = menu.getByRole('button', { name: 'picker-h-sample-two', exact: true });
+    const bounds = await second.boundingBox();
+    await input.press('Escape');
+    await expect(menu).toBeHidden();
+    await page.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
+    await input.fill(text + 'x');
+    await input.press('Backspace');
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('.selected')).toHaveCount(1);
+    await expect(menu.locator('.selected')).toHaveText('picker-h-sample-one');
+    await expect(second.locator('..')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await page.mouse.move(bounds.x + 23, bounds.y + bounds.height / 2);
+    await expect(menu.locator('.selected')).toHaveCount(1);
+    await expect(menu.locator('.selected')).toHaveText('picker-h-sample-two');
+    await input.press('ArrowUp');
+    await expect(menu.locator('.selected')).toHaveText('picker-h-sample-one');
+    await expect(second.locator('..')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
