@@ -32,7 +32,7 @@ test('search shows a padded empty state and Enter opens the typed path', async (
     await expect(page).toHaveURL('/short');
 });
 
-test('arrow keys highlight a result without taking focus, and Enter opens it', async ({ page }) => {
+test('arrow keys fill the result path, preserve the match list, and let typing continue', async ({ page }) => {
     await page.goto('/x/about');
     await expect(page.getByRole("button", { name: "Search", exact: true })).toBeEnabled();
     // Give the signed-out page three local candidates without touching notebook data.
@@ -50,11 +50,17 @@ test('arrow keys highlight a result without taking focus, and Enter opens it', a
     await input.fill('short');
     await input.press('ArrowDown');
     await expect(active).toHaveText('short-list');
+    await expect(input).toHaveValue('short-list');
     await input.press('ArrowDown');
     await expect(active).toHaveText('x/shortcuts');
+    await expect(input).toHaveValue('x/shortcuts');
     await input.press('ArrowUp');
     await expect(active).toHaveText('short-list');
     await expect(input).toBeFocused();
+    expect(await input.evaluate(el => [el.selectionStart, el.selectionEnd])).toEqual([10, 10]);
+    await page.keyboard.type('/ideas');
+    await expect(input).toHaveValue('short-list/ideas');
+    await expect(active).toHaveCount(0);
     await input.fill('shortcuts');
     await expect(active).toHaveCount(0);
     await input.press('ArrowUp');
