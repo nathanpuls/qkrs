@@ -7,7 +7,7 @@ export const liveInboxSource = node => inboxSources.get(node);
 export const liveInboxMarker = '@trigger-inbox';
 export const liveInboxMarkup = '<div data-trigger-inbox style="white-space:pre-wrap" aria-live="polite"></div>';
 
-export function embeddedDocument(source, { scriptless = false } = {}) {
+export function embeddedDocument(source, { scriptless = false, clipped = false } = {}) {
     const frame = document.createElement('iframe');
     frame.className = 'embedded-note-html';
     frame.title = 'Embedded HTML page';
@@ -23,7 +23,7 @@ export function embeddedDocument(source, { scriptless = false } = {}) {
             }
         }, 500);
     }, { once: true });
-    frame.srcdoc = isolatedDocument(source, { scriptless, fitNonce: crypto.randomUUID() });
+    frame.srcdoc = isolatedDocument(source, { scriptless, clipped, fitNonce: crypto.randomUUID() });
     return frame;
 }
 
@@ -48,7 +48,10 @@ export function bindLiveInboxes(root, onReady, { renderFull = true } = {}) {
             for (const node of targets) {
                 inboxSources.set(node, content);
                 node.style.whiteSpace = html === null && !full ? 'pre-wrap' : 'normal';
-                if (full) node.replaceChildren(...(renderFull ? [embeddedDocument(content, { scriptless: true })] : []));
+                if (full) {
+                    const clipped = Boolean(node.closest('.page-grid-content'));
+                    node.replaceChildren(...(renderFull ? [embeddedDocument(content, { scriptless: true, clipped })] : []));
+                }
                 else if (html === null) node.textContent = content;
                 else node.innerHTML = html;
             }
