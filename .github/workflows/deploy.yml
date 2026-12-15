@@ -24,6 +24,8 @@ jobs:
         run: npm ci
 
       - name: Build
+        env:
+          QKRS_TRIGGER_INBOX_SHEET: ${{ secrets.QKRS_TRIGGER_INBOX_SHEET }}
         run: npm run build
 
       - name: Publish to Cloudflare Pages
