@@ -583,6 +583,23 @@
     function renderViewer(node, markup) {
         let previousMarkup;
         let cleanup = () => {};
+        function fitTileDocument(frame, height) {
+            const content = frame.parentElement?.parentElement;
+            if (!content?.matches('.page-grid-content') || !height || !content.clientHeight) return;
+            const available = content.clientHeight;
+            const scale = Math.min(1, available / height);
+            // Slightly shrink compact dashboards; genuinely tall documents
+            // stay readable at normal scale and scroll inside the tile.
+            const compact = height <= 340;
+            frame.style.setProperty('--grid-frame-height', (compact ? height : available) + 'px');
+            frame.style.setProperty('--grid-frame-scale', compact ? scale : 1);
+        }
+        const gridObserver = new ResizeObserver(entries => {
+            for (const { target } of entries) {
+                const frame = target.querySelector(':scope > .note-variable > iframe.embedded-note-html:only-child');
+                if (frame) fitTileDocument(frame, Number(frame.dataset.embeddedHeight));
+            }
+        });
         function fitSingleImage() {
             let part = node;
             while (part) {
@@ -602,6 +619,7 @@
             if (patchOnly) return;
             cleanup();
             node.innerHTML = markup;
+            for (const tile of node.querySelectorAll('.page-grid-content')) gridObserver.observe(tile);
             const players = Array.from(node.querySelectorAll('.note-audio'), target =>
                 mount(NoteAudio, { target, props: { audio: target.querySelector('audio') } }));
             setupVariableLinks(node, () => editing ? 'edit' : 'view');
@@ -615,7 +633,11 @@
             const stopVariables = setupVariables(node, directInbox ? value => resolveDocument(value, true) : undefined,
                 variablePage ? resolveDocument : undefined);
             if (imageObserver) fitSingleImage();
-            cleanup = () => { stopVariables(); players.forEach(component => unmount(component)); };
+            cleanup = () => {
+                gridObserver.disconnect();
+                stopVariables();
+                players.forEach(component => unmount(component));
+            };
         }
         function pauseOtherTracks(event) {
             if (!event.target.matches('.note-audio audio')) return;
@@ -633,6 +655,7 @@
                 if (embedded) {
                     frame.dataset.embeddedHeight = height;
                     frame.style.setProperty('--embedded-height', height + 'px');
+                    fitTileDocument(frame, height);
                     frame.removeAttribute('data-embedded-loading');
                 } else {
                     frame.style.height = height + 'px';
@@ -1180,7 +1203,7 @@
     }
     .note-view :global(.page-grid) {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, max(12rem, calc((100% - 24px) / 3))), 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, max(13.5rem, calc((100% - 24px) / 3))), 1fr));
         gap: 12px;
         margin-block: .75em;
     }
@@ -1196,6 +1219,12 @@
         border: 1px solid color-mix(in srgb, var(--black) 15%, transparent);
         border-radius: 10px;
         overflow: hidden;
+    }
+    .note-view :global(.page-grid-tile[data-tile-dark]) {
+        color-scheme: dark;
+        --bg: #000; --black: #fff; --primary: #fff; --underline: #fff;
+        --inline-code-bg: #242424; --quiet-scroll-thumb: #777;
+        background: var(--bg); color: var(--black);
     }
     .note-view :global(.page-grid-link) {
         justify-self: start;
@@ -1219,13 +1248,21 @@
     }
     .note-view :global(.page-grid-content > .note-variable:has(> :is(iframe.embedded-note-html, img):only-child)) {
         height: 100%;
+        position: relative;
         display: grid;
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr);
         place-items: center;
         min-width: 0;
+        overflow: hidden;
     }
-    .note-view :global(.page-grid-content .embedded-note-html) { max-height: 100%; }
-    .note-view :global(.page-grid-content img:only-child) {
-        max-height: 100%; object-fit: contain; margin: 0 !important;
+    .note-view :global(.page-grid-content > .note-variable > iframe.embedded-note-html:only-child) {
+        position: absolute; top: 50%; left: 50%;
+        height: var(--grid-frame-height, 100%);
+        transform: translate(-50%, -50%) scale(var(--grid-frame-scale, 1));
+    }
+    .note-view :global(.page-grid-content > .note-variable > img:only-child) {
+        height: 100% !important; width: 100%; min-height: 0;
+        object-fit: contain; margin: 0 !important;
     }
     .note-view :global(.embedded-note-html) {
         display: block; width: 100%; height: var(--embedded-height, min(13.75rem, 50dvh)); border: 0;

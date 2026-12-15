@@ -444,7 +444,7 @@ export function renderNote(source, path, canToggleTasks = false) {
         while (entry(tokens[i])) {
             const token = tokens[i++];
             const target = '/' + token.meta.name;
-            const name = readablePath(target).slice(1).split('/').at(-1).replaceAll('-', ' ');
+            const name = readablePath(target).slice(1).replaceAll('-', ' ');
             html += '<article class="page-grid-tile">' +
                 '<a class="page-grid-link" href="' + escape(pageHref(target)) + '">' + escape(name) + '</a>' +
                 '<div class="page-grid-content">' +

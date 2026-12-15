@@ -343,6 +343,9 @@ export function setupVariables(container, onDirectInbox, onAlias) {
             if (element.matches('.variable-popover-body')) {
                 element.parentElement.toggleAttribute('data-preview-dark', appearance.dark);
             }
+            if (element.parentElement.matches('.page-grid-content')) {
+                element.parentElement.parentElement.toggleAttribute('data-tile-dark', appearance.dark);
+            }
             if (blank) previewSources.delete(element);
             else previewSources.set(element, content);
             element.hidden = blank && emptyText === undefined;
