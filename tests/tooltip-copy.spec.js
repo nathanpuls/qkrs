@@ -230,9 +230,13 @@ test('desktop previews sit right of a vertical list, with a stacked fallback on 
     await one.hover();
     await expect(preview).toHaveAttribute('data-preview-placement', 'side');
     const bounds = await preview.boundingBox();
+    const first = await one.boundingBox();
     const second = await two.boundingBox();
-    expect(bounds.x).toBeGreaterThanOrEqual(second.x + second.width + 9);
-    await two.hover();
+    const previousGap = second.x + second.width + 10 - (first.x + first.width);
+    expect(bounds.x - first.x - first.width).toBeCloseTo(previousGap / 3, 0);
+    expect(bounds.x).toBeGreaterThan(second.x + 16);
+    // Approach the exposed left edge, as when moving down a list.
+    await two.hover({ position: { x: 6, y: second.height / 2 } });
     await expect(page.getByRole('region', { name: 'Side substantially longer link' })).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 720 });

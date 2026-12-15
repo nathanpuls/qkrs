@@ -236,7 +236,9 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                         columnRight = Math.max(columnRight, box.right);
                     }
                 }
-                const sideX = columnRight + sideGap;
+                // Keep it tied to the hovered word rather than all the way
+                // past the widest nearby link; their left edges stay exposed.
+                const sideX = anchor.right + Math.max(gap, (columnRight + sideGap - anchor.right) / 3);
                 const side = sideX + panelWidth + gap <= width;
                 const x = side ? sideX : Math.max(gap, Math.min(anchor.left, width - panelWidth - gap));
                 const below = height - anchor.bottom;
