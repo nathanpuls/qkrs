@@ -1,9 +1,12 @@
 import { inboxHtml } from './note-html.js';
 
+const inboxSources = new WeakMap();
+export const liveInboxSource = node => inboxSources.get(node);
+
 export const liveInboxMarker = '@trigger-inbox';
 export const liveInboxMarkup = '<div data-trigger-inbox style="white-space:pre-wrap" aria-live="polite"></div>';
 
-export function bindLiveInboxes(root) {
+export function bindLiveInboxes(root, onReady) {
     const targets = [...root.querySelectorAll('[data-trigger-inbox]')];
     if (!targets.length) return () => {};
     const controller = new AbortController();
@@ -21,14 +24,20 @@ export function bindLiveInboxes(root) {
             last = content;
             const html = inboxHtml(content);
             for (const node of targets) {
+                inboxSources.set(node, content);
                 node.style.whiteSpace = html === null ? 'pre-wrap' : 'normal';
                 if (html === null) node.textContent = content;
                 else node.innerHTML = html;
             }
+            onReady?.(content);
         } catch {
             if (controller.signal.aborted) return;
             last = undefined;
-            for (const node of targets) node.textContent = 'Inbox temporarily unavailable.';
+            for (const node of targets) {
+                inboxSources.delete(node);
+                node.textContent = 'Inbox temporarily unavailable.';
+            }
+            onReady?.();
         } finally {
             busy = false;
         }
