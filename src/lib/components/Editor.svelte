@@ -564,8 +564,7 @@
     function onInput(event, replay = false) {
         if (event) content = event.currentTarget.value;
         if (!replay) timeline.record(content, editor.selectionStart, event ? beforeEdit : null);
-        if (event && !event.isComposing && (event.inputType === 'insertLineBreak' ||
-            (event.inputType === 'insertText' && /^[\s.,!?;:]$/.test(event.data ?? ''))) &&
+        if (event?.inputType === 'insertText' && !event.isComposing &&
             editor.selectionStart === editor.selectionEnd && !standaloneHtml(content)) {
             const expanded = expandText(content, editor.selectionStart, expansionRules);
             if (expanded) {
