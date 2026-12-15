@@ -1017,15 +1017,27 @@
         display: flex; flex-direction: column;
     }
     .note-view :global(.variable-popover:not([data-preview-ready])) { visibility: hidden; }
-    .note-view :global(.variable-popover-link) {
+    .note-view :global(.variable-popover-link),
+    .note-view :global(.variable-popover-copy) {
         position: absolute; top: -12px; right: -12px; z-index: 1;
         display: grid; place-items: center; width: 24px; height: 24px;
         color: #111; background: #fff; border-radius: 50%;
         box-shadow: 0 1px 5px #0002; text-decoration: none;
     }
+    .note-view :global(.variable-popover-copy) {
+        right: 16px; padding: 0; border: 0; cursor: pointer;
+    }
     .note-view :global(.variable-popover-body) {
         min-height: 0; overflow: auto; overscroll-behavior: contain;
         padding: 8px 12px 10px; border-radius: inherit;
+        scrollbar-width: thin; scrollbar-color: var(--black, #222) transparent;
+    }
+    @supports not (scrollbar-width: thin) {
+        .note-view :global(.variable-popover-body::-webkit-scrollbar) { width: 6px; }
+        .note-view :global(.variable-popover-body::-webkit-scrollbar-track) { background: transparent; }
+        .note-view :global(.variable-popover-body::-webkit-scrollbar-thumb) {
+            background: var(--black, #222); border-radius: 3px;
+        }
     }
     .note-view :global(.variable-popover-body > :first-child) { margin-top: 0; }
     .note-view :global(.variable-popover-body > :last-child) { margin-bottom: 0; }

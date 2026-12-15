@@ -1,9 +1,14 @@
-import { bindLiveInboxes } from './live-inbox.js';
+import { bindLiveInboxes, liveInboxMarker, liveInboxSource } from './live-inbox.js';
 import { pageHref, normalizePath, noteAppearance } from './notes.js';
 import { listenToNote } from './firebase.js';
 import { renderVariable, standaloneHtml } from './render-note.js';
 
 let nextPopover = 0;
+const previewSources = new WeakMap();
+const icon = shape => '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + shape + '</svg>';
+const copyIcon = icon('<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>');
+const checkIcon = icon('<path d="m5 12 4 4L19 6"/>');
+const errorIcon = icon('<path d="M12 5v8m0 5h.01"/>');
 
 export function setupVariables(container) {
     const subscriptions = new Set([bindLiveInboxes(container)]);
@@ -67,7 +72,42 @@ export function setupVariables(container) {
             pageLink.href = pageHref('/' + name);
             pageLink.setAttribute('aria-label', 'Open ' + label + ' page');
             pageLink.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
+            const copy = document.createElement('button');
+            copy.type = 'button';
+            copy.className = 'variable-popover-copy';
+            const copyLabel = 'Copy ' + label + ' content';
+            copy.setAttribute('aria-label', copyLabel);
+            copy.innerHTML = copyIcon;
+            let copyTimer;
+            let feedback = 0;
+            const resetCopy = () => {
+                clearTimeout(copyTimer);
+                feedback++;
+                copy.innerHTML = copyIcon;
+                copy.setAttribute('aria-label', copyLabel);
+            };
             const body = document.createElement('div');
+            copy.addEventListener('pointerdown', event => {
+                if (event.pointerType === 'mouse' && event.button === 0) event.preventDefault();
+            });
+            copy.addEventListener('click', async () => {
+                const note = previewSources.get(body);
+                const live = body.querySelector('[data-trigger-inbox]');
+                const value = live ? liveInboxSource(live)
+                    : note?.trim() === liveInboxMarker ? undefined : note;
+                const attempt = ++feedback;
+                let ok = false;
+                try {
+                    if (typeof value !== 'string') throw new Error('No content');
+                    await navigator.clipboard.writeText(value);
+                    ok = true;
+                } catch {}
+                if (attempt !== feedback) return;
+                copy.innerHTML = ok ? checkIcon : errorIcon;
+                copy.setAttribute('aria-label', ok ? 'Copied' : 'Nothing copied');
+                clearTimeout(copyTimer);
+                copyTimer = setTimeout(resetCopy, 1600);
+            });
             body.className = 'variable-popover-body';
             body.dataset.variable = name;
             const imageWidth = Number(trigger.dataset.previewImageWidth);
@@ -76,7 +116,7 @@ export function setupVariables(container) {
                 body.style.setProperty('--preview-image-width', imageWidth + 'px');
             }
             body.setAttribute('data-variable-block', '');
-            panel.append(pageLink, body);
+            panel.append(copy, pageLink, body);
             trigger.setAttribute('popovertarget', panel.id);
             trigger.setAttribute('aria-controls', panel.id);
             container.append(panel);
@@ -152,6 +192,8 @@ export function setupVariables(container) {
             const observer = new ResizeObserver(position);
             const stopOpen = () => {
                 ++openVersion;
+                previewSources.delete(body);
+                resetCopy();
                 stop?.();
                 stop = null;
                 observer.disconnect();
@@ -209,6 +251,8 @@ export function setupVariables(container) {
             descendants.forEach(stop => stop?.());
             descendants = [];
             const blank = !noteAppearance(content ?? '').source.trim();
+            if (blank) previewSources.delete(element);
+            else previewSources.set(element, content);
             // Keep listening so a previously blank variable appears if it is filled later.
             element.hidden = blank && emptyText === undefined;
             if (blank) {
@@ -220,8 +264,13 @@ export function setupVariables(container) {
                     element.hasAttribute('data-variable-width'));
                 descendants = [...element.querySelectorAll('.note-variable')].map(child => hydrate(child, nextAncestry));
             }
-            descendants.push(bindLiveInboxes(element), ...oldChildren(element), ...attachPopovers(element, nextAncestry));
-            ready();
+            const live = element.querySelector(':scope > [data-trigger-inbox]');
+            if (live) element.setAttribute('data-note-loading', '');
+            descendants.push(bindLiveInboxes(element, value => {
+                if (live && value === '' && emptyText !== undefined) live.textContent = emptyText;
+                ready();
+            }), ...oldChildren(element), ...attachPopovers(element, nextAncestry));
+            if (!live) ready();
         }, ready);
         return () => {
             unsubscribe();
