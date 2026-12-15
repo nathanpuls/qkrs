@@ -146,3 +146,32 @@ test('search does not highlight a result under an unmoving mouse', async ({ page
     await box.press('ArrowDown');
     await expect(result).toHaveClass(/keyboard-active/);
 });
+
+test('phone search finds an exact public page without listing the owner catalog', async ({ browser, request }) => {
+    const namespace = '?ns=demo-qkrs-default-rtdb';
+    const headers = {Authorization:'Bearer owner'};
+    const exact = '/phone-search-grid';
+    const blank = '/phone-search-blank';
+    for(const [path,content] of [[exact,'@grid\n=phone-search-child'],[blank,'\n  \n'],[exact + '/child','Private index is not needed']]) {
+        const key = encodeURIComponent(encodeURIComponent(path));
+        expect((await request.put('http://127.0.0.1:9000/qkrsPages/' + key + '.json' + namespace,
+            {headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    const context = await browser.newContext({viewport:{width:390,height:740},hasTouch:true,isMobile:true});
+    const page=await context.newPage();
+    await page.goto('/x/about');
+    await page.getByRole('button',{name:'Search',exact:true}).tap();
+    const input=page.getByRole('textbox',{name:'Page name'});
+    const matches=page.getByRole('navigation',{name:'Search results'});
+    await input.fill('phone-search-blank');
+    await expect(matches.getByRole('status')).toHaveText('No matches');
+    await input.fill('phone-search-gri');
+    await expect(matches.getByRole('status')).toHaveText('No matches');
+    await input.fill('Phone Search Grid');
+    const link=matches.getByRole('link',{name:'phone-search-grid',exact:true});
+    await expect(link).toHaveAttribute('href',exact);
+    await expect(matches.getByRole('link')).toHaveCount(1);
+    await link.tap();
+    await expect(page).toHaveURL(exact);
+    await context.close();
+});

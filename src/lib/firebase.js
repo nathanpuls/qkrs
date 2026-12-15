@@ -134,6 +134,16 @@ async function saveUnchangedNote(path, content, expected) {
     if (!write.ok) throw new Error('Could not save this page.');
 }
 
+// A reader who knows the full path can already open the note. Probe
+// that one record without granting access to the owner-only page catalog.
+export async function getExactSearchPage(path) {
+    if (!normalizePath(path)) return null;
+    const current = legacyContent((await get(pageRef(path))).val());
+    const old = legacyLocation(path);
+    const content = current ?? (old ? legacyContent((await get(ref(db, old))).val()) : null);
+    return typeof content === 'string' ? { path, content } : null;
+}
+
 export async function getOwnerPages() {
     if (!auth?.currentUser) throw new Error('Sign in as the owner to list pages.');
     const [old, current] = await Promise.all([get(ref(db, 'notes')), get(ref(db, 'qkrsPages'))]);
