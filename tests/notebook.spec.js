@@ -2424,8 +2424,15 @@ test('clicking an editor reference opens its note from the full suggestion row w
     await expect(row).toBeVisible();
     await expect(row.locator('svg')).toBeVisible();
     expect(await editor.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd))).toBe('=' + target.slice(1));
-    const bounds = await row.boundingBox();
-    await page.mouse.click(bounds.x + bounds.width - 4, bounds.y + bounds.height / 2);
+    const label = row.getByText('open-reference-example/note', {exact:true});
+    const bounds = await label.boundingBox();
+    const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    expect(await row.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el, {x,y})).toBe(true);
+    if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+        await page.touchscreen.tap(x,y);
+    } else {
+        await page.mouse.click(x,y);
+    }
     await expect(page).toHaveURL(target);
     await expect(page.getByText('Destination note',{exact:true})).toBeVisible();
     expect((await (await request.get(pageUrl(host),{headers})).json()).content).toBe(changed);

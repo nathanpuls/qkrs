@@ -1525,7 +1525,13 @@
         border: 0; background: white; cursor: pointer; color: inherit; font: inherit;
         min-width: 0; font-size: 14px; text-align: left; padding: 6px 10px; overflow-wrap: anywhere;
     }
-    .suggestions a { display: flex; align-items: center; justify-content: space-between; gap: 14px; text-decoration: none; }
+    .suggestions a {
+        display: flex; align-items: center; justify-content: space-between; gap: 14px;
+        text-decoration: none; touch-action: manipulation;
+        -webkit-user-select: none; user-select: none;
+    }
+    /* Keep the label, arrow and padding part of a single tap target. */
+    .suggestions a > span, .suggestions a > :global(svg) { pointer-events: none; }
     .suggestions a > :global(svg) { flex: none; }
     .suggestions .selected, .suggestions :is(button, a):hover { background: #f3f3f3; font-weight: 600; }
 </style>
