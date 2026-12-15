@@ -53,8 +53,11 @@ export function sourceLinePositions(textarea, rows) {
         range.setStart(text, row.start);
         range.setEnd(text, row.start + row.value.length);
         const boxes = range.getClientRects();
-        const first = boxes[0];
-        const last = boxes[boxes.length - 1];
+        // Some engines give an empty range no rectangle for a blank line.
+        if (!boxes.length) range.setEnd(text, row.start + Math.max(row.value.length, 1));
+        const measured = boxes.length ? boxes : range.getClientRects();
+        const first = measured[0] ?? range.getBoundingClientRect();
+        const last = measured[measured.length - 1] ?? first;
         return { ...row, top: first.top + window.scrollY, height: last.top - first.top + lineHeight };
     }));
 }

@@ -2175,3 +2175,46 @@ test('Escape returns to the same running HTML widget after editing', async ({ pa
         await expect(page.locator('#staticContentViewer')).not.toContainText('document.body.dataset.instance');
     }
 });
+
+test('the leftmost gutter button deletes only the hovered source line and supports undo', async ({ page }) => {
+    await page.goto('/delete-line-test');
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Page source' });
+    const source = 'First\n$logo\n\n- Parent\n    Continuation\nLast';
+    await editor.fill(source);
+    const box = await editor.boundingBox();
+    const lh = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+    const row = i => box.y + 10 + lh * (i + .5);
+    const remove = page.getByRole('button', { name: 'Delete line', exact: true });
+    const hover = i => page.mouse.move(box.x - 30, row(i));
+
+    await page.mouse.move(box.x + 45, row(1));
+    await expect(remove).toHaveCount(0);
+    await hover(1);
+    await expect(remove).toBeVisible();
+    const grip = page.getByRole('button', { name: 'Drag line', exact: true });
+    const open = page.getByRole('link', { name: 'Open variable /logo' });
+    expect((await remove.boundingBox()).x).toBeLessThan((await grip.boundingBox()).x);
+    expect((await grip.boundingBox()).x).toBeLessThan((await open.boundingBox()).x);
+    await remove.click();
+    await expect(editor).toHaveValue('First\n\n- Parent\n    Continuation\nLast');
+    await editor.press('Control+z');
+    await expect(editor).toHaveValue(source);
+
+    await hover(2);
+    await remove.click();
+    await expect(editor).toHaveValue('First\n$logo\n- Parent\n    Continuation\nLast');
+    await hover(3);
+    await expect(grip).toHaveCount(0);
+    await remove.click();
+    await expect(editor).toHaveValue('First\n$logo\n- Parent\nLast');
+    await hover(3);
+    await remove.click();
+    await expect(editor).toHaveValue('First\n$logo\n- Parent');
+    await editor.fill('Only line');
+    await hover(0);
+    await remove.click();
+    await expect(editor).toHaveValue('');
+    await expect(remove).toHaveCount(0);
+});
