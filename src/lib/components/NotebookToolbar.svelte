@@ -24,6 +24,16 @@
     let searchKeyVersion = 0;
     let search;
     let searchResults;
+    let searchHover = false;
+    let lastPointer;
+
+    function trackSearchPointer(event) {
+        if (event.pointerType !== 'mouse') return;
+        const { clientX, clientY } = event;
+        const moved = !lastPointer || lastPointer.x !== clientX || lastPointer.y !== clientY;
+        lastPointer = { x: clientX, y: clientY };
+        if (searchOpen && moved && !searchHover) searchHover = true;
+    }
     let activeResult = -1;
     let pages = [];
     let visiblePaths = [];
@@ -72,6 +82,7 @@
 
     async function openSearch() {
         overflowOpen = false;
+        searchHover = false;
         searchOpen = true;
         catalogReady = false;
         loading = !ready || owner;
@@ -160,6 +171,7 @@
     }
 
     function resetSearchBrowsing() {
+        searchHover = false;
         ++searchKeyVersion;
         browseQuery = null;
         activeResult = -1;
@@ -177,6 +189,7 @@
         }
         if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
         event.preventDefault();
+        searchHover = false;
         const delta = event.key === 'ArrowDown' ? 1 : -1;
         activeResult = activeResult === -1 ? (delta > 0 ? 0 : matches.length - 1)
             : (activeResult + delta + matches.length) % matches.length;
@@ -270,7 +283,7 @@
     const searchLabel = path => path === '/' ? 'Home' : (path?.replace(/^\//, '') ?? '');
 </script>
 
-<svelte:window on:click={dismissPanels} on:keydown={onKey} />
+<svelte:window on:click={dismissPanels} on:keydown={onKey} on:pointermove={trackSearchPointer} />
 
 {#if searchOpen}
     <form id="topSearchContainer" bind:this={searchForm} style="display: flex;" on:submit|preventDefault={submitSearch}>
@@ -281,7 +294,7 @@
             <X size="1em" aria-hidden="true" />
         </button>
         {#if query}
-            <nav aria-label="Search results" class="matches" bind:this={searchResults}>
+            <nav aria-label="Search results" class="matches" class:mouse-moved={searchHover} bind:this={searchResults}>
                 {#each matches as result, index (result.path)}
                     <a href={pageHref(result.path)} class:keyboard-active={index === activeResult}
                         data-sveltekit-reload={needsDocumentNavigation(pageHref(result.path)) ? '' : undefined}
@@ -382,9 +395,9 @@
     .matches a { display: block; padding: .6rem 1rem; overflow-wrap: anywhere; text-decoration: none; }
     .create-result { display: block; width: 100%; padding: .6rem 1rem; border: 0;
         font: inherit; color: inherit; text-align: left; background: none; cursor: pointer; }
-    .create-result:hover, .create-result:focus-visible { background: #8882; }
+    .matches.mouse-moved .create-result:hover, .create-result:focus-visible { background: #8882; }
     .matches p { margin: 0; padding: .6rem 1rem; }
-    .matches a:hover, .matches a:focus, .matches a.keyboard-active { background: #8882; }
+    .matches.mouse-moved a:hover, .matches a:focus-visible, .matches a.keyboard-active { background: #8882; }
     .search-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden;
         clip-path: inset(50%); white-space: nowrap; }
     @media (max-width: 440px) {

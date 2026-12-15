@@ -127,3 +127,22 @@ test('search opens a quarter down on desktop and stays near the top on a narrow 
     await expect(form).toHaveCSS('top', '10px');
     await expect(page.getByRole('textbox', { name: 'Page name' })).toBeFocused();
 });
+
+test('search does not highlight a result under an unmoving mouse', async ({ page }) => {
+    await page.goto('/x/about');
+    const search = page.getByRole('button', { name: 'Search', exact: true });
+    await search.click();
+    const box = page.getByRole('textbox', { name: 'Page name' });
+    await box.fill('short');
+    const result = page.getByRole('navigation', { name: 'Search results' }).getByRole('link', { name: 'x/shortcuts' });
+    const row = await result.boundingBox();
+    await box.press('Escape');
+    await page.mouse.move(row.x + 12, row.y + 12);
+    await search.press('Enter');
+    await box.fill('short');
+    await expect(result).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await page.mouse.move(row.x + 16, row.y + 12);
+    await expect(result).toHaveCSS('background-color', 'rgba(136, 136, 136, 0.133)');
+    await box.press('ArrowDown');
+    await expect(result).toHaveClass(/keyboard-active/);
+});
