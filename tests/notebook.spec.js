@@ -1242,45 +1242,57 @@ test('touch opens tooltip links directly with one tap', async ({ browser, reques
     }
 });
 
-test('the left gutter shows both controls for the hovered reference line', async ({ page }) => {
+test('the invisible gutter still moves a line without showing action icons', async ({ page }) => {
     await page.goto('/arrow-test');
     await signIn(page, OWNER_EMAIL);
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    const editor = page.getByRole('textbox', { name: 'Page source' });
-    const source = '$25\n$logo:300\n/pic\n$$domains\nPlain text';
-    await editor.fill(source);
-    const grip = page.getByRole('button', { name: 'Drag line' });
-    const arrow = page.locator('.variable-shortcut');
-    const box = await editor.boundingBox();
+    await page.getByRole('button', { name:'Edit', exact:true }).click();
+    const editor = page.getByRole('textbox', { name:'Page source' });
+    await editor.fill('First line\nSecond line\nThird line');
+    const gutter = page.locator('.edit-gutter');
+    const box = await gutter.boundingBox();
     const height = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
-    const row = n => box.y + 10 + height * (n + 0.5);
-    await page.mouse.move(box.x + 50, row(1));
-    await expect(arrow).toHaveCount(0);
-    await expect(grip).toHaveCount(0);
-    await page.mouse.move(box.x - 30, row(0));
-    await expect(grip).toBeVisible();
-    await expect(arrow).toHaveCount(0);
-    for (const [n, path] of [[1, '/logo'], [2, '/pic'], [3, '/domains']]) {
-        await page.mouse.move(box.x - 30, row(n));
-        await expect(grip).toBeVisible();
-        await expect(arrow).toHaveAttribute('href', path);
-        const a = await arrow.boundingBox();
-        const g = await grip.boundingBox();
-        expect(a.y).toEqual(g.y);
-        await page.mouse.move(g.x + g.width / 2, row(n));
-        await expect(arrow).toHaveAttribute('href', path);
+    const x = box.x + box.width - 5, y = box.y + 10;
+    await page.mouse.move(x,y);
+    await expect(gutter).toHaveCSS('cursor','grab');
+    await expect(page.locator('.edit-delete-line,.edit-grip,.variable-shortcut')).toHaveCount(0);
+    await page.mouse.down();
+    await page.mouse.move(x,y + 2 * height,{steps:6});
+    await expect(page.locator('.drop-line')).toBeVisible();
+    await page.mouse.up();
+    await expect(editor).toHaveValue('Second line\nThird line\nFirst line');
+});
+
+test('touch needs a long press in the gutter before it can move a line', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Native touch injection uses Chromium CDP');
+    const context = await browser.newContext({ hasTouch:true, isMobile:true, viewport:{width:390,height:800}, baseURL:'http://127.0.0.1:5173' });
+    try {
+        const page = await context.newPage();
+        await page.goto('/arrow-test');
+        await signIn(page, OWNER_EMAIL);
+        await page.getByRole('button',{name:'Edit',exact:true}).tap();
+        const editor = page.getByRole('textbox',{name:'Page source'});
+        const source = 'First line\nSecond line\nThird line';
+        await editor.fill(source);
+        const box = await page.locator('.edit-gutter').boundingBox();
+        const height = await editor.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+        const x = box.x + box.width / 2, y = box.y + 10;
+        const client = await context.newCDPSession(page);
+        const touch = (type, at = null) => client.send('Input.dispatchTouchEvent',{
+            type, touchPoints: at === null ? [] : [{x,y:at}]
+        });
+        await touch('touchStart',y);
+        await touch('touchMove',y + 2 * height);
+        await touch('touchEnd');
+        await expect(editor).toHaveValue(source);
+        await touch('touchStart',y);
+        await expect(page.locator('.edit-gutter')).toHaveCSS('cursor','grabbing');
+        await touch('touchMove',y + 2 * height);
+        await expect(page.locator('.drop-line')).toBeVisible();
+        await touch('touchEnd');
+        await expect(editor).toHaveValue('Second line\nThird line\nFirst line');
+    } finally {
+        await context.close();
     }
-    await page.mouse.move(box.x - 30, row(4));
-    await expect(grip).toBeVisible();
-    await expect(arrow).toHaveCount(0);
-    await page.mouse.move(box.x - 30, row(2));
-    const [popup] = await Promise.all([page.waitForEvent('popup'), arrow.click()]);
-    await popup.waitForURL('**/pic');
-    await expect(editor).toHaveValue(source);
-    await popup.close();
-    await page.mouse.move(box.x + 40, row(2));
-    await expect(grip).toHaveCount(0);
-    await expect(arrow).toHaveCount(0);
 });
 
 test('slash offers new root and child paths before either exists', async ({ page }) => {
@@ -2307,29 +2319,23 @@ test('the x index links to commands, tooltip references and settings', async ({ 
     await expect(page.getByText('$$not-a-tooltip', {exact:true})).toHaveCount(0);
 });
 
-test('editor gutter icons have separate hit areas even in a narrow window', async ({ page }) => {
-    await page.goto('/arrow-test');
+test('the invisible gutter leaves text aligned between edit and view', async ({ page, request }) => {
+    const path = '/gutter-align';
+    expect((await request.put(pageUrl(path), {headers,data:{path,content:'Regular note',updatedAt:1}})).ok()).toBeTruthy();
+    await page.goto(path);
     await signIn(page, OWNER_EMAIL);
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    const source = page.getByRole('textbox', { name: 'Page source' });
-    await source.fill('/dark');
-    const X = page.getByRole('button', { name: 'Delete line' });
-    const grip = page.getByRole('button', { name: 'Drag line' });
-    const arrow = page.getByRole('link', { name: 'Open page /dark' });
+    const editor = page.getByRole('textbox', { name:'Page source' });
+    const edit = page.getByRole('button', { name:'Edit', exact:true });
+    const edge = el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft);
     for (const width of [1280, 820, 390]) {
-        await page.setViewportSize({ width, height: 800 });
+        await page.setViewportSize({width,height:800});
+        const viewLeft = await page.locator('#staticContentViewer').evaluate(edge);
+        await edit.click();
         const gutter = await page.locator('.edit-gutter').boundingBox();
-        await page.mouse.move(0, 0);
-        await page.mouse.move(gutter.x + 4, gutter.y + 12);
-        const a = await X.boundingBox();
-        const b = await grip.boundingBox();
-        const c = await arrow.boundingBox();
-        expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(4);
-        expect(c.x - (b.x + b.width)).toBeGreaterThanOrEqual(4);
-        const textEdge = await source.evaluate(el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
-        expect(textEdge - (c.x + c.width)).toBeGreaterThanOrEqual(4);
-        await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2, { steps: 8 });
-        await expect(arrow).toBeVisible();
+        const editLeft = await editor.evaluate(edge);
+        expect(Math.abs(editLeft - viewLeft)).toBeLessThan(1);
+        expect(gutter.x + gutter.width).toBeLessThan(editLeft);
+        await page.getByRole('button', {name:'View', exact:true}).click();
     }
 });
 

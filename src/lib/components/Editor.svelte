@@ -1,13 +1,13 @@
 <script>
     import { mount, onMount, tick, unmount } from 'svelte';
     import { goto } from '$app/navigation';
-    import { ArrowUpRight, GripVertical, X } from '@lucide/svelte';
+    import { ArrowUpRight } from '@lucide/svelte';
     import { getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
     import { patchTaskList } from '$lib/view-tasks.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
     import { attachmentLink, MAX_ATTACHMENT_BYTES } from '$lib/attachment.js';
-    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageCommands, pageHref, pageReferences, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
+    import { editableReferenceAt, getCompletion, newPageLinkChoices, normalizePath, noteAppearance, pageCommands, pageHref, pastedPageReference, shorthandForPage, variableNotePath } from '$lib/notes.js';
     import { isolatedDocument, standaloneMedia, noteReferences, renderNote, standaloneHtml, standaloneVariable, toggleMarkdownTask } from '$lib/render-note.js';
     import { hideVariableSearch, setupVariableLinks } from '$lib/variablelinks.js';
     import { liveInboxMarker } from '$lib/live-inbox.js';
@@ -406,7 +406,7 @@
     }
 
     function finishEditorFocus(event) {
-        if (event?.relatedTarget?.closest('.variable-shortcut, .edit-delete-line, .suggestions')) return;
+        if (event?.relatedTarget?.closest('.suggestions')) return;
         completion = null;
         if (editing && window.matchMedia('(pointer: coarse)').matches) {
             closeEditor();
@@ -806,91 +806,60 @@
 
     let lastSelection;
     let markers = [];
-    let hovered = null;
-    let gutterPointer = null;
-    $: gutterReference = hovered ? referenceForRow(hovered) : null;
-
-    function referenceForRow(row) {
-        const references = [...pageReferences(row.value, row.start)];
-        const caret = editor?.selectionStart;
-        return references.find(ref => caret >= ref.start && caret <= ref.end) ?? references[0] ?? null;
-    }
+    let linePress = null;
     let uploading = false;
 
     function positionMarkers() {
-        // Plain top-level lines can move just like list items. Keep continuation
-        // lines attached to their parent rather than tearing a list item apart.
+        // Keep continuation lines attached to their list item.
         markers = editor ? sourceLinePositions(editor, rowsFor(editor.value).filter(row => row.value.trim())).map(row => ({
             ...row, movable: row.list || !row.parent
         })) : [];
-        drag = null;
-        refreshGutter();
+        cancelDrag();
     }
 
     const markerAt = y => markers.find(row => y >= row.top - 3 && y < row.top + row.height - 3);
 
-    function refreshGutter() {
-        if (!gutterPointer || !editor || drag) return;
-        const { x, y } = gutterPointer;
-        const target = document.elementFromPoint(x, y);
-        hovered = target?.closest('.edit-area') === editor.parentElement &&
-            target.closest('.edit-gutter, .edit-grip, .variable-shortcut, .edit-delete-line') ? markerAt(y + window.scrollY) : null;
-    }
-
-    function leaveGutter() {
-        gutterPointer = null;
-        if (!drag) hovered = null;
-    }
-
-    function editorScroll() {
-        scheduleMenu();
-        refreshGutter();
-    }
-
     function trackPointer(event) {
-        if (event.pointerType === 'touch') return;
-        const y = event.pageY;
-        gutterPointer = { x: event.clientX, y: event.clientY };
+        if (!linePress || event.pointerId !== linePress.id) return;
         if (!drag) {
-            refreshGutter();
+            if (Math.hypot(event.clientX - linePress.x, event.clientY - linePress.y) > 8) cancelDrag();
             return;
         }
+        const y = event.pageY;
         const peers = markers.filter(row => row.movable && row.parent === drag.from.parent);
         const distance = row => Math.max(row.top - 3 - y, y - (row.top + row.height - 3), 0);
         drag.to = peers.reduce((nearest, row) => distance(row) < distance(nearest) ? row : nearest, drag.from);
     }
 
     function startDrag(event) {
-        if (event.pointerType === 'touch' || event.button !== 0) return;
-        const from = event.currentTarget.matches('.edit-grip') ? hovered : markerAt(event.pageY);
+        if (!event.isPrimary || event.button !== 0 || linePress) return;
+        const from = markerAt(event.pageY);
         if (!from?.movable) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        hovered = from;
-        drag = { from, to: from };
+        const press = linePress = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: null };
+        if (event.pointerType === 'touch') {
+            press.timer = setTimeout(() => {
+                if (linePress === press && editing) drag = { from, to: from };
+            }, 350);
+        } else {
+            drag = { from, to: from };
+        }
     }
 
     function cancelDrag() {
+        clearTimeout(linePress?.timer);
+        linePress = null;
         drag = null;
-        refreshGutter();
     }
 
     function finishDrag(event) {
-        if (!drag) return;
-        gutterPointer = { x: event.clientX, y: event.clientY };
-        const { from, to } = drag;
+        if (!linePress || event.pointerId !== linePress.id) return;
+        const completed = drag;
         cancelDrag();
+        if (!completed || completed.from === completed.to) return;
+        const { from, to } = completed;
         applyChange(reorder(content, from.start, from.start, Math.sign(to.index - from.index), to.index));
-    }
-
-    function deleteHoveredLine() {
-        if (!hovered?.value.trim() || !editor) return;
-        const { start, value } = hovered;
-        const text = editor.value;
-        const end = start + value.length;
-        const from = end === text.length && start > 0 ? start - 1 : start;
-        const to = end < text.length ? end + 1 : end;
-        applyChange({ text: text.slice(0, from) + text.slice(to), start: from, end: from });
     }
 
     function applyChange(change) {
@@ -1089,7 +1058,7 @@
     }
 </script>
 
-<svelte:window on:message={editFromFrame} on:message={requestFrameLocation} on:keydown={historyKey} on:resize={resizeEditor} on:scroll={editorScroll} on:paste={viewPaste} on:beforeunload={beforeUnload}
+<svelte:window on:message={editFromFrame} on:message={requestFrameLocation} on:keydown={historyKey} on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload}
     on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
@@ -1116,36 +1085,16 @@
     {#if uploading && !viewNotice}<span class="paste-notice" role="status">Adding to page…</span>{/if}
     {#if editing}
         <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div class="edit-area" on:pointermove={trackPointer} on:pointerleave={leaveGutter}>
+        <div class="edit-area">
             <textarea id="editor" aria-label="Page source" bind:this={editor} bind:value={content}
                 on:paste={editorPaste} on:beforeinput={beforeInput} on:input={onInput} on:pointerdown={editorPointerDown} on:click={editorClick} on:keydown={editorKey} on:keyup={editorKeyUp}
                 on:blur={finishEditorFocus}></textarea>
             {#if markers.length}
-                <div class="edit-gutter" class:grabbable={hovered?.movable || drag} aria-hidden="true"
+                <div class="edit-gutter" class:dragging={drag} aria-hidden="true"
                     style:top={(markers[0].top - 3) + 'px'}
                     style:height={(markers.at(-1).top + markers.at(-1).height - markers[0].top) + 'px'}
-                    on:pointerdown={startDrag} on:pointerup={finishDrag} on:lostpointercapture={cancelDrag}></div>
-            {/if}
-            {#if hovered?.value.trim()}
-                <button class="edit-delete-line" aria-label="Delete line" type="button"
-                    style:top={(hovered.top + 3) + 'px'} on:pointerdown|preventDefault on:click={deleteHoveredLine}>
-                    <X size={13} aria-hidden="true" />
-                </button>
-            {/if}
-            {#if hovered?.movable}
-                <button class="edit-grip" class:has-reference={gutterReference} aria-label="Drag line" type="button"
-                    style:top={(hovered.top + 3) + 'px'} on:pointerdown={startDrag}
-                    on:pointerup={finishDrag} on:lostpointercapture={cancelDrag}>
-                    <GripVertical size={16} />
-                </button>
-            {/if}
-            {#if hovered && gutterReference}
-                <a class="variable-shortcut" href={pageHref(gutterReference.path)}
-                    style:top={(hovered.top + 3) + 'px'}
-                    aria-label={(gutterReference.variable ? 'Open variable ' : 'Open page ') + gutterReference.path}
-                    target={gutterReference.variable ? undefined : "_blank"} rel="noopener noreferrer" on:pointerdown|preventDefault>
-                    <ArrowUpRight size={12} aria-hidden="true" />
-                </a>
+                    on:pointerdown={startDrag} on:pointermove={trackPointer} on:pointerup={finishDrag}
+                    on:pointercancel={cancelDrag} on:lostpointercapture={cancelDrag} on:contextmenu|preventDefault></div>
             {/if}
             {#if drag && drag.to !== drag.from}
                 <span class="drop-line" style:top={(drag.to.top + (drag.to.index > drag.from.index ? drag.to.height : 0)) + 'px'}></span>
@@ -1243,13 +1192,6 @@
     .draft-recovery p { margin: 0 0 .5rem; }
     .draft-recovery textarea { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; min-height: 6rem; }
     .draft-recovery button + button { margin-left: .5rem; }
-    .variable-shortcut {
-        position: absolute; left: max(0px, calc((100% - var(--notebook-width)) / 2 - 18px));
-        width: 20px; height: 1.3em; font-size: var(--font-size);
-        display: grid; place-items: center; color: var(--black); background: var(--bg);
-        border-radius: 4px; text-decoration: none; cursor: pointer;
-    }
-    .variable-shortcut:hover, .variable-shortcut:focus-visible { background: var(--search); }
     #staticContentViewer {
         display: block; overflow-wrap: anywhere;
         padding-top: calc(10px + var(--leading-lines, 0) * 1lh);
@@ -1429,33 +1371,17 @@
     .note-view :global(pre) { white-space: pre-wrap; }
     .note-view :global(img) { max-width: 100%; }
     .note-view :global(.task-list-item) { list-style: none; }
+    .edit-area { --note-edge: calc((100% - var(--notebook-width)) / 2); }
     .edit-gutter {
-        position: absolute; left: max(0px, calc((100% - var(--notebook-width)) / 2 - 70px));
-        width: min(76px, calc((100% - var(--notebook-width)) / 2 + 6px));
+        position: absolute; z-index: 1; left: max(0px, calc(var(--note-edge) - 24px));
+        width: min(30px, calc(var(--note-edge) + 6px));
+        touch-action: none; cursor: grab;
     }
-    .edit-gutter.grabbable { cursor: grab; }
-    .edit-grip { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 18px); }
-    .edit-grip.has-reference { left: calc((100% - var(--notebook-width)) / 2 - 45px); width: 20px; }
-    .edit-delete-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 70px);
-        display: grid; place-items: center; width: 18px; height: 1.3em; font-size: var(--font-size);
-        border: 0; padding: 0; background: transparent; color: #777; cursor: pointer; }
-    .edit-delete-line:hover { color: var(--black); }
-    .edit-grip { display: grid; place-items: center; width: 24px; height: 1.3em; font-size: var(--font-size);
-        border: 0; padding: 0; background: transparent; color: #777; cursor: grab; touch-action: none; }
-    @media (max-width: 1040px) {
-        .edit-area {
-            --note-edge: calc((100% - var(--notebook-width)) / 2);
-            --gutter-start: max(2px, calc(var(--note-edge) - 56px));
-        }
-        .edit-gutter { left: var(--gutter-start); width: max(54px, calc(var(--note-edge) - var(--gutter-start) + 6px)); }
-        .edit-delete-line { left: var(--gutter-start); width: 14px; }
-        .edit-grip { left: max(calc(var(--gutter-start) + 19px), calc(var(--note-edge) - 18px)); width: 14px; }
-        .edit-grip.has-reference { left: calc(var(--gutter-start) + 19px); width: 14px; }
-        .variable-shortcut { left: calc(var(--gutter-start) + 38px); width: 14px; }
-        .edit-area > textarea#editor { padding-left: max(10px, calc(62px - 5vw)); }
+    .edit-gutter.dragging { cursor: grabbing; }
+    .drop-line {
+        position: absolute; left: calc(var(--note-edge) + 10px); width: calc(var(--notebook-width) - 20px);
+        border-top: 2px solid currentColor; pointer-events: none; font-size: var(--font-size);
     }
-    .drop-line { position: absolute; left: calc((100% - var(--notebook-width)) / 2 - 13px); }
-    .drop-line { width: var(--notebook-width); border-top: 2px solid currentColor; pointer-events: none; font-size: var(--font-size); }
     .note-view :global(.task-checkbox) {
         appearance: none; position: relative; display: inline-block; box-sizing: border-box;
         width: 1em; height: 1em; margin: 0 .36em 0 0; vertical-align: -.1em;
