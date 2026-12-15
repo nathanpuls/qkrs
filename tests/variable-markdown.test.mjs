@@ -37,3 +37,12 @@ test('an optional colon width keeps the original variable name and hyphenated pa
     assert.doesNotMatch(renderNote('$pic:0 $pic:8193 $pic:200.5', '/'), /data-variable-width/);
     assert.match(renderVariable('https://example.test/pic.jpg', '/pic', false, true), /<img[^>]*pic.jpg/);
 });
+
+test('variables consume a complete nested path in block and inline views', () => {
+    const ref = '$countdown-to-christmas/js';
+    assert.match(renderNote(ref, '/'), /data-variable="countdown-to-christmas\/js" data-variable-block/);
+    assert.match(renderNote('Before ' + ref + ' after', '/'), /data-variable="countdown-to-christmas\/js"/);
+    assert.match(renderNote('$$photos/elf:100', '/'), /data-note-popover="photos\/elf" data-preview-image-width="100"/);
+    assert.deepEqual(noteReferences(ref + '\n\n$$photos/elf').variables, new Set(['countdown-to-christmas/js', 'photos/elf']));
+    assert.doesNotMatch(renderNote('$x/shortcuts', '/'), /data-variable/);
+});

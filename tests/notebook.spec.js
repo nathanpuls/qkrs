@@ -2124,3 +2124,27 @@ test('checking tasks preserves the running HTML widget without reloading it', as
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Page source' })).toHaveValue(source);
 });
+
+test('nested variable paths resolve the child in View, preview, and editor completion', async ({ page, request }) => {
+    const put = (name, content) => request.put(dbUrl('notes/' + name), { headers, data: { content } });
+    expect((await request.put(dbUrl('notes/var-nested-parent'), {
+        headers, data: { content: 'Parent content', js: { content: '## Actual child content' } }
+    })).ok()).toBeTruthy();
+    expect((await put('var-nested-demo', '$var-nested-parent/js\n\n$$var-nested-parent/js')).ok()).toBeTruthy();
+    await page.goto('/var-nested-demo');
+    await expect(page.getByRole('heading', { name: 'Actual child content' })).toBeVisible();
+    await expect(page.getByText('Parent content')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Var nested parent/js' }).hover();
+    const preview = page.getByRole('region', { name: 'Var nested parent/js' });
+    await expect(preview.getByRole('heading', { name: 'Actual child content' })).toBeVisible();
+    await expect(preview.getByRole('link', { name: 'Open Var nested parent/js page' })).toHaveAttribute('href', '/var-nested-parent/js');
+    await page.mouse.move(1, 1);
+    await expect(preview).toBeHidden();
+    await signIn(page, OWNER_EMAIL);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const source = page.getByRole('textbox', { name: 'Page source' });
+    await source.fill('$var-nested-parent/');
+    await expect(page.getByRole('button', { name: 'var-nested-parent/js', exact: true })).toBeVisible();
+    await source.press('Enter');
+    await expect(source).toHaveValue('$var-nested-parent/js');
+});

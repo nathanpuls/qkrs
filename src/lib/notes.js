@@ -138,13 +138,21 @@ export function editableReferenceAt(text, caret) {
     return noteAppearance(text).directiveLines.includes(line) ? { start, end } : null;
 }
 
+// Variable names keep their original top-level spelling rules, and can now
+// continue through any number of slash-separated notebook child segments.
+export const variableNamePattern = String.raw`[A-Za-z][\w-]*(?:/[\p{L}\p{N}\p{M}\p{Extended_Pictographic}\u200d_-]+)*`;
+const variableNoteName = new RegExp('^(?:' + variableNamePattern + ')$', 'u');
+export function variableNotePath(name) {
+    return typeof name === 'string' && variableNoteName.test(name) ? normalizePath('/' + name) : null;
+}
+
 export function* pageReferences(line, lineStart = 0) {
-    const pattern = /(^|\s)(\$\$?([A-Za-z][\w-]*)(?::[1-9]\d{0,3})?|\/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+(?:\/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+)*)(?=$|\s|[.,!?;:)])/gu;
+    const pattern = new RegExp(String.raw`(^|\s)(\$\$?(${variableNamePattern})(?::[1-9]\d{0,3})?|/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+(?:/[\p{L}\p{N}\p{M}\p{S}\u200d_-]+)*)(?=$|\s|[.,!?;:)])`, 'gu');
     for (const match of line.matchAll(pattern)) {
         const start = lineStart + match.index + match[1].length;
         const end = start + match[2].length;
         const variable = Boolean(match[3]);
-        const path = normalizePath(variable ? '/' + match[3] : match[2]);
+        const path = variable ? variableNotePath(match[3]) : normalizePath(match[2]);
         if (path) yield { start, end, path, variable };
     }
 }
@@ -153,7 +161,7 @@ export function getCompletion(text, caret) {
     const prefix = text.slice(0, caret);
     const command = /(?:^|\r?\n) {0,3}(@[A-Za-z-]*)$/.exec(prefix);
     if (command) return { start: caret - command[1].length, end: caret, token: command[1] };
-    const match = text.slice(0, caret).match(/(?:^|\s)(\/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?[A-Za-z][\w-]*)$/u);
+    const match = prefix.match(new RegExp(String.raw`(?:^|\s)(/[\p{L}\p{N}\p{M}\p{S}\u200d_/-]*|\$\$?${variableNamePattern}/?)$`, 'u'));
     if (!match) return null;
     return { start: caret - match[1].length, end: caret, token: match[1] };
 }
