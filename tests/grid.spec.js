@@ -162,3 +162,73 @@ test('a video tile has one play affordance that opens the full player',async ({p
     await expect(page).toHaveURL(target);
     await expect(page.getByTitle('YouTube video')).toBeVisible();
 });
+
+test('owner can reorder tiles in View without moving comments and can undo', async ({page, request}) => {
+    const owner='owner@example.test', host='/grid-view-order';
+    const a=host+'/a', b=host+'/b', c=host+'/c', d=host+'/d';
+    const source='@grid\n='+a.slice(1)+'\n// leave this here\n='+b.slice(1)+'\n='+c.slice(1)+'\n\nSeparate paragraph\n\n='+d.slice(1);
+    const moved='@grid\n='+b.slice(1)+'\n// leave this here\n='+c.slice(1)+'\n='+a.slice(1)+'\n\nSeparate paragraph\n\n='+d.slice(1);
+    expect((await request.put('http://127.0.0.1:9000/qkrsConfig.json?ns=demo-qkrs-default-rtdb',
+        {headers,data:{ownerEmail:owner,ownerAccess:true}})).ok()).toBeTruthy();
+    for (const [path, content] of [[host,source],[a,'<!doctype html><p>A widget</p>'],[b,'Second'],[c,'Third'],[d,'Separate']]) {
+        expect((await request.put(db(path), {headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    await page.goto(host);
+    const grids=page.getByRole('region',{name:'Page grid'});
+    const tiles=grids.first().getByRole('article');
+    await expect(tiles).toHaveCount(3);
+    await expect(page.locator('.grid-drag-zone')).toHaveCount(0);
+    await page.evaluate(async email => {
+        const {signInForTest} = await import('/src/lib/test/emulator-browser.js');
+        await signInForTest(email);
+    },owner);
+    const zone=tiles.first().locator('.grid-drag-zone');
+    await expect(zone).toBeVisible();
+    const start=await zone.boundingBox(), end=await tiles.last().boundingBox();
+    await page.mouse.move(start.x+start.width/2,start.y+6);
+    await page.mouse.down();
+    await page.mouse.move(end.x+end.width/2,end.y+20,{steps:10});
+    await expect(tiles.last()).toHaveAttribute('data-grid-drop','');
+    await page.mouse.up();
+    await expect.poll(async()=> (await (await request.get(db(host),{headers})).json()).content).toBe(moved);
+    await expect(tiles.first().getByRole('link')).toHaveAttribute('href',b);
+    await expect(page).toHaveURL(host);
+    await expect(page.getByRole('textbox',{name:'Page source'})).toHaveCount(0);
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await expect.poll(async()=> (await (await request.get(db(host),{headers})).json()).content).toBe(source);
+    await expect(tiles.first().getByRole('link')).toHaveAttribute('href',a);
+    await tiles.first().locator('.grid-drag-zone').click();
+    await expect(page).toHaveURL(a);
+});
+
+test('mobile can long-press a tile and change the grid order in View', async ({browser,browserName,request}) => {
+    test.skip(browserName !== 'chromium','Native touch injection uses Chromium CDP');
+    const owner='owner@example.test', host='/grid-touch-order', a=host+'/a', b=host+'/b';
+    expect((await request.put('http://127.0.0.1:9000/qkrsConfig.json?ns=demo-qkrs-default-rtdb',
+        {headers,data:{ownerEmail:owner,ownerAccess:true}})).ok()).toBeTruthy();
+    for (const [path, content] of [[host,'@grid\n='+a.slice(1)+'\n='+b.slice(1)],[a,'First'],[b,'<!doctype html><p>Widget</p>']]) {
+        expect((await request.put(db(path), {headers,data:{path,content,updatedAt:1}})).ok()).toBeTruthy();
+    }
+    const ctx=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:700},baseURL:'http://127.0.0.1:5173'});
+    try {
+        const page=await ctx.newPage();
+        await page.goto(host);
+        await page.evaluate(async email => {
+            const {signInForTest}=await import('/src/lib/test/emulator-browser.js');
+            await signInForTest(email);
+        },owner);
+        const tiles=page.getByRole('region',{name:'Page grid'}).getByRole('article');
+        const zone=tiles.first().locator('.grid-drag-zone');
+        await expect(zone).toBeVisible();
+        const from=await zone.boundingBox(), to=await tiles.last().boundingBox();
+        const client=await ctx.newCDPSession(page);
+        const touch=(type,x,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x,y}]});
+        await touch('touchStart',from.x+from.width/2,from.y+8);
+        await expect(tiles.first()).toHaveAttribute('data-grid-dragging','');
+        await touch('touchMove',to.x+to.width/2,to.y+to.height/2);
+        await expect(tiles.last()).toHaveAttribute('data-grid-drop','');
+        await touch('touchEnd');
+        await expect(tiles.first().getByRole('link')).toHaveAttribute('href',b);
+        await expect(page).toHaveURL(host);
+    } finally { await ctx.close(); }
+});

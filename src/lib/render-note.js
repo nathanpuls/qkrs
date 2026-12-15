@@ -456,8 +456,11 @@ export function renderNote(source, path, canToggleTasks = false, taskPrefix, gri
             const token = tokens[i++];
             const target = '/' + token.meta.name;
             const name = readablePath(target).slice(1).toLowerCase().replaceAll('-', ' ').replaceAll('/', ' / ');
-            html += '<article class="page-grid-tile">' +
-                '<a class="page-grid-link" href="' + escape(pageHref(target)) + '" aria-label="' + escape(name) + '"></a>' +
+            const href = escape(pageHref(target));
+            html += '<article class="page-grid-tile" data-grid-line="' + sourceLines[token.map[0]] + '">' +
+                '<a class="page-grid-link" href="' + href + '" aria-label="' + escape(name) + '"></a>' +
+                (canToggleTasks && !taskPrefix && !gridPreview
+                    ? '<a class="grid-drag-zone" href="' + href + '" tabindex="-1" aria-hidden="true"></a>' : '') +
                 '<div class="page-grid-content">' +
                 markdown.renderer.render([token], markdown.options, env) + '</div></article>';
         }

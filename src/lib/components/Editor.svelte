@@ -755,6 +755,89 @@
         player.play().catch(() => {});
     }
 
+    let tilePress = null;
+    let blockTileClick = false;
+
+    function startTileDrag(event) {
+        blockTileClick = false;
+        if (!owner || !appearance.grid || !loaded || editing || dirty || saving || searchOpen || recovery ||
+            tilePress || !event.isPrimary || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const anchor = event.target.closest('.grid-drag-zone, .page-grid-link');
+        if (!anchor || (event.pointerType === 'touch' && !anchor.matches('.grid-drag-zone'))) return;
+        const from = anchor.parentElement;
+        const group = from?.parentElement;
+        if (!from?.matches('.page-grid-tile') || !group?.matches('.page-grid') || group.parentElement !== noteViewer || group.children.length < 2) return;
+        const press = tilePress = {
+            from, group, anchor, id: event.pointerId, x: event.clientX, y: event.clientY,
+            source: content, active: false, touch: event.pointerType === 'touch'
+        };
+        anchor.setPointerCapture(event.pointerId);
+        if (press.touch) press.timer = setTimeout(() => {
+            if (tilePress === press) activateTileDrag(press);
+        }, 350);
+    }
+
+    function activateTileDrag(press) {
+        press.active = true;
+        press.from.dataset.gridDragging = '';
+    }
+
+    function trackTileDrag(event) {
+        const press = tilePress;
+        if (!press || event.pointerId !== press.id) return;
+        if (!press.active) {
+            if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 7) return;
+            if (press.touch) {
+                blockTileClick = true;
+                clearTileDrag();
+                return;
+            }
+            activateTileDrag(press);
+        }
+        if (press.to) delete press.to.dataset.gridDrop;
+        const to = document.elementFromPoint(event.clientX, event.clientY)?.closest('.page-grid-tile');
+        press.to = to?.parentElement === press.group && to !== press.from ? to : null;
+        if (press.to) press.to.dataset.gridDrop = '';
+    }
+
+    function clearTileDrag() {
+        if (!tilePress) return;
+        clearTimeout(tilePress.timer);
+        delete tilePress.from.dataset.gridDragging;
+        if (tilePress.to) delete tilePress.to.dataset.gridDrop;
+        tilePress = null;
+    }
+
+    function finishTileDrag(event) {
+        const press = tilePress;
+        if (!press || event.pointerId !== press.id) return;
+        if (press.active) trackTileDrag(event);
+        clearTileDrag();
+        if (!press.active) return;
+        blockTileClick = true;
+        if (!press.to || press.source !== content || !noteViewer.contains(press.group)) return;
+
+        // Move only the grid's reference lines; comments and other page content stay put.
+        const slots = [...press.group.children].map(tile => Number(tile.dataset.gridLine) * 2);
+        const lines = content.split(/(\r\n|\n|\r)/);
+        if (slots.some(slot => !Number.isInteger(slot) || slot < 0 || slot >= lines.length) ||
+            new Set(slots).size !== slots.length) return;
+        const from = slots.indexOf(Number(press.from.dataset.gridLine) * 2);
+        const to = slots.indexOf(Number(press.to.dataset.gridLine) * 2);
+        if (from < 0 || to < 0 || from === to) return;
+        const refs = slots.map(slot => lines[slot]);
+        refs.splice(to, 0, ...refs.splice(from, 1));
+        slots.forEach((slot, index) => { lines[slot] = refs[index]; });
+        void saveFromView(lines.join(''), false, 'grid-reorder');
+    }
+
+    function blockDragNavigation(event) {
+        if (!blockTileClick || !event.detail || !event.target.closest('.page-grid-tile')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        blockTileClick = false;
+    }
+
     function viewClick(event) {
         playAudioCue(event);
         if (searchOpen || event.target.closest('a, img, audio, summary, .note-audio, .variable-popover, button, input, label.task-label') || event.ctrlKey || event.metaKey || event.altKey ||
@@ -1050,7 +1133,8 @@
         saving = true;
         problem = '';
         viewNotice = '';
-        const pending = saveNote(path, next);
+        const gridChange = task === 'grid-reorder' || (undo && viewUndo?.grid);
+        const pending = saveNote(path, next, gridChange ? before : undefined);
         writePromise = pending;
         try {
             await pending;
@@ -1062,13 +1146,13 @@
             else timeline.record(next);
             persist();
             const added = task === 'image' || task === 'attachment';
-            viewUndo = undo || (task && !added) ? null : { before, after: next };
+            viewUndo = undo || (task && !added && !gridChange) ? null : { before, after: next, grid: gridChange };
             viewNotice = added ? (task === 'image' ? 'Image added.' : 'Added to page.') :
-                task ? '' : undo ? 'Previous page restored.' : 'Page replaced.';
+                undo ? 'Previous page restored.' : gridChange ? 'Grid reordered.' : task ? '' : 'Page replaced.';
         } catch {
             if (!active) return;
-            content = before;
-            problem = task === 'attachment' ? 'Could not add the file. Your page was not changed.' :
+            content = gridChange ? (saved ?? before) : before;
+            problem = gridChange ? 'Could not save the grid order. Try again.' : task === 'attachment' ? 'Could not add the file. Your page was not changed.' :
                 task === 'image' ? 'Could not add the image. Your page was not changed.' :
                 task === 'reorder' ? 'Could not reorder this checklist. Your page was not changed.' :
                 task ? 'Could not update this checkbox. Your page was not changed.' :
@@ -1088,7 +1172,7 @@
 </script>
 
 <svelte:window on:message={editFromFrame} on:message={requestFrameLocation} on:keydown={historyKey} on:resize={resizeEditor} on:scroll={scheduleMenu} on:paste={viewPaste} on:beforeunload={beforeUnload}
-    on:dragstart={() => localDrag = true} on:dragend={() => localDrag = false}
+    on:dragstart={event => { if (!event.defaultPrevented) localDrag = true; }} on:dragend={() => localDrag = false}
     on:dragover={imageDragOver} on:drop={imageDrop} />
 
 <main id="editorWrapper" class:standalone={htmlPage} class:has-breadcrumbs={htmlPage && showBreadcrumbs} class:view-pending={viewPending} class:dark-note={appearance.dark} data-note-loading={!loaded && !problem ? '' : undefined}>
@@ -1156,7 +1240,10 @@
     {/if}
     {#if (!editing || preserveViewer) && (inheritedView || !htmlPage)}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div id="staticContentViewer" bind:this={noteViewer} class="note-view" hidden={editing || htmlPage} style:--leading-lines={leadingLines} use:renderViewer={{ markup: rendered, canToggleGridTasks: owner }} on:click={viewClick} on:change={viewTaskChange}></div>
+        <div id="staticContentViewer" bind:this={noteViewer} class="note-view" hidden={editing || htmlPage} style:--leading-lines={leadingLines} use:renderViewer={{ markup: rendered, canToggleGridTasks: owner }} on:click|capture={blockDragNavigation} on:click={viewClick} on:change={viewTaskChange}
+            on:pointerdown={startTileDrag} on:pointermove={trackTileDrag} on:pointerup={finishTileDrag}
+            on:pointercancel={clearTileDrag} on:lostpointercapture={clearTileDrag} on:dragstart={event => { if (tilePress) event.preventDefault(); }}
+            on:contextmenu={event => { if (event.target.closest('.grid-drag-zone')) event.preventDefault(); }}></div>
     {/if}
 
     {#if owner && preview}
@@ -1307,6 +1394,12 @@
         position: absolute; inset: 0; z-index: 1;
         cursor: pointer;
     }
+    .note-view :global(.grid-drag-zone) {
+        position: absolute; inset: 0 0 auto; height: 16px; z-index: 3;
+        cursor: grab; touch-action: none; -webkit-touch-callout: none;
+    }
+    .note-view :global(.page-grid-tile[data-grid-dragging]) { opacity: .55; }
+    .note-view :global(.page-grid-tile[data-grid-drop]) { outline: 2px solid currentColor; outline-offset: -3px; }
     .note-view :global(.page-grid-link:focus-visible) { outline: 2px solid currentColor; outline-offset: -3px; }
     .note-view :global(.page-grid-content) {
         position: relative; z-index: 2; pointer-events: none;
