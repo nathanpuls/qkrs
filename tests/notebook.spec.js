@@ -1139,7 +1139,7 @@ test('a hover preview stays open across the gap but closes when the pointer leav
     await expect(preview).toBeVisible();
     const grip = await trigger.boundingBox();
     const panel = await preview.boundingBox();
-    await page.mouse.move(grip.x + 5, (grip.y + grip.height + panel.y) / 2);
+    await page.mouse.move((grip.x + grip.width + panel.x) / 2, grip.y + grip.height / 2);
     await preview.hover();
     await expect(preview).toBeVisible();
     await outside.hover();

@@ -186,7 +186,7 @@ test('a slow move directly right from a short preview label keeps the preview op
     await expect(panel).toBeVisible();
     const a = await label.boundingBox();
     const b = await panel.boundingBox();
-    const middle = (a.x + a.width + b.x + b.width) / 2;
+    const middle = (a.x + a.width + b.x) / 2;
     await page.mouse.move(middle, a.y + a.height / 2, { steps: 8 });
     await page.waitForTimeout(275);
     await expect(panel).toBeVisible();
@@ -212,4 +212,32 @@ test('a dark page previews in dark mode without changing the surrounding page', 
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await link.click();
     await expect(page).toHaveURL('/tip-dark-target');
+});
+
+test('desktop previews sit right of a vertical list, with a stacked fallback on narrow screens', async ({ page, request }) => {
+    for (const [name, content] of [
+        ['side-host', '+side-one\n\n+side-substantially-longer-link\n\n+side-three'],
+        ['side-one', '<!doctype html><h1>First preview</h1>'],
+        ['side-substantially-longer-link', 'Second preview'],
+        ['side-three', 'Third preview']
+    ]) expect((await request.put(db(name), { headers, data: { content } })).ok()).toBeTruthy();
+
+    await page.setViewportSize({ width: 1280, height: 780 });
+    await page.goto('/side-host');
+    const one = page.getByRole('link', { name: 'Side one', exact: true });
+    const two = page.getByRole('link', { name: 'Side substantially longer link', exact: true });
+    const preview = page.getByRole('region', { name: 'Side one', exact: true });
+    await one.hover();
+    await expect(preview).toHaveAttribute('data-preview-placement', 'side');
+    const bounds = await preview.boundingBox();
+    const second = await two.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(second.x + second.width + 9);
+    await two.hover();
+    await expect(page.getByRole('region', { name: 'Side substantially longer link' })).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.goto('/side-host');
+    await one.hover();
+    await expect(preview).toHaveAttribute('data-preview-placement', 'stacked');
+    await expect(preview).toBeInViewport();
 });

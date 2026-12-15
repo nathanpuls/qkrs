@@ -162,12 +162,15 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 const bounds = panel.getBoundingClientRect();
                 const ready = panel.hasAttribute('data-preview-ready');
                 const anchor = trigger.getBoundingClientRect();
-                // Allow movement through the empty strip from the label into the preview.
+                // Keep the short bridge between the label and its preview hoverable.
+                const beside = ready && panel.dataset.previewPlacement === 'side' &&
+                    event.clientX >= anchor.left - 4 && event.clientX <= bounds.left + 6 &&
+                    event.clientY >= anchor.top - 4 && event.clientY <= anchor.bottom + 4;
                 const acrossTop = ready && bounds.top >= anchor.bottom &&
                     event.clientX >= Math.min(anchor.left, bounds.left) - 4 &&
                     event.clientX <= bounds.right + 4 &&
                     event.clientY >= anchor.top - 4 && event.clientY <= bounds.top + 6;
-                if (containsHover(target) || acrossTop) {
+                if (containsHover(target) || beside || acrossTop) {
                     clearTimeout(leaveTimer);
                     leaveTimer = undefined;
                 } else if (leaveTimer === undefined) {
@@ -217,14 +220,31 @@ export function setupVariables(container, onDirectInbox, onAlias) {
                 if (!panel.matches(':popover-open')) return;
                 const anchor = trigger.getBoundingClientRect();
                 const gap = 6;
+                const sideGap = 10;
                 const width = document.documentElement.clientWidth;
                 const height = document.documentElement.clientHeight;
-                const x = Math.max(gap, Math.min(anchor.left, width - panel.offsetWidth - gap));
+                const panelWidth = panel.offsetWidth;
+                const panelHeight = panel.offsetHeight;
+                const list = trigger.closest('.variable-popover-body') ?? container;
+                const parentPreview = trigger.closest('.variable-popover');
+                let columnRight = anchor.right;
+                for (const link of list.querySelectorAll('a[href]')) {
+                    if (link.closest('.variable-popover') !== parentPreview) continue;
+                    const box = link.getBoundingClientRect();
+                    if (box.width && Math.abs(anchor.left - box.left) <= 3 &&
+                        Math.abs(anchor.top - box.top) <= panelHeight + 2 * anchor.height) {
+                        columnRight = Math.max(columnRight, box.right);
+                    }
+                }
+                const sideX = columnRight + sideGap;
+                const side = sideX + panelWidth + gap <= width;
+                const x = side ? sideX : Math.max(gap, Math.min(anchor.left, width - panelWidth - gap));
                 const below = height - anchor.bottom;
-                const y = below < panel.offsetHeight + gap && anchor.top > below
-                    ? anchor.top - panel.offsetHeight - gap : anchor.bottom + gap;
+                const y = side ? anchor.top : below < panelHeight + gap && anchor.top > below
+                    ? anchor.top - panelHeight - gap : anchor.bottom + gap;
+                panel.dataset.previewPlacement = side ? 'side' : 'stacked';
                 panel.style.left = x + 'px';
-                panel.style.top = Math.max(gap, Math.min(y, height - panel.offsetHeight - gap)) + 'px';
+                panel.style.top = Math.max(gap, Math.min(y, height - panelHeight - gap)) + 'px';
             };
             const observer = new ResizeObserver(position);
             const stopOpen = () => {
