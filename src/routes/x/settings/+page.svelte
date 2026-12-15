@@ -1,11 +1,10 @@
 <script>
     import { onMount } from 'svelte';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-    import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
+    import XCopy from '$lib/components/XCopy.svelte';
 
     let font = 'manrope';
     let showBreadcrumbs = true;
-    let main;
     onMount(() => {
         const read = () => {
             font = document.documentElement.dataset.qkFont === 'system' ? 'system' : 'manrope';
@@ -36,8 +35,9 @@
     }
 </script>
 
-<main id="editorWrapper" bind:this={main}>
+<main id="editorWrapper">
     <Breadcrumbs path="/x/settings" />
+    <XCopy path="/x/settings">
     <fieldset>
         <legend>Font</legend>
         <label><input type="radio" name="notebook-font" checked={font === 'manrope'} on:change={() => choose('manrope')} /> Manrope</label>
@@ -49,8 +49,8 @@
         <label><input type="checkbox" checked={showBreadcrumbs}
             on:change={event => chooseBreadcrumbs(event.currentTarget.checked)} /> Show breadcrumbs and logo</label>
     </fieldset>
+    </XCopy>
 </main>
-<NotebookToolbar copySource={() => main?.innerText ?? ''} />
 
 <style>
     fieldset { margin: 1.2rem 0; padding: 0 10px; border: 0; min-inline-size: 0; }

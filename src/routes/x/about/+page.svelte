@@ -1,16 +1,20 @@
 <script>
     import { Keyboard, Link2, PencilLine, Scroll, Users } from '@lucide/svelte';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-    import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
+    import XCopy from '$lib/components/XCopy.svelte';
 
-    let main;
+    const intro = 'qk.rs is a minimalist, URL-based notebook and rapid communication tool. Anyone can open a shared link. The notebook owner signs in with Google to edit.';
+    const fields = ['How It Works', 'Instant Pages', 'Live Updates', 'Efficiency Focus', 'Long-Form Editor']
+        .map(text => ({ key: text, text }));
 </script>
 
 <div class="notebook-heading">
     <Breadcrumbs path="/x/about" label="About qk.rs" />
 </div>
 
-<div class="container" bind:this={main}>
+<div class="container">
+    <XCopy path="/x/about" {fields} introDefault={intro} let:label>
+    <svelte:fragment slot="intro">
     <p>
         <span class="emphasis">qk.rs</span> is a
         <span class="emphasis"
@@ -18,17 +22,18 @@
         > Anyone can open a shared link. The notebook owner signs in with Google
         to edit.
     </p>
+    </svelte:fragment>
 
     <hr />
 
     <h2>
-        <PencilLine aria-hidden="true" style="color: #111111; margin-right: 10px;" /> How It Works
+        <PencilLine aria-hidden="true" style="color: #111111; margin-right: 10px;" /> {label('How It Works', 'How It Works')}
     </h2>
     <ul class="feature-list">
         <li>
             <Link2 size={18} aria-hidden="true" />
             <div>
-                <span class="emphasis">Instant Pages:</span> Just type a path
+                <span class="emphasis">{label('Instant Pages', 'Instant Pages')}:</span> Just type a path
                 like <span class="code-block">secretpage</span> after the main URL
                 (or use search). An unused path opens a blank page. The page
                 is created when the owner saves text.
@@ -37,14 +42,14 @@
         <li>
             <Users size={18} aria-hidden="true" />
             <div>
-                <span class="emphasis">Live Updates:</span> Saved changes appear
+                <span class="emphasis">{label('Live Updates', 'Live Updates')}:</span> Saved changes appear
                 for anyone viewing the same URL.
             </div>
         </li>
         <li>
             <Keyboard size={18} aria-hidden="true" />
             <div>
-                <span class="emphasis">Efficiency Focus:</span> The interface is
+                <span class="emphasis">{label('Efficiency Focus', 'Efficiency Focus')}:</span> The interface is
                 built for speed. Use the bottom bar buttons or, even faster,
                 dedicated
                 <a href="/x/shortcuts" style="color: #4e4e4e;"
@@ -55,11 +60,12 @@
         <li>
             <Scroll size={18} aria-hidden="true" />
             <div>
-                <span class="emphasis">Long-Form Editor:</span> The editor is a simple,
+                <span class="emphasis">{label('Long-Form Editor', 'Long-Form Editor')}:</span> The editor is a simple,
                 distraction-free field optimized for focused writing and input.
             </div>
         </li>
     </ul>
+    </XCopy>
 </div>
 
 <div id="pageFooter">
@@ -67,11 +73,10 @@
     <p style="margin: 0; font-size: inherit;"></p>
 </div>
 
-<NotebookToolbar copySource={() => main?.innerText ?? ''} />
 
 <style>
     /* Scope styles to this component or use module css. Since it's a page, we can put it in <style> */
-    :global(body) {
+    :global(body):has(.container) {
         background: #ffffff;
         color: #111111;
         margin: 0;

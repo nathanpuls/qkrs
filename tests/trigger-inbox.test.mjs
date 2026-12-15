@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchInboxCell, singleCsvCell } from '../src/lib/server/trigger-inbox.js';
+import { renderInboxFragment } from '../src/lib/live-inbox.js';
 import { inboxHtml } from '../src/lib/note-html.js';
 import { renderNote, renderVariable } from '../src/lib/render-note.js';
 const fakeSheet = 'this_is_a_fake_spreadsheet_id';
@@ -27,4 +28,15 @@ test('direct and embedded views accept the same live marker without executing sh
     assert.match(inboxHtml('<details><summary>Case</summary><p>Note</p></details>'), /<summary>Case<\/summary>/);
     assert.equal(inboxHtml('<script>not executed</script>'), null);
     assert.doesNotMatch(inboxHtml('<p onclick="no()">Note</p>'), /onclick/);
+});
+
+test('the live feed embeds standalone image URLs without treating arbitrary text as HTML', () => {
+    const image = 'https://qk.rs/x/images/example.png?size=200&download=0';
+    assert.match(renderInboxFragment(image), /<img data-note-image src="https:\/\/qk\.rs\/x\/images\/example\.png\?size=200&amp;download=0"/);
+    assert.match(renderInboxFragment('qk.rs/x/duck-favicon.svg'), /<img data-note-image/);
+    assert.match(renderInboxFragment('<img src="/local.png" onerror="no()">'), /<img src="\/local.png"/);
+    assert.doesNotMatch(renderInboxFragment('<img src="/local.png" onerror="no()">'), /onerror/);
+    for (const text of ['Image', 'javascript:alert(1).png', 'https://example.com/ordinary-link', '<script>no()</script>']) {
+        assert.equal(renderInboxFragment(text), null);
+    }
 });

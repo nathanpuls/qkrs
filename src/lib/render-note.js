@@ -89,7 +89,7 @@ markdown.block.ruler.before('paragraph', 'standalone_media', (state, start, _end
     return true;
 }, { alt: ['paragraph'] });
 
-function noteImageMarkup(src, inline = false) {
+export function noteImageMarkup(src, inline = false) {
     return '<img data-note-image src="' + escape(src) + '" alt="Embedded image" loading="lazy" decoding="async" referrerpolicy="no-referrer"' +
         (inline ? '' : ' style="display:block;max-width:100%;height:auto;margin:0.75em 0"') + '>';
 }

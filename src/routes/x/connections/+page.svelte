@@ -2,14 +2,13 @@
     import { browser } from '$app/environment';
     import { auth } from '$lib/firebase.js';
     import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
-    import NotebookToolbar from '$lib/components/NotebookToolbar.svelte';
+    import XCopy from '$lib/components/XCopy.svelte';
 
     let owner = false;
     let ready = false;
     let active = null;
     let busy = false;
     let problem = '';
-    let main;
 
     $: if (browser && owner) manage('GET');
     $: if (!owner) active = null;
@@ -35,8 +34,9 @@
     }
 </script>
 
-<main id="editorWrapper" bind:this={main}>
+<main id="editorWrapper">
     <Breadcrumbs path="/x/connections" label="Connections" />
+    <XCopy path="/x/connections" bind:owner bind:ready>
     {#if problem}<p role="alert">{problem}</p>{/if}
     {#if ready && !owner}<p>Sign in to manage the Dot connection.</p>{/if}
     {#if owner && active === true}
@@ -45,6 +45,5 @@
     {:else if owner && active === false}
         <p>Dot is disconnected. Start a connection from ChatGPT to give it write access.</p>
     {/if}
+    </XCopy>
 </main>
-
-<NotebookToolbar bind:owner bind:ready copySource={() => main?.innerText ?? ''} />
