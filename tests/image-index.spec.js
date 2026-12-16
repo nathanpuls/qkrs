@@ -25,7 +25,7 @@ test('the owner image list links to source notes and image files without thumbna
     });
     const source = page.getByRole('link', { name: 'image-index-source', exact: true });
     await expect(source).toHaveAttribute('href', path);
-    await expect(page.getByRole('link', { name: 'Open image for image-index-source' })).toHaveAttribute('href', image);
+    await expect(page.getByRole('link', { name: 'Open image for image-index-source' })).toHaveAttribute('href', image.replace('/x/images/', '/images/'));
     await expect(page.locator('[data-note-image-index] .lucide-image')).not.toHaveCount(0);
     await expect(page.locator('[data-note-image-index]')).not.toContainText(' · ');
     await expect(page.getByText('Pencil Sketch', { exact: true })).toBeVisible();
@@ -34,7 +34,7 @@ test('the owner image list links to source notes and image files without thumbna
     await expect(page).toHaveURL(path);
     await page.goBack();
     await expect(page).toHaveURL(indexPath);
-    await expect(page.getByRole('link', { name: 'Open Pencil Sketch' }).and(page.locator('a[href$="' + spare + '.png"]'))).toHaveAttribute('href', 'https://qk.rs/x/images/' + spare + '.png');
+    await expect(page.getByRole('link', { name: 'Open Pencil Sketch' }).and(page.locator('a[href$="' + spare + '.png"]'))).toHaveAttribute('href', 'https://qk.rs/images/' + spare + '.png');
     await expect(page.locator('#staticContentViewer img')).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.locator('textarea');
@@ -48,4 +48,22 @@ test('the owner image list links to source notes and image files without thumbna
     await page.reload();
     await expect(page.getByText('My images', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open Pencil Sketch' }).and(page.locator('a[href$="' + spare + '.png"]'))).toBeVisible();
+});
+
+test('raw images resolve at the canonical path and old links redirect there', async ({ request }) => {
+    const file = 'e942f03c-b5cb-491f-90a9-d53330ce5834.png';
+    const id = file.slice(0, -4);
+    const db = 'http://127.0.0.1:9000/qkrsImages/' + id + '.json?ns=demo-qkrs-default-rtdb';
+    expect((await request.put(db, { headers: { Authorization: 'Bearer owner' }, data: '"iVBORw0KGgo="' })).ok()).toBeTruthy();
+    for (const [old, dest] of [
+        ['/x/images/' + file, '/images/' + file],
+        ['/x/page-images/purse-pective.png', '/images/purse-pective.png']
+    ]) {
+        const redirect = await request.get(old + '?v=1', { maxRedirects: 0 });
+        expect(redirect.status()).toBe(308);
+        expect(redirect.headers().location).toBe(dest + '?v=1');
+        const file = await request.get(dest);
+        expect(file.ok()).toBeTruthy();
+        expect(file.headers()['content-type']).toContain('image/png');
+    }
 });

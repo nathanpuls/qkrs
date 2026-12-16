@@ -1,3 +1,3 @@
-export function match(file) {
-    return /^[a-f0-9-]{36}\.png$/.test(file);
-}
+import { isUploadedImageFile } from '$lib/image-path.js';
+
+export const match = isUploadedImageFile;

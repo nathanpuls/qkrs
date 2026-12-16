@@ -4,10 +4,10 @@ import { normalizePath, needsDocumentNavigation } from '../src/lib/notes.js';
 import { renderNote } from '../src/lib/render-note.js';
 
 test('X application paths are reserved, without reserving ordinary notes beginning with x', () => {
-    for (const path of ['/x/duck-favicon.svg', '/X/custom/Nested', 'x/notes']) {
+    for (const path of ['/x/duck-favicon.svg', '/images/purse-pective.png', '/images/fd469c55-4122-48df-88d6-64839b7d9414.png', '/X/custom/Nested', 'x/notes']) {
         assert.equal(normalizePath(path), null);
     }
-    for (const path of ['/', '/x', '/x/shortcuts', '/x/images', '/xmas', '/projects/x/notes']) assert.equal(normalizePath(path), path);
+    for (const path of ['/', '/x', '/x/shortcuts', '/x/images', '/xmas', '/images', '/images/purse-pective', '/projects/x/notes']) assert.equal(normalizePath(path), path);
     assert.equal(needsDocumentNavigation('/x/duck-favicon.svg'), true);
     assert.equal(needsDocumentNavigation('https://qk.rs/x/duck-favicon.svg'), true);
     assert.equal(needsDocumentNavigation('https://example.com/x/duck-favicon.svg'), false);
