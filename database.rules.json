@@ -2,6 +2,9 @@
   "rules": {
     "notes": { ".read": true },
     "qkrsConfig": {
+      "imageNames": {
+        ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'"
+      },
       "ownerAccess": {
         ".read": "auth != null && auth.token.email !== null && auth.token.email === root.child('qkrsConfig/ownerEmail').val() && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com'"
       },
