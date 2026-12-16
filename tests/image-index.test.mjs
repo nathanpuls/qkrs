@@ -18,9 +18,9 @@ test('lists unreferenced uploads and groups duplicate links with their page name
     ], [id, spare, 'not-an-id'], { [spare]: 'Pencil Sketch' });
     assert.equal(rows.at(-1).name, 'Pencil Sketch');
     assert.deepEqual(rows.map(({url,sources}) => [url,sources.map(source => source.path)]), [
-        [uploaded, ['/archive', '/family/recent', '/links']],
-        [staticUrl, ['/images/purse-pective']],
-        ['https://qk.rs/x/images/' + spare + '.png', []]
+        [uploaded.replace('/x/images/', '/images/'), ['/archive', '/family/recent', '/links']],
+        [staticUrl.replace('/x/page-images/', '/images/'), ['/images/purse-pective']],
+        ['https://qk.rs/images/' + spare + '.png', []]
     ]);
 });
 

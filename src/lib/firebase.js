@@ -223,7 +223,7 @@ export async function uploadImage(file) {
     if (!png || png.length > maxEncodedLength) throw new Error('Could not resize this image to fit.');
     const id = crypto.randomUUID();
     await set(ref(db, 'qkrsImages/' + id), png);
-    return (local ? location.origin : 'https://qk.rs') + '/x/images/' + id + '.png';
+    return (local ? location.origin : 'https://qk.rs') + '/images/' + id + '.png';
 }
 
 export async function uploadAttachment(file) {
