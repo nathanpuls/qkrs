@@ -1,8 +1,9 @@
 const source = 'https://www.biblegateway.com/votd/get/?format=json&version=NIV';
 
 export async function fetchDailyVerse(fetcher) {
+    // Cloudflare Workers don't support redirect: 'manual'. Manual keeps redirects unfollowed.
     const response = await fetcher(source, {
-        headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(6000)
+        headers: { Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(6000)
     });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
         throw new Error('Verse feed unavailable');
