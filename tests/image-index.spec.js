@@ -11,7 +11,7 @@ test('the owner image list links to source notes and image files without thumbna
     await put('qkrsConfig', { ownerAccess: true, ownerEmail: 'owner@example.test', imageNames: { [spare]: 'Pencil Sketch' } });
     for (const key of [id, spare]) await put('qkrsImages/' + key, 'iVBORw0KGgo');
     const path = '/image-index-source';
-    const image = 'https://qk.rs/x/images/' + id + '.png';
+    const image = 'https://qk.rs/images/' + id + '.png';
     await put('qkrsPages/' + encodeURIComponent(pageKey(path)), { path, content: image, updatedAt: 1 });
     expect((await request.get(db + 'qkrsImages' + ns + '&shallow=true')).status()).toBe(401);
     const indexPath = '/images';
@@ -25,7 +25,7 @@ test('the owner image list links to source notes and image files without thumbna
     });
     const source = page.getByRole('link', { name: 'image-index-source', exact: true });
     await expect(source).toHaveAttribute('href', path);
-    await expect(page.getByRole('link', { name: 'Open image for image-index-source' })).toHaveAttribute('href', image.replace('/x/images/', '/images/') + '?raw=1');
+    await expect(page.getByRole('link', { name: 'Open image for image-index-source' })).toHaveAttribute('href', image + '?raw=1');
     await expect(page.locator('[data-note-image-index] .lucide-image')).not.toHaveCount(0);
     await expect(page.locator('[data-note-image-index]')).not.toContainText(' · ');
     await expect(page.getByText('Pencil Sketch', { exact: true })).toBeVisible();
@@ -50,7 +50,7 @@ test('the owner image list links to source notes and image files without thumbna
     await expect(page.getByRole('link', { name: 'Open Pencil Sketch' }).and(page.locator('a[href$="' + spare + '.png?raw=1"]'))).toBeVisible();
 });
 
-test('raw images resolve at the canonical path and old links redirect there', async ({ request }) => {
+test('raw images resolve only at the canonical path', async ({ request }) => {
     const file = 'e942f03c-b5cb-491f-90a9-d53330ce5834.png';
     const id = file.slice(0, -4);
     const db = 'http://127.0.0.1:9000/qkrsImages/' + id + '.json?ns=demo-qkrs-default-rtdb';
@@ -59,9 +59,9 @@ test('raw images resolve at the canonical path and old links redirect there', as
         ['/x/images/' + file, '/images/' + file],
         ['/x/page-images/purse-pective.png', '/images/purse-pective.png']
     ]) {
-        const redirect = await request.get(old + '?v=1', { maxRedirects: 0 });
-        expect(redirect.status()).toBe(308);
-        expect(redirect.headers().location).toBe(dest + '?v=1');
+        const retired = await request.get(old, { maxRedirects: 0 });
+        expect(retired.status()).toBe(404);
+        expect(retired.headers().location).toBeUndefined();
         const file = await request.get(dest);
         expect(file.ok()).toBeTruthy();
         expect(file.headers()['content-type']).toContain('image/png');

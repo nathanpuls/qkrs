@@ -1897,7 +1897,7 @@ test('Gemini-style image drops render if reachable and keep the note intact if b
 test('owner can drop a document and MP3; signed-out visitors can download both', async ({ page, browser, request }) => {
     const path = '/attachment-drop-demo';
     expect((await request.put(pageUrl(path), { headers, data: { path, content: 'Original note', updatedAt: 1 } })).ok()).toBeTruthy();
-    const unauthorized = await request.post('/x/attachments', {
+    const unauthorized = await request.post('/files/upload', {
         headers: { 'content-type':'application/octet-stream', 'x-qkrs-filename':'bad.txt' }, data:'Unauthorized'
     });
     expect(unauthorized.status()).toBe(403);
@@ -1906,7 +1906,7 @@ test('owner can drop a document and MP3; signed-out visitors can download both',
     await expect(page.getByText('Original note')).toBeVisible();
     await page.evaluate(() => {
         const data = new DataTransfer();
-        data.items.add(new File(['Document bytes'], 'Notes.pdf', { type: 'application/pdf' }));
+        data.items.add(new File(['Document bytes'], 'Notes.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
         data.items.add(new File(['MP3 bytes'], 'Song.mp3', { type: 'audio/mpeg' }));
         document.querySelector('.note-view').dispatchEvent(new DragEvent('drop', {
             dataTransfer: data, bubbles: true, cancelable: true
@@ -1917,10 +1917,10 @@ test('owner can drop a document and MP3; signed-out visitors can download both',
     try {
         await visitor.goto(new URL(path, page.url()).href);
         await expect(visitor.getByText('Original note')).toBeVisible();
-        for (const [name, bytes] of [['Notes.pdf','Document bytes'],['Song.mp3','MP3 bytes']]) {
+        for (const [name, bytes] of [['Notes.docx','Document bytes'],['Song.mp3','MP3 bytes']]) {
             const link = visitor.getByRole('link', {name});
             const href = await link.getAttribute('href');
-            expect(href).toMatch(/^\/x\/attachments\/[a-f0-9-]{36}$/);
+            expect(href).toMatch(/^\/files\/[a-f0-9-]{36}$/);
             await expect(link).toHaveAttribute('download', '');
             const file = await visitor.request.get(new URL(href, visitor.url()).href);
             expect(file.headers()['content-disposition']).toContain('attachment; filename="' + name);

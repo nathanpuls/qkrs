@@ -59,7 +59,7 @@ export function standaloneMedia(line) {
 
 // Existing uploads already use a one-line Markdown attachment link. Upgrade
 // MP3 links at render time, without changing the note or re-uploading the file.
-const mp3Attachment = /^\[((?:\\.|[^\]\\])*)\]\((\/(?:files|x\/attachments)\/[0-9a-f-]{36})\)$/;
+const mp3Attachment = /^\[((?:\\.|[^\]\\])*)\]\((\/files\/[0-9a-f-]{36})\)$/;
 markdown.block.ruler.before('paragraph', 'mp3_attachment', (state, start, _end, silent) => {
     if (state.sCount[start] - state.blkIndent >= 4) return false;
     const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();

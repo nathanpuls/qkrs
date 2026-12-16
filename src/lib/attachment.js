@@ -1,6 +1,6 @@
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const attachmentId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const attachmentPath = /^\/(?:files|x\/attachments)\/([0-9a-f-]{36})$/;
+const attachmentPath = /^\/files\/([0-9a-f-]{36})$/;
 
 export const fileHref = id => '/files/' + id;
 export function attachmentIdFromHref(href) {

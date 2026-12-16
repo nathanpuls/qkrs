@@ -31,8 +31,8 @@ test('direct and embedded views accept the same live marker without executing sh
 });
 
 test('the live feed embeds standalone image URLs without treating arbitrary text as HTML', () => {
-    const image = 'https://qk.rs/x/images/example.png?size=200&download=0';
-    assert.match(renderInboxFragment(image), /<img data-note-image src="https:\/\/qk\.rs\/x\/images\/example\.png\?size=200&amp;download=0"/);
+    const image = 'https://qk.rs/images/example.png?size=200&download=0';
+    assert.match(renderInboxFragment(image), /<img data-note-image src="https:\/\/qk\.rs\/images\/example\.png\?size=200&amp;download=0"/);
     assert.match(renderInboxFragment('qk.rs/x/duck-favicon.svg'), /<img data-note-image/);
     assert.match(renderInboxFragment('<img src="/local.png" onerror="no()">'), /<img src="\/local.png"/);
     assert.doesNotMatch(renderInboxFragment('<img src="/local.png" onerror="no()">'), /onerror/);
