@@ -5,10 +5,6 @@ export const isUploadedImageFile = file => uploadedFile.test(file);
 export const uploadedImagePath = id => '/images/' + id + '.png';
 
 export function canonicalImagePath(path) {
-    const match = /^\/(images|x\/images|x\/page-images)\/([^/]+)$/.exec(path);
-    if (!match) return null;
-    const [, directory, file] = match;
-    if ((directory !== 'x/page-images' && isUploadedImageFile(file)) ||
-        (directory !== 'x/images' && staticFiles.has(file))) return '/images/' + file;
-    return null;
+    const match = /^\/images\/([^/]+)$/.exec(path);
+    return match && (isUploadedImageFile(match[1]) || staticFiles.has(match[1])) ? path : null;
 }

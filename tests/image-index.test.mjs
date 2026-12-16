@@ -5,8 +5,8 @@ import { imageIndexEntries } from '../src/lib/image-index.js';
 test('lists unreferenced uploads and groups duplicate links with their page names', () => {
     const id = 'fd469c55-4122-48df-88d6-64839b7d9414';
     const spare = '43b52a2a-8ef6-424d-908a-5c9e1ecd9194';
-    const uploaded = `https://qk.rs/x/images/${id}.png`;
-    const staticUrl = 'https://qk.rs/x/page-images/purse-pective.png';
+    const uploaded = `https://qk.rs/images/${id}.png`;
+    const staticUrl = 'https://qk.rs/images/purse-pective.png';
     const rows = imageIndexEntries([
         { path: '/family/recent', content: uploaded },
         { path: '/archive', content: '<!doctype html><html><body><img src="' + uploaded + '?v=2"></body></html>' },
@@ -18,8 +18,8 @@ test('lists unreferenced uploads and groups duplicate links with their page name
     ], [id, spare, 'not-an-id'], { [spare]: 'Pencil Sketch' });
     assert.equal(rows.at(-1).name, 'Pencil Sketch');
     assert.deepEqual(rows.map(({url,sources}) => [url,sources.map(source => source.path)]), [
-        [uploaded.replace('/x/images/', '/images/'), ['/archive', '/family/recent', '/links']],
-        [staticUrl.replace('/x/page-images/', '/images/'), ['/images/purse-pective']],
+        [uploaded, ['/archive', '/family/recent', '/links']],
+        [staticUrl, ['/images/purse-pective']],
         ['https://qk.rs/images/' + spare + '.png', []]
     ]);
 });

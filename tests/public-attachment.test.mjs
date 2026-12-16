@@ -10,7 +10,7 @@ test('accepts owner upload and returns bytes to anyone as a sandboxed download',
         put: async (key, value, {metadata}) => records.set(key, {value, metadata}),
         getWithMetadata: async key => records.get(key) ?? {value:null}
     };
-    const req = (auth, length = 12) => new Request('https://qk.rs/x/attachments', {
+    const req = (auth, length = 12) => new Request('https://qk.rs/files/upload', {
         method:'POST', headers: {
             authorization: auth, 'content-type':'application/octet-stream', 'content-length':String(length),
             'x-qkrs-filename':encodeURIComponent('Café [v2].pdf\n')
@@ -45,10 +45,10 @@ test('existing MP3 attachment links get a player; playback has byte ranges', asy
     const stored = name => ({
         getWithMetadata: async () => ({value:new TextEncoder().encode('0123456789').buffer, metadata:{name}})
     });
-    const html = renderNote('[Song \\[mix\\].MP3](/x/attachments/' + id + ')', '/');
+    const html = renderNote('[Song \\[mix\\].MP3](/files/' + id + ')', '/');
     assert.match(html, /<audio [^>]*\?play=1[^>]*aria-label="Song \[mix\].MP3"/);
     assert.match(html, /download>Download Song \[mix\].MP3/);
-    assert.doesNotMatch(renderNote('[Notes.pdf](/x/attachments/' + id + ')', '/'), /<audio/);
+    assert.doesNotMatch(renderNote('[Notes.pdf](/files/' + id + ')', '/'), /<audio/);
     assert.equal((await downloadAttachment(id, stored('Notes.pdf'), {play:true})).status, 415);
     const playback = await downloadAttachment(id, stored('Song.mp3'), {play:true, range:'bytes=2-5'});
     assert.equal(playback.status,206);
@@ -77,12 +77,10 @@ test('only genuine PDF uploads can be opened inline, with a separate download', 
     assert.equal(mislabeled.headers.get('content-type'), 'application/octet-stream');
     const word = await downloadAttachment(id, store('Budget.docx', pdf), {preview: true});
     assert.match(word.headers.get('content-disposition'), /^attachment;/);
-    for (const href of [path, '/x/attachments/' + id]) {
-        const html = renderNote(attachmentLink('Budget.pdf', href), '/files');
-        assert.ok(html.includes('href="' + path + '?preview=1" data-sveltekit-reload="">Budget.pdf</a>'));
-        assert.ok(html.includes('href="' + path + '" aria-label="Download Budget.pdf"'));
-        assert.match(html, /lucide-download/);
-        assert.doesNotMatch(html, /target="_blank"/);
-    }
+    const html = renderNote(attachmentLink('Budget.pdf', path), '/files');
+    assert.ok(html.includes('href="' + path + '?preview=1" data-sveltekit-reload="">Budget.pdf</a>'));
+    assert.ok(html.includes('href="' + path + '" aria-label="Download Budget.pdf"'));
+    assert.match(html, /lucide-download/);
+    assert.doesNotMatch(html, /target="_blank"/);
     assert.doesNotMatch(renderNote(attachmentLink('Budget.docx', path), '/files'), /preview=1|lucide-download/);
 });
