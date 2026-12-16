@@ -98,7 +98,9 @@ export function bindImageIndexes(root, owner, path, load) {
                     row.append(pageLink);
                 }
                 const link = root.ownerDocument.createElement('a');
-                link.href = entry.url;
+                // Avoid edge caches that may still hold the old notebook response for this file URL.
+                link.href = entry.url.startsWith(origin + '/images/') && canonicalImagePath(new URL(entry.url).pathname)
+                    ? entry.url + '?raw=1' : entry.url;
                 const name = entry.name || 'Untitled';
                 if (!entry.sources.length) row.append(root.ownerDocument.createTextNode(name));
                 const label = entry.sources.length

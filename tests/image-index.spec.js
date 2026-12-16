@@ -25,7 +25,7 @@ test('the owner image list links to source notes and image files without thumbna
     });
     const source = page.getByRole('link', { name: 'image-index-source', exact: true });
     await expect(source).toHaveAttribute('href', path);
-    await expect(page.getByRole('link', { name: 'Open image for image-index-source' })).toHaveAttribute('href', image.replace('/x/images/', '/images/'));
+    await expect(page.getByRole('link', { name: 'Open image for image-index-source' })).toHaveAttribute('href', image.replace('/x/images/', '/images/') + '?raw=1');
     await expect(page.locator('[data-note-image-index] .lucide-image')).not.toHaveCount(0);
     await expect(page.locator('[data-note-image-index]')).not.toContainText(' · ');
     await expect(page.getByText('Pencil Sketch', { exact: true })).toBeVisible();
@@ -34,7 +34,7 @@ test('the owner image list links to source notes and image files without thumbna
     await expect(page).toHaveURL(path);
     await page.goBack();
     await expect(page).toHaveURL(indexPath);
-    await expect(page.getByRole('link', { name: 'Open Pencil Sketch' }).and(page.locator('a[href$="' + spare + '.png"]'))).toHaveAttribute('href', 'https://qk.rs/images/' + spare + '.png');
+    await expect(page.getByRole('link', { name: 'Open Pencil Sketch' }).and(page.locator('a[href$="' + spare + '.png?raw=1"]'))).toHaveAttribute('href', 'https://qk.rs/images/' + spare + '.png?raw=1');
     await expect(page.locator('#staticContentViewer img')).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.locator('textarea');
@@ -47,7 +47,7 @@ test('the owner image list links to source notes and image files without thumbna
     await expect(page.getByText('A regular note.', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByText('My images', { exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Open Pencil Sketch' }).and(page.locator('a[href$="' + spare + '.png"]'))).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open Pencil Sketch' }).and(page.locator('a[href$="' + spare + '.png?raw=1"]'))).toBeVisible();
 });
 
 test('raw images resolve at the canonical path and old links redirect there', async ({ request }) => {
