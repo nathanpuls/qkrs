@@ -8,7 +8,7 @@ import { legacyContent, legacyLocation, legacyPages, MAX_NOTE_SIZE, normalizePat
 import { noteReferences } from './render-note.js';
 import { noteChanges } from './note-write.js';
 import { isXCopyStoragePath } from './x-copy.js';
-import { attachmentName, attachmentPath, attachmentId, MAX_ATTACHMENT_BYTES } from './attachment.js';
+import { attachmentName, attachmentIdFromHref, MAX_ATTACHMENT_BYTES } from './attachment.js';
 
 const local = env.PUBLIC_QKRS_EMULATORS === '1';
 // Only the production apex serves the same-origin Google sign-in callback.
@@ -230,7 +230,7 @@ export async function uploadAttachment(file) {
     if (!file.size || file.size > MAX_ATTACHMENT_BYTES) throw new Error('Files must be between 1 byte and 20 MiB.');
     const user = auth.currentUser;
     if (!user) throw new Error('Sign in as the owner to upload.');
-    const response = await fetch('/x/attachments', {
+    const response = await fetch('/files/upload', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + await user.getIdToken(),
             'Content-Type': 'application/octet-stream',
@@ -239,6 +239,6 @@ export async function uploadAttachment(file) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not upload the file.');
-    if (!attachmentId.test(attachmentPath.exec(result.path)?.[1] ?? '')) throw new Error('Could not confirm the upload.');
+    if (!attachmentIdFromHref(result.path)) throw new Error('Could not confirm the upload.');
     return result;
 }

@@ -1,7 +1,8 @@
-import { downloadAttachment } from '$lib/server/attachment-store.js';
+import { error, redirect } from '@sveltejs/kit';
+import { attachmentId, fileHref } from '$lib/attachment.js';
 
-export function GET({ params, platform, request, url }) {
-    return downloadAttachment(params.id, platform?.env?.OAUTH_KV, {
-        play: url.searchParams.get('play') === '1', range: request.headers.get('range')
-    });
+// Shared download URLs stay valid; notes and new uploads use /files.
+export function GET({ params, url }) {
+    if (!attachmentId.test(params.id)) error(404);
+    redirect(308, fileHref(params.id) + url.search);
 }

@@ -61,3 +61,28 @@ test('existing MP3 attachment links get a player; playback has byte ranges', asy
     assert.equal(full.headers.get('content-length'),'10');
     assert.equal(await full.text(),'0123456789');
 });
+
+test('only genuine PDF uploads can be opened inline, with a separate download', async () => {
+    const id = '9e319520-c67d-45ae-b5d7-4d961104eaac';
+    const path = '/files/' + id;
+    const pdf = new TextEncoder().encode('%PDF-1.7\n% sample').buffer;
+    const store = (name, value) => ({ getWithMetadata: async () => ({value, metadata: {name}}) });
+    const inline = await downloadAttachment(id, store('Budget.pdf', pdf), {preview: true});
+    assert.equal(inline.headers.get('content-type'), 'application/pdf');
+    assert.match(inline.headers.get('content-disposition'), /^inline;/);
+    assert.deepEqual(await inline.arrayBuffer(), pdf);
+    const file = await downloadAttachment(id, store('Budget.pdf', pdf));
+    assert.match(file.headers.get('content-disposition'), /^attachment;/);
+    const mislabeled = await downloadAttachment(id, store('Fake.pdf', new TextEncoder().encode('<b>not a PDF</b>').buffer), {preview: true});
+    assert.equal(mislabeled.headers.get('content-type'), 'application/octet-stream');
+    const word = await downloadAttachment(id, store('Budget.docx', pdf), {preview: true});
+    assert.match(word.headers.get('content-disposition'), /^attachment;/);
+    for (const href of [path, '/x/attachments/' + id]) {
+        const html = renderNote(attachmentLink('Budget.pdf', href), '/files');
+        assert.ok(html.includes('href="' + path + '?preview=1" data-sveltekit-reload="">Budget.pdf</a>'));
+        assert.ok(html.includes('href="' + path + '" aria-label="Download Budget.pdf"'));
+        assert.match(html, /lucide-download/);
+        assert.doesNotMatch(html, /target="_blank"/);
+    }
+    assert.doesNotMatch(renderNote(attachmentLink('Budget.docx', path), '/files'), /preview=1|lucide-download/);
+});
