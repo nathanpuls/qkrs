@@ -2,7 +2,7 @@ import { frameLocationScript } from './frame-location.js';
 import { installNoteIcons } from './note-icons.js';
 import { codeBlockMarkup } from './note-code.js';
 import { liveInboxMarker, liveInboxMarkup } from './live-inbox.js';
-import { attachmentId, attachmentPath } from './attachment.js';
+import { attachmentIdFromHref, fileHref } from './attachment.js';
 import MarkdownIt from 'markdown-it';
 import { parse, parseFragment } from 'parse5';
 import { formatTextForView } from './regex.js';
@@ -59,15 +59,16 @@ export function standaloneMedia(line) {
 
 // Existing uploads already use a one-line Markdown attachment link. Upgrade
 // MP3 links at render time, without changing the note or re-uploading the file.
-const mp3Attachment = /^\[((?:\\.|[^\]\\])*)\]\((\/x\/attachments\/[0-9a-f-]{36})\)$/;
+const mp3Attachment = /^\[((?:\\.|[^\]\\])*)\]\((\/(?:files|x\/attachments)\/[0-9a-f-]{36})\)$/;
 markdown.block.ruler.before('paragraph', 'mp3_attachment', (state, start, _end, silent) => {
     if (state.sCount[start] - state.blkIndent >= 4) return false;
     const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();
     const match = mp3Attachment.exec(line);
-    if (!match || !/\.mp3$/i.test(match[1]) || !attachmentId.test(attachmentPath.exec(match[2])?.[1] ?? '')) return false;
+    const id = match && attachmentIdFromHref(match[2]);
+    if (!id || !/\.mp3$/i.test(match[1])) return false;
     if (silent) return true;
     const token = state.push('mp3_attachment', '', 0);
-    token.meta = { label: match[1].replace(/\\([\\`*_[\]{}<>])/g, '$1'), path: match[2] };
+    token.meta = { label: match[1].replace(/\\([\\`*_[\]{}<>])/g, '$1'), path: fileHref(id) };
     token.map = [start, start + 1];
     state.line = start + 1;
     return true;
@@ -175,10 +176,29 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
     } else if (linkAttributes(href)) {
         tokens[index].attrSet('rel', 'noreferrer');
     }
-    if (attachmentId.test(attachmentPath.exec(href)?.[1] ?? '')) {
-        tokens[index].attrSet('download', '');
+    const id = attachmentIdFromHref(href);
+    if (id) {
+        const path = fileHref(id);
+        const end = tokens.findIndex((token, i) => i > index && token.type === 'link_close');
+        const name = end < 0 ? '' : tokens.slice(index + 1, end).map(token => token.content || '').join('').trim();
+        const preview = /\.pdf$/i.test(name);
+        tokens[index].attrSet('href', path + (preview ? '?preview=1' : ''));
+        tokens[index].attrSet('data-sveltekit-reload', '');
+        if (preview) tokens[end].meta = { download: path, name };
+        else tokens[index].attrSet('download', '');
     }
     return linkOpen(tokens, index, options, env, renderer);
+};
+
+// Lucide Download (ISC) from the pinned icon package.
+const downloadIcon = '<svg class="note-lucide lucide lucide-download" aria-hidden="true" focusable="false" width="1em" height="1em" style="vertical-align:-.125em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>';
+markdown.renderer.rules.link_close = (tokens, index, options, env, renderer) => {
+    const close = renderer.renderToken(tokens, index, options);
+    const attachment = tokens[index].meta;
+    if (!attachment?.download) return close;
+    const label = escape('Download ' + attachment.name);
+    return close + '<a href="' + attachment.download + '" aria-label="' + label + '" title="' + label +
+        '" download="" data-sveltekit-reload="" style="margin-inline-start:.55em">' + downloadIcon + '</a>';
 };
 
 function renderLegacyNode(node, path) {

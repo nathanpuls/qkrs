@@ -1,4 +1,4 @@
-import { attachmentId, attachmentName, MAX_ATTACHMENT_BYTES } from '../attachment.js';
+import { attachmentId, attachmentName, fileHref, MAX_ATTACHMENT_BYTES } from '../attachment.js';
 
 const key = id => 'qkrs:public-attachment:v1:' + id;
 const reply = (status, error) => Response.json({ error }, {
@@ -23,28 +23,32 @@ export async function createAttachment(request, store, owner) {
     // This KV binding is already provisioned. Use a distinct key prefix and
     // validate full UUIDs; the public handler cannot address other entries.
     await store.put(key(id), bytes, { metadata: { name } });
-    return Response.json({ name, path: '/x/attachments/' + id }, {
+    return Response.json({ name, path: fileHref(id) }, {
         status: 201, headers: { 'Cache-Control': 'no-store' }
     });
 }
 
-export async function downloadAttachment(id, store, { play = false, range } = {}) {
+export async function downloadAttachment(id, store, { play = false, preview = false, range } = {}) {
     if (!attachmentId.test(id)) return reply(404, 'File not found.');
     if (!store) return reply(503, 'File storage is unavailable.');
-    const { value, metadata } = await store.getWithMetadata(key(id), { type: play ? 'arrayBuffer' : 'stream' });
+    const { value, metadata } = await store.getWithMetadata(key(id), { type: (play || preview) ? 'arrayBuffer' : 'stream' });
     if (!value) return reply(404, 'File not found.');
     const name = attachmentName(metadata?.name);
     if (play) {
         if (!/\.mp3$/i.test(name)) return reply(415, 'This attachment is not an MP3.');
         return playMp3(value, range);
     }
+    const pdf = preview && /\.pdf$/i.test(name) && /^%PDF-[12]\.\d(?:\r|\n)/.test(
+        new TextDecoder().decode(new Uint8Array(value, 0, Math.min(12, value.byteLength)))
+    );
     const fallback = name.replace(/[^\x20-\x7e]|["%]/g, '_');
     const utf8 = encodeURIComponent(name).replace(/['()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
     return new Response(value, { headers: {
-        'Content-Type': 'application/octet-stream',
-        'Content-Disposition': 'attachment; filename="' + fallback + '"; filename*=UTF-8\x27\x27' + utf8,
+        'Content-Type': pdf ? 'application/pdf' : 'application/octet-stream',
+        'Content-Disposition': (pdf ? 'inline' : 'attachment') + '; filename="' + fallback + '"; filename*=UTF-8\x27\x27' + utf8,
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "sandbox; default-src 'none'",
+        ...(pdf ? { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' } :
+            { 'Content-Security-Policy': "sandbox; default-src 'none'" }),
         'X-Robots-Tag': 'noindex',
         'Cache-Control': 'public, max-age=300'
     } });
