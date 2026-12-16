@@ -2,7 +2,7 @@
     import { mount, onMount, tick, unmount } from 'svelte';
     import { goto } from '$app/navigation';
     import { ArrowUpRight } from '@lucide/svelte';
-    import { getExactSearchPage, getOwnerImageIds, getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
+    import { getExactSearchPage, getOwnerImageIds, getOwnerImageNames, getOwnerPages, listenToNote, saveNote, uploadImage, uploadAttachment } from '$lib/firebase.js';
     import { patchTaskList } from '$lib/view-tasks.js';
     import { clearDraft, getDraft, setDraft } from '$lib/local-draft.js';
     import { mayDropImage, droppedImage, checkDroppedImage } from '$lib/image-drop.js';
@@ -819,7 +819,8 @@
             const stopVariables = setupVariables(node, directInbox ? value => resolveDocument(value, true) : undefined,
                 variablePage ? resolveDocument : undefined, canToggleGridTasks, showInlineNotice);
             const stopImageIndexes = bindImageIndexes(node, canToggleGridTasks, path,
-                () => Promise.all([getOwnerPages(), getOwnerImageIds()]).then(([pages, ids]) => imageIndexEntries(pages, ids)));
+                () => Promise.all([getOwnerPages(), getOwnerImageIds(), getOwnerImageNames().catch(() => ({}))])
+                    .then(([pages, ids, names]) => imageIndexEntries(pages, ids, names, path)));
             const stopDailyVerse = bindDailyVerse(node);
             fitSingleImage();
             cleanup = () => {

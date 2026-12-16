@@ -157,17 +157,25 @@ export async function getOwnerPages() {
 }
 
 // List keys only, never download the image blobs to build the index.
-export async function getOwnerImageIds() {
+async function readOwnerImageCatalog(path, shallow = false) {
     const user = auth?.currentUser;
     if (!user) throw new Error('Sign in as the owner to list images.');
     const origin = local ? 'http://127.0.0.1:9000' : firebaseConfig.databaseURL;
-    const url = new URL('/qkrsImages.json', origin);
+    const url = new URL(path + '.json', origin);
     if (local) url.searchParams.set('ns', 'demo-qkrs-default-rtdb');
-    url.searchParams.set('shallow', 'true');
+    if (shallow) url.searchParams.set('shallow', 'true');
     url.searchParams.set('auth', await user.getIdToken());
     const response = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' });
     if (!response.ok || auth.currentUser !== user) throw new Error('Could not list images.');
-    return Object.keys(await response.json() ?? {});
+    return await response.json() ?? {};
+}
+
+export async function getOwnerImageIds() {
+    return Object.keys(await readOwnerImageCatalog('/qkrsImages', true));
+}
+
+export function getOwnerImageNames() {
+    return readOwnerImageCatalog('/qkrsConfig/imageNames');
 }
 
 export async function getTagPages(tag) {

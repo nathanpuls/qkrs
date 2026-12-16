@@ -12,10 +12,11 @@ test('lists unreferenced uploads and groups duplicate links with their page name
         { path: '/archive', content: '<!doctype html><html><body><img src="' + uploaded + '?v=2"></body></html>' },
         { path: '/images/purse-pective', content: staticUrl },
         { path: '/links', content: '[Saved file](' + uploaded + ')' },
-        { path: '/x/images', content: '[My label](' + uploaded + ')' },
+        { path: '/images', content: '[My label](' + uploaded + ')' },
         { path: '/code', content: '`<img src="https://example.test/not-an-image-here.png">`' },
         { path: '/invalid', content: '<!doctype html><img src="javascript:bad" /><img src="data:image/png;base64,a" />' }
-    ], [id, spare, 'not-an-id']);
+    ], [id, spare, 'not-an-id'], { [spare]: 'Pencil Sketch' });
+    assert.equal(rows.at(-1).name, 'Pencil Sketch');
     assert.deepEqual(rows.map(({url,sources}) => [url,sources.map(source => source.path)]), [
         [uploaded, ['/archive', '/family/recent', '/links']],
         [staticUrl, ['/images/purse-pective']],

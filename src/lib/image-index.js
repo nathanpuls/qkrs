@@ -41,23 +41,24 @@ function urlsInNote(content, path) {
     return urls;
 }
 
-export function imageIndexEntries(pages, uploads) {
+export function imageIndexEntries(pages, uploads, names = {}, catalogPath = '/images') {
     const entries = new Map();
     for (const id of uploads) {
         if (!imageId.test(id)) continue;
         const url = origin + '/x/images/' + id + '.png';
-        entries.set(url, { url, paths: new Set() });
+        const name = typeof names?.[id] === 'string' ? names[id].trim().slice(0, 120) : '';
+        entries.set(url, { url, name, paths: new Set() });
     }
     for (const { path, content } of pages) {
-        if (path === '/x/images') continue;
+        if (path === catalogPath) continue;
         for (const url of urlsInNote(content, path)) {
             const entry = entries.get(url) ?? { url, paths: new Set() };
             entry.paths.add(path);
             entries.set(url, entry);
         }
     }
-    return [...entries.values()].map(({ url, paths }) => ({
-        url, sources: [...paths].map(path => ({ path, label: path === '/' ? 'Home' : path.slice(1) }))
+    return [...entries.values()].map(({ url, name, paths }) => ({
+        url, name, sources: [...paths].map(path => ({ path, label: path === '/' ? 'Home' : path.slice(1) }))
             .sort((a, b) => a.label.localeCompare(b.label))
     })).sort((a, b) => {
         const aLabel = a.sources[0]?.label;
@@ -86,21 +87,28 @@ export function bindImageIndexes(root, owner, path, load) {
             }
             const list = root.ownerDocument.createElement('ul');
             list.style.cssText = 'list-style:none;padding:0;margin:0';
-            let unlinked = 0;
+
             for (const entry of rows) {
                 const row = root.ownerDocument.createElement('li');
+                row.style.cssText = 'display:flex;align-items:center;flex-wrap:wrap;gap:.125rem .7rem';
                 for (const source of entry.sources) {
                     const pageLink = root.ownerDocument.createElement('a');
                     pageLink.setAttribute('href', pageHref(source.path));
                     pageLink.textContent = source.label;
-                    row.append(pageLink, ' · ');
+                    row.append(pageLink);
                 }
                 const link = root.ownerDocument.createElement('a');
                 link.href = entry.url;
-                link.textContent = entry.sources.length ? 'Image' : 'Unlinked image ' + ++unlinked;
-                if (entry.sources.length) {
-                    link.setAttribute('aria-label', 'Open image for ' + entry.sources.map(({ label }) => label).join(', '));
-                }
+                const name = entry.name || 'Untitled';
+                if (!entry.sources.length) row.append(root.ownerDocument.createTextNode(name));
+                const label = entry.sources.length
+                    ? 'Open image for ' + entry.sources.map(({ label }) => label).join(', ')
+                    : 'Open ' + name;
+                link.setAttribute('aria-label', label);
+                link.title = label;
+                link.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;min-width:1.5rem;min-height:1.5rem';
+                // Lucide Image (ISC), from the pinned @lucide/svelte package.
+                link.innerHTML = '<svg class="lucide lucide-image" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
                 link.setAttribute('data-sveltekit-reload', '');
                 row.append(link);
                 list.append(row);
