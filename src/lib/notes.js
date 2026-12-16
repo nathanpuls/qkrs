@@ -1,5 +1,7 @@
 import { canonicalImagePath } from './image-path.js';
 export const pageCommands = [
+    { key: 'command:ai-news', insertion: '@ai-news',
+        terms: ['ai-news', 'headlines', 'news'] },
     { key: 'command:hide-breadcrumbs', insertion: '@hide-breadcrumbs',
         terms: ['hide-breadcrumbs'] },
     { key: 'command:dark', insertion: '@dark',

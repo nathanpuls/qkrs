@@ -110,7 +110,8 @@ markdown.renderer.rules.standalone_media = (tokens, index, _options, { gridPrevi
 // Utility blocks can appear in regular notes without changing the editor.
 const noteUtilities = new Map([
     ['@images', 'data-note-image-index'],
-    ['@verse-of-the-day', 'data-note-daily-verse']
+    ['@verse-of-the-day', 'data-note-daily-verse'],
+    ['@ai-news', 'data-note-ai-news']
 ]);
 markdown.block.ruler.before('paragraph', 'note_utility', (state, start, _end, silent) => {
     const line = state.src.slice(state.bMarks[start], state.eMarks[start]).trimEnd();
